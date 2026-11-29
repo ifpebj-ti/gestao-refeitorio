@@ -2,11 +2,14 @@ package br.ifpe.gestaorefeitorio.service;
 
 import br.ifpe.gestaorefeitorio.dto.CardapioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.CardapioResponseDTO;
+import br.ifpe.gestaorefeitorio.dto.ItemCardapioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.ItemCardapioResponseDTO;
 import br.ifpe.gestaorefeitorio.dto.ProjecaoConsumoDTO;
+import br.ifpe.gestaorefeitorio.exception.CardapioJaCadastradoException;
 import br.ifpe.gestaorefeitorio.exception.CardapioNaoEncontradoException;
 import br.ifpe.gestaorefeitorio.exception.PeriodoInvalidoException;
 import br.ifpe.gestaorefeitorio.exception.ProdutoNaoEncontradoException;
+import br.ifpe.gestaorefeitorio.exception.ProdutoRepetidoNoCardapioException;
 import br.ifpe.gestaorefeitorio.model.Cardapio;
 import br.ifpe.gestaorefeitorio.model.ItemCardapio;
 import br.ifpe.gestaorefeitorio.model.Produto;
@@ -15,6 +18,7 @@ import br.ifpe.gestaorefeitorio.repository.ItemCardapioRepository;
 import br.ifpe.gestaorefeitorio.repository.ProdutoRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,35 +40,95 @@ public class CardapioServiceImpl implements CardapioService {
     @Override
     @Transactional
     public CardapioResponseDTO cadastrar(CardapioRequestDTO request) {
-        // Valida todos os produtos antes de gravar qualquer coisa — se algum não existir,
-        // a transação inteira é revertida (nenhum cardápio "pela metade" fica persistido).
-        List<Produto> produtos = request.itens().stream()
-                .map(item -> produtoRepository.findById(item.produtoId())
-                        .orElseThrow(() -> new ProdutoNaoEncontradoException(item.produtoId())))
-                .toList();
+        List<Produto> produtos = validarItens(request);
+        String refeicao = request.refeicao().trim();
+        if (cardapioRepository.existeNaDataERefeicao(request.data(), refeicao)) {
+            log.info("Cadastro de cardápio negado: já existe {} em {}", refeicao, request.data());
+            throw new CardapioJaCadastradoException(request.data(), refeicao);
+        }
 
-        Cardapio cardapio = new Cardapio();
-        cardapio.setRefeicao(request.refeicao());
-        cardapio.setData(request.data());
-        cardapio.setPessoasEstimadas(request.pessoasEstimadas());
-        cardapio = cardapioRepository.save(cardapio);
-
-        Cardapio cardapioSalvo = cardapio;
-        List<ItemCardapio> itens = IntStream.range(0, request.itens().size())
-                .mapToObj(i -> {
-                    ItemCardapio item = new ItemCardapio();
-                    item.setCardapio(cardapioSalvo);
-                    item.setProduto(produtos.get(i));
-                    item.setQuantidadePorPessoa(request.itens().get(i).quantidadePorPessoa());
-                    return item;
-                })
-                .toList();
-        itemCardapioRepository.saveAll(itens);
+        Cardapio cardapio = gravar(new Cardapio(), refeicao, request);
+        List<ItemCardapio> itens = gravarItens(cardapio, produtos, request);
 
         log.info("Cardápio cadastrado: {} ({}), {} pessoas estimadas, {} item(ns)",
                 cardapio.getRefeicao(), cardapio.getData(), cardapio.getPessoasEstimadas(), itens.size());
 
         return paraDTO(cardapio, itens);
+    }
+
+    @Override
+    @Transactional
+    public CardapioResponseDTO editar(UUID id, CardapioRequestDTO request) {
+        List<Produto> produtos = validarItens(request);
+        Cardapio cardapio = cardapioRepository.findById(id)
+                .orElseThrow(() -> new CardapioNaoEncontradoException(id));
+        String refeicao = request.refeicao().trim();
+        if (cardapioRepository.existeOutroNaDataERefeicao(request.data(), refeicao, id)) {
+            log.info("Edição do cardápio {} negada: já existe {} em {}", id, refeicao, request.data());
+            throw new CardapioJaCadastradoException(request.data(), refeicao);
+        }
+
+        cardapio = gravar(cardapio, refeicao, request);
+        itemCardapioRepository.removerDoCardapio(id);
+        List<ItemCardapio> itens = gravarItens(cardapio, produtos, request);
+
+        log.info("Cardápio editado: {} ({} em {}), {} pessoas estimadas, {} item(ns)",
+                id, cardapio.getRefeicao(), cardapio.getData(), cardapio.getPessoasEstimadas(), itens.size());
+
+        return paraDTO(cardapio, itens);
+    }
+
+    @Override
+    @Transactional
+    public void excluir(UUID id) {
+        Cardapio cardapio = cardapioRepository.findById(id)
+                .orElseThrow(() -> new CardapioNaoEncontradoException(id));
+        // Pelas entidades, e não pelo DELETE em lote: o Hibernate apaga na ordem pedida (itens antes do cardápio)
+        // e os tira do contexto, que não fica com itens apontando para um cardápio já removido.
+        itemCardapioRepository.deleteAll(itemCardapioRepository.findByCardapioId(id));
+        cardapioRepository.delete(cardapio);
+
+        log.info("Cardápio excluído: {} ({} em {})", id, cardapio.getRefeicao(), cardapio.getData());
+    }
+
+    // Valida todos os itens antes de gravar qualquer coisa: com um produto repetido ou inexistente,
+    // nenhum cardápio "pela metade" fica persistido.
+    private List<Produto> validarItens(CardapioRequestDTO request) {
+        long produtosDistintos = request.itens().stream().map(ItemCardapioRequestDTO::produtoId).distinct().count();
+        if (produtosDistintos < request.itens().size()) {
+            throw new ProdutoRepetidoNoCardapioException();
+        }
+        return request.itens().stream()
+                .map(item -> produtoRepository.findById(item.produtoId())
+                        .orElseThrow(() -> new ProdutoNaoEncontradoException(item.produtoId())))
+                .toList();
+    }
+
+    // saveAndFlush para o índice único acusar aqui, e não no commit, um cadastro simultâneo do mesmo cardápio
+    // que passou pela checagem acima ao mesmo tempo.
+    private Cardapio gravar(Cardapio cardapio, String refeicao, CardapioRequestDTO request) {
+        cardapio.setRefeicao(refeicao);
+        cardapio.setData(request.data());
+        cardapio.setPessoasEstimadas(request.pessoasEstimadas());
+        try {
+            return cardapioRepository.saveAndFlush(cardapio);
+        } catch (DataIntegrityViolationException e) {
+            log.info("Cardápio duplicado barrado pelo banco: {} em {}", refeicao, request.data());
+            throw new CardapioJaCadastradoException(request.data(), refeicao);
+        }
+    }
+
+    private List<ItemCardapio> gravarItens(Cardapio cardapio, List<Produto> produtos, CardapioRequestDTO request) {
+        List<ItemCardapio> itens = IntStream.range(0, request.itens().size())
+                .mapToObj(i -> {
+                    ItemCardapio item = new ItemCardapio();
+                    item.setCardapio(cardapio);
+                    item.setProduto(produtos.get(i));
+                    item.setQuantidadePorPessoa(request.itens().get(i).quantidadePorPessoa());
+                    return item;
+                })
+                .toList();
+        return itemCardapioRepository.saveAll(itens);
     }
 
     @Override

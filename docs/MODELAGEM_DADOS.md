@@ -321,6 +321,8 @@ Representa o planejamento de uma refeição para determinada data.
 | `pessoas_estimadas` | `INTEGER` | `NOT NULL` | Quantidade estimada de pessoas. |
 | `criado_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()` | Data e hora de criação. |
 
+Existe no máximo um cardápio por data e refeição, comparando a refeição sem diferenciar maiúsculas nem espaços nas pontas (V31). Para corrigir um cardápio, ele é editado ou excluído, e não cadastrado de novo.
+
 ### 4.9. `itens_cardapio`
 
 Associa os produtos ao cardápio e informa o consumo estimado por pessoa.
@@ -332,6 +334,8 @@ Associa os produtos ao cardápio e informa o consumo estimado por pessoa.
 | `produto_id` | `UUID` | FK, `NOT NULL` | Produto utilizado. |
 | `quantidade_por_pessoa` | `NUMERIC(12,3)` | `NOT NULL` | Quantidade estimada por pessoa. |
 | `criado_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()` | Data e hora de criação. |
+
+Cada produto aparece uma vez só por cardápio (V31).
 
 A projeção total é calculada em tempo de leitura:
 
@@ -461,6 +465,8 @@ Possuem unicidade explícita:
 - `nota_local_sequencias.ano` (chave primária);
 - `nota_movimentacoes.movimentacao_id` (chave primária);
 - `nota_documentos.nota_id`;
+- `cardapios.data` + `cardapios.refeicao`, sem diferenciar maiúsculas e espaços nas pontas (índice único `uk_cardapios_data_refeicao` sobre `data, LOWER(TRIM(refeicao))`, V31);
+- `itens_cardapio.cardapio_id` + `itens_cardapio.produto_id` (`uk_itens_cardapio_produto`, V31);
 - `movimentacao_fotos.movimentacao_id`;
 - `producoes_internas.movimentacao_id`.
 
@@ -485,7 +491,7 @@ O saldo não é uma coluna: é sempre a soma das entradas menos as saídas do pr
 
 ## 8. Evolução do banco de dados
 
-O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V30`.
+O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V31`.
 
 Migrations que alteraram a estrutura do banco:
 
@@ -501,6 +507,7 @@ Migrations que alteraram a estrutura do banco:
 | `V27` | `notas.justificativa_recusa` vira `justificativa_cancelamento`; nova coluna `notas.versao` (lock otimista). |
 | `V28` | `notas.tipo` e `notas.responsavel_entrega`; índice único parcial `uk_notas_numero_local`; tabela `nota_local_sequencias`. |
 | `V30` | E-mails de `usuarios` normalizados (minúsculas, sem espaços nas pontas), duplicados desativados e índice único `uk_usuarios_email_lower`. |
+| `V31` | Cardápios repetidos removidos (fica o mais recente) e itens repetidos somados; índice único `uk_cardapios_data_refeicao` e restrição `uk_itens_cardapio_produto`. |
 
 As demais migrations só mexem em dados: carga e revisão do catálogo de produtos (`V8`, `V13` a `V17` e `V20`), usuários iniciais de homologação (`V18`), remoção dos que ficaram sem vínculo (`V24`) e restauração dos locais de armazenamento padrão (`V29`).
 
@@ -516,7 +523,7 @@ Para evoluir o modelo:
 Exemplo:
 
 ```text
-V31__adicionar_indice_movimentacao_local.sql
+V32__adicionar_indice_movimentacao_local.sql
 ```
 
 ## 9. Considerações de segurança e privacidade

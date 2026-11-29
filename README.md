@@ -103,7 +103,7 @@ A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpo
 | `GET /api/movimentacoes` (histórico completo) | `NUTRICIONISTA`, `COZINHA` |
 | `POST /api/movimentacoes/{id}/foto`, `GET /api/movimentacoes/{id}/foto` | `NUTRICIONISTA` (qualquer movimentação), `COZINHA` (só as que ela registrou; nas demais, 404) |
 | `POST /api/producoes-internas` | `NUTRICIONISTA`, `COZINHA` |
-| `POST /api/cardapios` | `NUTRICIONISTA` |
+| `POST /api/cardapios`, `PUT /api/cardapios/{id}`, `DELETE /api/cardapios/{id}` | `NUTRICIONISTA` (um cardápio por data e refeição) |
 | `GET /api/cardapios`, `GET /api/cardapios/{id}`, `GET /api/cardapios/projecao-consumo` | qualquer perfil autenticado |
 | `/api/notas/**` | `NUTRICIONISTA` |
 | `/api/remetentes/**` | `NUTRICIONISTA` |
