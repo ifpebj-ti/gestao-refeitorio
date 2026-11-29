@@ -203,7 +203,8 @@ Armazena as identidades autorizadas a utilizar o sistema.
 | `ativo` | `BOOLEAN` | `NOT NULL`, padrão `TRUE` | Indica se o acesso está habilitado. |
 | `criado_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()` | Data e hora de criação. |
 | `primeiro_acesso_em` | `TIMESTAMPTZ` | Opcional | Data e hora do primeiro login. Nulo enquanto o usuário nunca entrou; usado para decidir o reenvio do convite (V19). |
-| `senha_hash` | `VARCHAR(100)` | Opcional | Hash BCrypt da senha local. Nulo quando o usuário só entra pelo Google (V25). |
+| `senha_hash` | `VARCHAR(100)` | Opcional; sempre nulo em conta `GOOGLE` (`ck_usuarios_senha_so_local`, V32) | Hash BCrypt da senha local (V25). |
+| `provedor_autenticacao` | `VARCHAR(10)` | `NOT NULL`, padrão `GOOGLE`, `CHECK` (`GOOGLE` ou `LOCAL`) | Por onde a conta entra: `GOOGLE` só pelo Google, `LOCAL` só com e-mail e senha (V32). |
 
 Valores válidos na aplicação para `perfil`: `ADMIN`, `NUTRICIONISTA` e `COZINHA`.
 
@@ -491,7 +492,7 @@ O saldo não é uma coluna: é sempre a soma das entradas menos as saídas do pr
 
 ## 8. Evolução do banco de dados
 
-O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V31`.
+O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V32`.
 
 Migrations que alteraram a estrutura do banco:
 
@@ -508,6 +509,7 @@ Migrations que alteraram a estrutura do banco:
 | `V28` | `notas.tipo` e `notas.responsavel_entrega`; índice único parcial `uk_notas_numero_local`; tabela `nota_local_sequencias`. |
 | `V30` | E-mails de `usuarios` normalizados (minúsculas, sem espaços nas pontas), duplicados desativados e índice único `uk_usuarios_email_lower`. |
 | `V31` | Cardápios repetidos removidos (fica o mais recente) e itens repetidos somados; índice único `uk_cardapios_data_refeicao` e restrição `uk_itens_cardapio_produto`. |
+| `V32` | `usuarios.provedor_autenticacao` (contas com senha viram `LOCAL`, as demais `GOOGLE`) e `CHECK` que impede conta `GOOGLE` com senha. |
 
 As demais migrations só mexem em dados: carga e revisão do catálogo de produtos (`V8`, `V13` a `V17` e `V20`), usuários iniciais de homologação (`V18`), remoção dos que ficaram sem vínculo (`V24`) e restauração dos locais de armazenamento padrão (`V29`).
 
@@ -523,7 +525,7 @@ Para evoluir o modelo:
 Exemplo:
 
 ```text
-V32__adicionar_indice_movimentacao_local.sql
+V33__adicionar_indice_movimentacao_local.sql
 ```
 
 ## 9. Considerações de segurança e privacidade

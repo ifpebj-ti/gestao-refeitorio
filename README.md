@@ -42,9 +42,9 @@ Além do Google, a aplicação aceita login com **e-mail e senha** em todos os a
 ### Como as contas de teste são criadas
 
 1. Um **ADMIN local** (e-mail e senha, sem Google) é criado na subida da aplicação a partir das variáveis `ADMIN_LOCAL_EMAIL`, `ADMIN_LOCAL_NOME` e `ADMIN_LOCAL_SENHA`, definidas só no `.env` do servidor.
-2. O ADMIN cadastra os usuários de teste (`POST /api/usuarios`) e define a senha de cada um com `PUT /api/usuarios/{id}/senha` (corpo `{"senha": "..."}`, mínimo de 12 caracteres).
+2. O ADMIN cadastra os usuários de teste como **contas locais** (`POST /api/usuarios` com `"provedorAutenticacao": "LOCAL"`) e define a senha de cada um com `PUT /api/usuarios/{id}/senha` (corpo `{"senha": "..."}`, mínimo de 12 caracteres). Cada conta entra por um provedor só: conta local entra só com senha, e conta do Google (o padrão quando o campo não vem) não pode ter senha (409).
 3. As credenciais são enviadas ao professor por canal privado.
-4. Ao fim dos testes, o ADMIN revoga o acesso com `DELETE /api/usuarios/{id}/senha` (o usuário volta a entrar só pelo Google) ou desativando a conta.
+4. Ao fim dos testes, o ADMIN revoga o acesso desativando a conta ou com `DELETE /api/usuarios/{id}/senha`. Sem senha, a conta local fica sem nenhum acesso até ganhar uma senha nova.
 
 ### Como obter o token
 
@@ -68,7 +68,7 @@ $resposta.token
 ```
 
 - A resposta traz o campo `token`, que vai no cabeçalho `Authorization: Bearer <token>`.
-- E-mail inexistente, senha errada, usuário sem senha local ou inativo devolvem **401**, sempre com a mesma mensagem.
+- E-mail inexistente, senha errada, conta do Google, conta local sem senha ou usuário inativo devolvem **401**, sempre com a mesma mensagem.
 - Após **5 tentativas erradas seguidas** para o mesmo e-mail, o login fica bloqueado por **15 minutos** (**429**, com `Retry-After`). Redefinir a senha libera o bloqueio na hora.
 - Em produção o Swagger fica desligado; localmente ele está em http://localhost:8080/swagger-ui.html (**Authorize** → colar o token).
 
