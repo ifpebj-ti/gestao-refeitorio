@@ -46,7 +46,8 @@ public class LoginLocalServiceImpl implements LoginLocalService {
         log.debug("Tentativa de login local: {}", email);
         tentativasLoginService.verificarBloqueio(email);
 
-        Optional<Usuario> encontrado = usuarioRepository.findByEmail(email);
+        // Conta do Google não entra por senha (#464), mesmo que um hash tenha sido gravado por fora da aplicação.
+        Optional<Usuario> encontrado = usuarioRepository.findByEmail(email).filter(Usuario::isContaLocal);
         String hash = encontrado.map(Usuario::getSenhaHash).orElse(null);
         boolean senhaConfere = senhaConfere(request.senha(), hash);
 

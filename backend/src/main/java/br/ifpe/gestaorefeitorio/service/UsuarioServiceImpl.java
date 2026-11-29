@@ -9,9 +9,11 @@ import br.ifpe.gestaorefeitorio.exception.AutoRebaixamentoNaoPermitidoException;
 import br.ifpe.gestaorefeitorio.exception.ConviteNaoPermitidoException;
 import br.ifpe.gestaorefeitorio.exception.EmailJaCadastradoException;
 import br.ifpe.gestaorefeitorio.exception.EnvioEmailException;
+import br.ifpe.gestaorefeitorio.exception.SenhaLocalNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.UsuarioNaoEncontradoPorIdException;
 import br.ifpe.gestaorefeitorio.model.Usuario;
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
+import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +36,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     public void definirSenha(UUID id, DefinirSenhaRequestDTO request, Usuario adminAutenticado) {
         Usuario usuario = buscarEntidade(id);
+        exigirContaLocal(usuario, adminAutenticado);
         usuario.setSenhaHash(passwordEncoder.encode(request.senha()));
         usuarioRepository.save(usuario);
         // Senha nova libera o login na hora, mesmo que o e-mail estivesse bloqueado por tentativas erradas.
@@ -44,10 +47,20 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     public void removerSenha(UUID id, Usuario adminAutenticado) {
         Usuario usuario = buscarEntidade(id);
+        exigirContaLocal(usuario, adminAutenticado);
         usuario.setSenhaHash(null);
         usuarioRepository.save(usuario);
         tentativasLoginService.limpar(chaveDeLogin(usuario));
         log.info("Senha local removida de {} (por {})", usuario.getEmail(), adminAutenticado.getEmail());
+    }
+
+    // Conta do Google não ganha senha local paralela (#464): o acesso dela é controlado pelo Google.
+    private static void exigirContaLocal(Usuario usuario, Usuario adminAutenticado) {
+        if (!usuario.isContaLocal()) {
+            log.info("Operação de senha negada: {} entra pelo Google (por {})",
+                    usuario.getEmail(), adminAutenticado.getEmail());
+            throw new SenhaLocalNaoPermitidaException();
+        }
     }
 
     // Mesma normalização do login local, que é a chave do bloqueio de tentativas.
@@ -69,10 +82,14 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario.setNome(request.nome());
         usuario.setEmail(email);
         usuario.setPerfil(request.perfil());
+        usuario.setProvedorAutenticacao(request.provedorAutenticacao() == null
+                ? ProvedorAutenticacao.GOOGLE
+                : request.provedorAutenticacao());
         usuario.setAtivo(true);
         usuario = usuarioRepository.save(usuario);
 
-        log.info("Usuário cadastrado: {} (perfil {})", usuario.getEmail(), usuario.getPerfil());
+        log.info("Usuário cadastrado: {} (perfil {}, provedor {})",
+                usuario.getEmail(), usuario.getPerfil(), usuario.getProvedorAutenticacao());
         return paraDTO(usuario, tentarEnviarConvite(usuario));
     }
 
@@ -186,6 +203,7 @@ public class UsuarioServiceImpl implements UsuarioService {
                 usuario.getCriadoEm(),
                 usuario.getPrimeiroAcessoEm(),
                 usuario.getSenhaHash() != null,
+                usuario.getProvedorAutenticacao(),
                 conviteEnviado);
     }
 }
