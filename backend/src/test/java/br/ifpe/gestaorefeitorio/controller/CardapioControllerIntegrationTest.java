@@ -22,8 +22,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -283,5 +285,188 @@ class CardapioControllerIntegrationTest {
                         .param("dataFim", "2026-01-31")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    // Unicidade e correção do cardápio (#476).
+    private String corpo(String refeicao, String data, int pessoas, UUID... produtos) {
+        StringBuilder itens = new StringBuilder();
+        for (UUID produto : produtos) {
+            if (itens.length() > 0) {
+                itens.append(',');
+            }
+            itens.append("{\"produtoId\":\"").append(produto).append("\",\"quantidadePorPessoa\":0.100}");
+        }
+        return """
+                {"refeicao":"%s","data":"%s","pessoasEstimadas":%d,"itens":[%s]}
+                """.formatted(refeicao, data, pessoas, itens);
+    }
+
+    private String cadastrar(String token, String corpo) throws Exception {
+        String resposta = mockMvc.perform(post("/api/cardapios")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return com.jayway.jsonpath.JsonPath.read(resposta, "$.id");
+    }
+
+    @Test
+    void deveRetornar409AoCadastrarSegundoCardapioNaMesmaDataERefeicao() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        Produto produto = criarProduto();
+        cadastrar(token, corpo("Almoço", "2026-03-02", 30, produto.getId()));
+
+        mockMvc.perform(post("/api/cardapios")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo("  ALMOÇO ", "2026-03-02", 40, produto.getId())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensagem").value(
+                        "Já existe cardápio de ALMOÇO para 2026-03-02. Edite o cardápio existente."));
+
+        assertThat(cardapioRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    void devePermitirMesmaRefeicaoEmOutraDataEOutraRefeicaoNaMesmaData() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        Produto produto = criarProduto();
+        cadastrar(token, corpo("Almoço", "2026-03-02", 30, produto.getId()));
+
+        cadastrar(token, corpo("Almoço", "2026-03-03", 30, produto.getId()));
+        cadastrar(token, corpo("Jantar", "2026-03-02", 30, produto.getId()));
+
+        assertThat(cardapioRepository.findAll()).hasSize(3);
+    }
+
+    @Test
+    void deveRetornar400ENaoPersistirQuandoProdutoRepetidoNoCardapio() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        Produto produto = criarProduto();
+
+        mockMvc.perform(post("/api/cardapios")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo("Almoço", "2026-03-02", 30, produto.getId(), produto.getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value(
+                        "itens não pode repetir o mesmo produto: informe a quantidade por pessoa uma vez só"));
+
+        assertThat(cardapioRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void deveEditarCardapioSubstituindoItensERecalcularAProjecao() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        Produto arroz = criarProduto();
+        Produto feijao = criarProduto();
+        String id = cadastrar(token, corpo("Almoço", "2026-03-02", 30, arroz.getId()));
+
+        mockMvc.perform(put("/api/cardapios/" + id)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo("Almoço", "2026-03-02", 50, feijao.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.pessoasEstimadas").value(50))
+                .andExpect(jsonPath("$.itens.length()").value(1))
+                .andExpect(jsonPath("$.itens[0].produtoId").value(feijao.getId().toString()))
+                .andExpect(jsonPath("$.itens[0].projecaoConsumo").value(5.0));
+
+        // Só o cardápio editado entra na projeção, sem somar a versão anterior.
+        mockMvc.perform(get("/api/cardapios/projecao-consumo")
+                        .param("dataInicio", "2026-03-01")
+                        .param("dataFim", "2026-03-31")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].produtoId").value(feijao.getId().toString()))
+                .andExpect(jsonPath("$[0].quantidadeEstimada").value(5.0));
+    }
+
+    @Test
+    void devePermitirEditarMantendoOsMesmosProdutosEAMesmaDataERefeicao() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        Produto arroz = criarProduto();
+        Produto feijao = criarProduto();
+        String id = cadastrar(token, corpo("Almoço", "2026-03-02", 30, arroz.getId(), feijao.getId()));
+
+        mockMvc.perform(put("/api/cardapios/" + id)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo("almoço", "2026-03-02", 35, feijao.getId(), arroz.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itens.length()").value(2));
+    }
+
+    @Test
+    void deveRetornar409AoEditarParaDataERefeicaoDeOutroCardapio() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        Produto produto = criarProduto();
+        cadastrar(token, corpo("Almoço", "2026-03-02", 30, produto.getId()));
+        String jantar = cadastrar(token, corpo("Jantar", "2026-03-02", 30, produto.getId()));
+
+        mockMvc.perform(put("/api/cardapios/" + jantar)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo("Almoço", "2026-03-02", 30, produto.getId())))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void deveExcluirCardapioERetornar404Depois() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        Produto produto = criarProduto();
+        String id = cadastrar(token, corpo("Almoço", "2026-03-02", 30, produto.getId()));
+
+        mockMvc.perform(delete("/api/cardapios/" + id)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/cardapios/" + id)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+
+        // Depois de excluir, a mesma data e refeição pode ser cadastrada de novo.
+        cadastrar(token, corpo("Almoço", "2026-03-02", 30, produto.getId()));
+    }
+
+    @Test
+    void deveRetornar404AoEditarOuExcluirCardapioInexistente() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        Produto produto = criarProduto();
+        UUID inexistente = UUID.randomUUID();
+
+        mockMvc.perform(put("/api/cardapios/" + inexistente)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo("Almoço", "2026-03-02", 30, produto.getId())))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(delete("/api/cardapios/" + inexistente)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deveRetornar403AoEditarOuExcluirComPerfilNaoNutricionista() throws Exception {
+        Produto produto = criarProduto();
+        String id = cadastrar(tokenPara(Perfil.NUTRICIONISTA), corpo("Almoço", "2026-03-02", 30, produto.getId()));
+
+        for (Perfil perfil : new Perfil[] { Perfil.COZINHA, Perfil.ADMIN }) {
+            String token = tokenPara(perfil);
+            mockMvc.perform(put("/api/cardapios/" + id)
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(corpo("Almoço", "2026-03-02", 99, produto.getId())))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(delete("/api/cardapios/" + id)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
+        }
+
+        assertThat(cardapioRepository.findById(UUID.fromString(id))).get()
+                .extracting(c -> c.getPessoasEstimadas()).isEqualTo(30);
     }
 }
