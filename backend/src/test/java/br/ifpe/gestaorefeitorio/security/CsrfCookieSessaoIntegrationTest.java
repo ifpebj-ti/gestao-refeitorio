@@ -2,6 +2,7 @@ package br.ifpe.gestaorefeitorio.security;
 
 import br.ifpe.gestaorefeitorio.model.Usuario;
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
+import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import jakarta.servlet.http.Cookie;
@@ -70,6 +71,17 @@ class CsrfCookieSessaoIntegrationTest {
         usuario.setPerfil(Perfil.NUTRICIONISTA);
         usuario.setAtivo(true);
         usuario.setSenhaHash(passwordEncoder.encode(SENHA));
+        usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
+        return usuarioRepository.save(usuario).getEmail();
+    }
+
+    // Conta do Google (sem senha), para o login pelo Google: conta LOCAL não entra por ele (#464).
+    private String criarNutricionistaGoogle() {
+        Usuario usuario = new Usuario();
+        usuario.setNome("Nutricionista Google");
+        usuario.setEmail("google-" + UUID.randomUUID() + "@ifpe.edu.br");
+        usuario.setPerfil(Perfil.NUTRICIONISTA);
+        usuario.setAtivo(true);
         return usuarioRepository.save(usuario).getEmail();
     }
 
@@ -112,7 +124,7 @@ class CsrfCookieSessaoIntegrationTest {
 
     @Test
     void loginGoogleDeveGravarCookieDeSessaoHttpOnlyEXsrfTokenLegivel() throws Exception {
-        String email = criarNutricionista();
+        String email = criarNutricionistaGoogle();
         GoogleIdToken.Payload payload = new GoogleIdToken.Payload();
         payload.setEmail(email);
         when(googleTokenValidator.validar("token-valido")).thenReturn(payload);

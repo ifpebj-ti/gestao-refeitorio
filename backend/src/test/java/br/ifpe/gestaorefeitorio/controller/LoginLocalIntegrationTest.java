@@ -2,6 +2,7 @@ package br.ifpe.gestaorefeitorio.controller;
 
 import br.ifpe.gestaorefeitorio.model.Usuario;
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
+import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
@@ -69,6 +70,7 @@ class LoginLocalIntegrationTest {
         usuario.setPerfil(perfil);
         usuario.setAtivo(ativo);
         usuario.setSenhaHash(senha == null ? null : passwordEncoder.encode(senha));
+        usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
         return usuarioRepository.save(usuario);
     }
 

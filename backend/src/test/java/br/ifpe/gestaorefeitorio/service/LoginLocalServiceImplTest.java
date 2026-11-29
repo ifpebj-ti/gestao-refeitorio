@@ -6,6 +6,7 @@ import br.ifpe.gestaorefeitorio.exception.CredenciaisInvalidasException;
 import br.ifpe.gestaorefeitorio.exception.LoginBloqueadoException;
 import br.ifpe.gestaorefeitorio.model.Usuario;
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
+import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import br.ifpe.gestaorefeitorio.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,7 +56,22 @@ class LoginLocalServiceImplTest {
         usuario.setPerfil(Perfil.NUTRICIONISTA);
         usuario.setAtivo(ativo);
         usuario.setSenhaHash(senha == null ? null : passwordEncoder.encode(senha));
+        usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
         return usuario;
+    }
+
+    // Conta do Google com hash gravado por fora da aplicação: mesmo com a senha certa, não entra (#464).
+    @Test
+    void naoDeveAutenticarContaDoGoogleMesmoComSenhaCerta() {
+        Usuario contaGoogle = usuario(SENHA, true);
+        contaGoogle.setProvedorAutenticacao(ProvedorAutenticacao.GOOGLE);
+        when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(contaGoogle));
+
+        assertThrows(CredenciaisInvalidasException.class,
+                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, SENHA)));
+
+        verify(tentativasLoginService).registrarFalha(EMAIL);
+        verifyNoInteractions(jwtService);
     }
 
     @Test

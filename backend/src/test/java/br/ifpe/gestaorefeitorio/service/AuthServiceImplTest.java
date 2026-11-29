@@ -7,6 +7,7 @@ import br.ifpe.gestaorefeitorio.exception.UsuarioInativoException;
 import br.ifpe.gestaorefeitorio.exception.UsuarioNaoEncontradoException;
 import br.ifpe.gestaorefeitorio.model.Usuario;
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
+import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import br.ifpe.gestaorefeitorio.security.GoogleTokenValidator;
 import br.ifpe.gestaorefeitorio.security.JwtService;
@@ -81,6 +82,27 @@ class AuthServiceImplTest {
                 () -> authService.autenticarComGoogle(idToken));
 
         verifyNoInteractions(usuarioRepository, jwtService);
+    }
+
+    // Um provedor por conta (#464): conta LOCAL não entra pelo Google, com a resposta de e-mail não cadastrado.
+    @Test
+    void deveRecusarLoginPeloGoogleDeContaLocal() {
+        String idToken = "id-token-valido";
+        String email = "testador@ifpe.edu.br";
+        Usuario contaLocal = new Usuario();
+        contaLocal.setEmail(email);
+        contaLocal.setPerfil(Perfil.COZINHA);
+        contaLocal.setAtivo(true);
+        contaLocal.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
+
+        when(googleTokenValidator.validar(idToken)).thenReturn(payloadComEmail(email));
+        when(usuarioRepository.findByEmail(email)).thenReturn(Optional.of(contaLocal));
+
+        assertThrows(UsuarioNaoEncontradoException.class, () -> authService.autenticarComGoogle(idToken));
+
+        assertThat(contaLocal.getPrimeiroAcessoEm()).isNull();
+        verifyNoInteractions(jwtService);
+        verify(usuarioRepository, never()).save(any());
     }
 
     @Test

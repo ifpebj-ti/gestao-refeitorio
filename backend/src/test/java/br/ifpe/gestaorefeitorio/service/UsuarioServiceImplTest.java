@@ -7,9 +7,11 @@ import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
 import br.ifpe.gestaorefeitorio.exception.AutoDesativacaoNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.AutoRebaixamentoNaoPermitidoException;
 import br.ifpe.gestaorefeitorio.exception.EmailJaCadastradoException;
+import br.ifpe.gestaorefeitorio.exception.SenhaLocalNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.UsuarioNaoEncontradoPorIdException;
 import br.ifpe.gestaorefeitorio.model.Usuario;
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
+import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -278,6 +280,7 @@ class UsuarioServiceImplTest {
     void deveDefinirSenhaComHashELiberarBloqueioDeTentativas() {
         UUID id = UUID.randomUUID();
         Usuario usuario = usuarioComId(id, "Nutri@IFPE.edu.br", Perfil.NUTRICIONISTA, true);
+        usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
         Usuario admin = usuarioComId(UUID.randomUUID(), "admin@ifpe.edu.br", Perfil.ADMIN, true);
         when(usuarioRepository.findById(id)).thenReturn(Optional.of(usuario));
         when(passwordEncoder.encode("senha-nova-1234")).thenReturn("hash-bcrypt");
@@ -294,6 +297,7 @@ class UsuarioServiceImplTest {
         UUID id = UUID.randomUUID();
         Usuario usuario = usuarioComId(id, "cozinha@ifpe.edu.br", Perfil.COZINHA, true);
         usuario.setSenhaHash("hash-antigo");
+        usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
         Usuario admin = usuarioComId(UUID.randomUUID(), "admin@ifpe.edu.br", Perfil.ADMIN, true);
         when(usuarioRepository.findById(id)).thenReturn(Optional.of(usuario));
 
@@ -316,6 +320,36 @@ class UsuarioServiceImplTest {
 
         verify(usuarioRepository, never()).save(any());
         verifyNoInteractions(passwordEncoder, tentativasLoginService);
+    }
+
+    @Test
+    void deveRecusarDefinirOuRemoverSenhaDeContaDoGoogleSemGravarNada() {
+        UUID id = UUID.randomUUID();
+        Usuario contaGoogle = usuarioComId(id, "google@ifpe.edu.br", Perfil.COZINHA, true);
+        Usuario admin = usuarioComId(UUID.randomUUID(), "admin@ifpe.edu.br", Perfil.ADMIN, true);
+        when(usuarioRepository.findById(id)).thenReturn(Optional.of(contaGoogle));
+
+        assertThrows(SenhaLocalNaoPermitidaException.class,
+                () -> usuarioService.definirSenha(id, new DefinirSenhaRequestDTO("senha-nova-1234"), admin));
+        assertThrows(SenhaLocalNaoPermitidaException.class, () -> usuarioService.removerSenha(id, admin));
+
+        assertThat(contaGoogle.getSenhaHash()).isNull();
+        verify(usuarioRepository, never()).save(any());
+        verifyNoInteractions(passwordEncoder, tentativasLoginService);
+    }
+
+    @Test
+    void cadastroDeveUsarGooglePorPadraoELocalQuandoInformado() {
+        when(usuarioRepository.existsByEmail(any())).thenReturn(false);
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(chamada -> chamada.getArgument(0));
+
+        UsuarioResponseDTO semCampo = usuarioService.cadastrar(
+                new UsuarioRequestDTO("Ana", "ana@ifpe.edu.br", Perfil.COZINHA));
+        UsuarioResponseDTO local = usuarioService.cadastrar(
+                new UsuarioRequestDTO("Bia", "bia@ifpe.edu.br", Perfil.COZINHA, ProvedorAutenticacao.LOCAL));
+
+        assertThat(semCampo.provedorAutenticacao()).isEqualTo(ProvedorAutenticacao.GOOGLE);
+        assertThat(local.provedorAutenticacao()).isEqualTo(ProvedorAutenticacao.LOCAL);
     }
 
     @Test
