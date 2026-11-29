@@ -133,15 +133,17 @@ class UsuarioControllerIntegrationTest {
     }
 
     @Test
-    void usuarioCadastradoComMaiusculasDeveEntrarPeloLoginLocalEPeloGoogle() throws Exception {
+    void contaLocalCadastradaComMaiusculasDeveEntrarPorSenhaENaoPeloGoogle() throws Exception {
         String tokenAdmin = tokenAdmin();
         String resposta = mockMvc.perform(post("/api/usuarios")
                         .header("Authorization", "Bearer " + tokenAdmin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"nome":"Carla","email":"Carla.Local@IFPE.edu.br","perfil":"COZINHA"}
+                                {"nome":"Carla","email":"Carla.Local@IFPE.edu.br","perfil":"COZINHA",
+                                 "provedorAutenticacao":"LOCAL"}
                                 """))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.provedorAutenticacao").value("LOCAL"))
                 .andReturn().getResponse().getContentAsString();
         String id = com.jayway.jsonpath.JsonPath.read(resposta, "$.id");
 
@@ -165,13 +167,46 @@ class UsuarioControllerIntegrationTest {
         payload.setEmail("Carla.Local@IFPE.edu.br");
         when(googleTokenValidator.validar("token-google-carla")).thenReturn(payload);
 
+        // Um provedor por conta (#464): a mesma resposta genérica de e-mail não cadastrado.
         mockMvc.perform(post("/api/auth/google")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"idToken":"token-google-carla"}
                                 """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cadastroSemProvedorDeveCriarContaDoGoogleEOGetDeveInformarOProvedor() throws Exception {
+        String token = tokenAdmin();
+        String resposta = mockMvc.perform(post("/api/usuarios")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nome":"Dora","email":"dora.google@ifpe.edu.br","perfil":"NUTRICIONISTA"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.provedorAutenticacao").value("GOOGLE"))
+                .andReturn().getResponse().getContentAsString();
+        String id = com.jayway.jsonpath.JsonPath.read(resposta, "$.id");
+
+        mockMvc.perform(get("/api/usuarios/" + id).header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value("carla.local@ifpe.edu.br"));
+                .andExpect(jsonPath("$.provedorAutenticacao").value("GOOGLE"));
+        mockMvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')].provedorAutenticacao", id).value("GOOGLE"));
+    }
+
+    @Test
+    void deveRetornar400AoCadastrarComProvedorInvalido() throws Exception {
+        mockMvc.perform(post("/api/usuarios")
+                        .header("Authorization", "Bearer " + tokenAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nome":"Eva","email":"eva@ifpe.edu.br","perfil":"COZINHA","provedorAutenticacao":"FACEBOOK"}
+                                """))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

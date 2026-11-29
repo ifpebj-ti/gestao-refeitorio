@@ -2,6 +2,7 @@ package br.ifpe.gestaorefeitorio.controller;
 
 import br.ifpe.gestaorefeitorio.model.Usuario;
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
+import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import br.ifpe.gestaorefeitorio.security.JwtService;
 import org.junit.jupiter.api.Test;
@@ -62,6 +63,16 @@ class UsuarioSenhaIntegrationTest {
         return usuarioRepository.save(usuario);
     }
 
+    private Usuario criarContaLocal(Perfil perfil) {
+        Usuario usuario = new Usuario();
+        usuario.setNome("Conta local " + perfil);
+        usuario.setEmail("local-" + perfil.name().toLowerCase() + "-" + UUID.randomUUID() + "@ifpe.edu.br");
+        usuario.setPerfil(perfil);
+        usuario.setAtivo(true);
+        usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
+        return usuarioRepository.save(usuario);
+    }
+
     private String tokenPara(Perfil perfil) {
         Usuario usuario = criarUsuario(perfil);
         return jwtService.gerarToken(usuario.getEmail(), usuario.getPerfil().name());
@@ -91,7 +102,7 @@ class UsuarioSenhaIntegrationTest {
     @Test
     void deveDefinirSenhaEPermitirLoginComEla() throws Exception {
         String admin = tokenPara(Perfil.ADMIN);
-        Usuario nutricionista = criarUsuario(Perfil.NUTRICIONISTA);
+        Usuario nutricionista = criarContaLocal(Perfil.NUTRICIONISTA);
 
         definirSenha(admin, nutricionista.getId(), SENHA).andExpect(status().isNoContent());
 
@@ -107,7 +118,7 @@ class UsuarioSenhaIntegrationTest {
     @Test
     void deveRecusarSenhaCurtaOuAcimaDe72Bytes() throws Exception {
         String admin = tokenPara(Perfil.ADMIN);
-        UUID id = criarUsuario(Perfil.COZINHA).getId();
+        UUID id = criarContaLocal(Perfil.COZINHA).getId();
 
         definirSenha(admin, id, "curta-123")
                 .andExpect(status().isBadRequest())
@@ -129,7 +140,7 @@ class UsuarioSenhaIntegrationTest {
 
     @Test
     void deveRetornar403ParaPerfilSemPermissaoE401SemToken() throws Exception {
-        UUID id = criarUsuario(Perfil.COZINHA).getId();
+        UUID id = criarContaLocal(Perfil.COZINHA).getId();
 
         definirSenha(tokenPara(Perfil.NUTRICIONISTA), id, SENHA).andExpect(status().isForbidden());
         mockMvc.perform(put("/api/usuarios/{id}/senha", id)
@@ -141,7 +152,7 @@ class UsuarioSenhaIntegrationTest {
     @Test
     void deveRemoverSenhaEImpedirOLoginLocal() throws Exception {
         String admin = tokenPara(Perfil.ADMIN);
-        Usuario cozinha = criarUsuario(Perfil.COZINHA);
+        Usuario cozinha = criarContaLocal(Perfil.COZINHA);
         definirSenha(admin, cozinha.getId(), SENHA).andExpect(status().isNoContent());
 
         mockMvc.perform(delete("/api/usuarios/{id}/senha", cozinha.getId())
@@ -155,7 +166,7 @@ class UsuarioSenhaIntegrationTest {
     @Test
     void deveLiberarOBloqueioDeTentativasAoRedefinirASenha() throws Exception {
         String admin = tokenPara(Perfil.ADMIN);
-        Usuario nutricionista = criarUsuario(Perfil.NUTRICIONISTA);
+        Usuario nutricionista = criarContaLocal(Perfil.NUTRICIONISTA);
         definirSenha(admin, nutricionista.getId(), SENHA).andExpect(status().isNoContent());
         for (int i = 0; i < 5; i++) {
             login(nutricionista.getEmail(), "senha-errada-123").andExpect(status().isUnauthorized());
@@ -170,7 +181,7 @@ class UsuarioSenhaIntegrationTest {
     @Test
     void deveInformarPossuiSenhaLocalNaListagemSemExporOHash() throws Exception {
         String admin = tokenPara(Perfil.ADMIN);
-        Usuario comSenha = criarUsuario(Perfil.NUTRICIONISTA);
+        Usuario comSenha = criarContaLocal(Perfil.NUTRICIONISTA);
         Usuario semSenha = criarUsuario(Perfil.COZINHA);
         definirSenha(admin, comSenha.getId(), SENHA).andExpect(status().isNoContent());
 
@@ -178,6 +189,27 @@ class UsuarioSenhaIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == '%s')].possuiSenhaLocal", comSenha.getId()).value(true))
                 .andExpect(jsonPath("$[?(@.id == '%s')].possuiSenhaLocal", semSenha.getId()).value(false))
+                .andExpect(jsonPath("$[?(@.id == '%s')].provedorAutenticacao", comSenha.getId()).value("LOCAL"))
+                .andExpect(jsonPath("$[?(@.id == '%s')].provedorAutenticacao", semSenha.getId()).value("GOOGLE"))
                 .andExpect(content().string(not(containsString("senhaHash"))));
+    }
+
+    // Conta do Google não ganha senha local paralela (#464).
+    @Test
+    void deveRetornar409AoDefinirOuRemoverSenhaDeContaDoGoogle() throws Exception {
+        String admin = tokenPara(Perfil.ADMIN);
+        Usuario contaGoogle = criarUsuario(Perfil.NUTRICIONISTA);
+
+        definirSenha(admin, contaGoogle.getId(), SENHA)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensagem").value("Esta conta entra pelo Google e não pode ter senha local"));
+        mockMvc.perform(delete("/api/usuarios/{id}/senha", contaGoogle.getId())
+                        .header("Authorization", "Bearer " + admin))
+                .andExpect(status().isConflict());
+
+        buscar(admin, contaGoogle.getId())
+                .andExpect(jsonPath("$.possuiSenhaLocal").value(false))
+                .andExpect(jsonPath("$.provedorAutenticacao").value("GOOGLE"));
+        login(contaGoogle.getEmail(), SENHA).andExpect(status().isUnauthorized());
     }
 }

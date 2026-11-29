@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -24,6 +25,15 @@ import java.util.Map;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    // JSON malformado ou valor fora do enum (ex.: "perfil":"GERENTE"): erro de quem chamou, não do servidor.
+    // A mensagem do Jackson cita classes internas, então o cliente recebe só um texto genérico.
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, Object>> handleCorpoIlegivel(HttpMessageNotReadableException ex) {
+        log.debug("Corpo da requisição ilegível: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(corpo("Corpo da requisição inválido: confira o formato do JSON e os valores permitidos"));
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> handleValidacao(MethodArgumentNotValidException ex) {
@@ -80,6 +90,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({ EmailJaCadastradoException.class, AutoDesativacaoNaoPermitidaException.class,
             AutoRebaixamentoNaoPermitidoException.class, CardapioJaCadastradoException.class,
+            SenhaLocalNaoPermitidaException.class,
             SaldoInsuficienteException.class, ProdutoComMovimentacoesException.class,
             ConviteNaoPermitidoException.class, RemetenteJaCadastradoException.class,
             RemetenteInativoException.class, NotaJaCadastradaException.class,

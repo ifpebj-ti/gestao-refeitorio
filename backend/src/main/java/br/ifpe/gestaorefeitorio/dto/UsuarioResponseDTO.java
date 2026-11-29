@@ -1,6 +1,7 @@
 package br.ifpe.gestaorefeitorio.dto;
 
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
+import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.time.Instant;
@@ -16,6 +17,8 @@ public record UsuarioResponseDTO(
         Instant primeiroAcessoEm,
         // Só informa se existe senha local (#367); o hash nunca sai da entidade.
         boolean possuiSenhaLocal,
+        // GOOGLE ou LOCAL (#464): o front mostra as ações de senha só para conta LOCAL.
+        ProvedorAutenticacao provedorAutenticacao,
         // Só preenchido na resposta do cadastro (#208); nas demais operações fica fora do JSON.
         @JsonInclude(JsonInclude.Include.NON_NULL) Boolean conviteEnviado
 ) {

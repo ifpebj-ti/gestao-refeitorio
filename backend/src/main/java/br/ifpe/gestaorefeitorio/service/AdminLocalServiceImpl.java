@@ -2,6 +2,7 @@ package br.ifpe.gestaorefeitorio.service;
 
 import br.ifpe.gestaorefeitorio.model.Usuario;
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
+import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -67,6 +68,7 @@ public class AdminLocalServiceImpl implements AdminLocalService {
         }
 
         usuario.setSenhaHash(passwordEncoder.encode(senha));
+        usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
         usuarioRepository.save(usuario);
         log.info("Senha local definida para o ADMIN {}", email);
         if (!usuario.isAtivo()) {
@@ -110,6 +112,7 @@ public class AdminLocalServiceImpl implements AdminLocalService {
         usuario.setPerfil(Perfil.ADMIN);
         usuario.setAtivo(true);
         usuario.setSenhaHash(passwordEncoder.encode(senha));
+        usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
         usuarioRepository.save(usuario);
         log.info("ADMIN local criado: {}", email);
     }

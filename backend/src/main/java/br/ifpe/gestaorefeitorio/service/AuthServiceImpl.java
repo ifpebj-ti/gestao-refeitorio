@@ -38,6 +38,12 @@ public class AuthServiceImpl implements AuthService {
                     return new UsuarioNaoEncontradoException();
                 });
 
+        // Conta LOCAL entra só por senha (#464). Mesma resposta de e-mail não cadastrado, para não revelar a conta.
+        if (usuario.isContaLocal()) {
+            log.info("Login negado: {} é uma conta local e não entra pelo Google", email);
+            throw new UsuarioNaoEncontradoException();
+        }
+
         if (!usuario.isAtivo()) {
             log.info("Login negado: usuário {} está inativo", email);
             throw new UsuarioInativoException();
