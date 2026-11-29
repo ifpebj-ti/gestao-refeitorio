@@ -79,7 +79,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({ EmailJaCadastradoException.class, AutoDesativacaoNaoPermitidaException.class,
-            AutoRebaixamentoNaoPermitidoException.class,
+            AutoRebaixamentoNaoPermitidoException.class, CardapioJaCadastradoException.class,
             SaldoInsuficienteException.class, ProdutoComMovimentacoesException.class,
             ConviteNaoPermitidoException.class, RemetenteJaCadastradoException.class,
             RemetenteInativoException.class, NotaJaCadastradaException.class,
@@ -106,7 +106,8 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({ DataValidadeInvalidaException.class, PeriodoInvalidoException.class,
-            MovimentacaoNaoEntradaException.class, MovimentacoesRepetidasException.class })
+            MovimentacaoNaoEntradaException.class, MovimentacoesRepetidasException.class,
+            ProdutoRepetidoNoCardapioException.class })
     public ResponseEntity<Map<String, Object>> handleDataValidadeInvalida(RuntimeException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(corpo(ex.getMessage()));
     }
