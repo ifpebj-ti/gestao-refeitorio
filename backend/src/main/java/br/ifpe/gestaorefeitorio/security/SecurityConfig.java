@@ -1,5 +1,6 @@
 package br.ifpe.gestaorefeitorio.security;
 
+import br.ifpe.gestaorefeitorio.service.LimiteRequisicoesService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -7,7 +8,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -27,15 +27,9 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import tools.jackson.databind.json.JsonMapper;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 @Configuration
@@ -44,9 +38,7 @@ import java.util.Set;
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
-    private final JsonMapper jsonMapper;
-
-    private static final String CONTENT_TYPE_JSON_UTF8 = MediaType.APPLICATION_JSON_VALUE + ";charset=UTF-8";
+    private final RespostaErroJson respostaErroJson;
 
     private static final Set<String> METODOS_SEGUROS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
 
@@ -57,7 +49,8 @@ public class SecurityConfig {
     private boolean cookieSeguro;
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, LimiteRequisicoesService limiteRequisicoesService)
+            throws Exception {
         CookieCsrfTokenRepository repositorioCsrf = repositorioCsrf();
         http
                 // O JWT também chega pelo cookie "token" (#226), então requisições autenticadas só por ele
@@ -93,7 +86,10 @@ public class SecurityConfig {
                 })
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 // Depois do JwtAuthFilter, para o /me só emitir o XSRF-TOKEN a quem já está autenticado.
-                .addFilterBefore(new CsrfCookieFilter(repositorioCsrf), AuthorizationFilter.class);
+                .addFilterBefore(new CsrfCookieFilter(repositorioCsrf), AuthorizationFilter.class)
+                // Também depois do JwtAuthFilter: o limite é por usuário autenticado (#487).
+                .addFilterBefore(new LimiteRequisicoesFilter(limiteRequisicoesService, respostaErroJson),
+                        AuthorizationFilter.class);
 
         return http.build();
     }
@@ -135,7 +131,7 @@ public class SecurityConfig {
     @Bean
     public AuthenticationEntryPoint authenticationEntryPoint() {
         return (request, response, authException) ->
-                escreverErro(response, HttpServletResponse.SC_UNAUTHORIZED, "Autenticação necessária");
+                respostaErroJson.escrever(response, HttpServletResponse.SC_UNAUTHORIZED, "Autenticação necessária");
     }
 
     // Só negações em nível de filtro (hoje, só o CSRF); o 403 do @PreAuthorize sai pelo GlobalExceptionHandler.
@@ -145,22 +141,8 @@ public class SecurityConfig {
             String mensagem = accessDeniedException instanceof CsrfException
                     ? "Requisição bloqueada pela proteção CSRF"
                     : "Acesso negado";
-            escreverErro(response, HttpServletResponse.SC_FORBIDDEN, mensagem);
+            respostaErroJson.escrever(response, HttpServletResponse.SC_FORBIDDEN, mensagem);
         };
-    }
-
-    // Estas respostas saem da cadeia de filtros, antes do Spring MVC, então não passam pelo GlobalExceptionHandler:
-    // o formato (timestamp + mensagem) é repetido aqui, e a codificação é declarada à mão em vez de depender
-    // do padrão do servlet (#491).
-    private void escreverErro(HttpServletResponse response, int status, String mensagem) throws IOException {
-        Map<String, Object> corpo = new LinkedHashMap<>();
-        corpo.put("timestamp", Instant.now().toString());
-        corpo.put("mensagem", mensagem);
-
-        response.setStatus(status);
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.setContentType(CONTENT_TYPE_JSON_UTF8);
-        response.getWriter().write(jsonMapper.writeValueAsString(corpo));
     }
 
     // Origem vem do ambiente (APP_URL_FRONTEND) porque o front publicado chama a API direto,
