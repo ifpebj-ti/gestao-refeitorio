@@ -19,4 +19,11 @@ public interface ConviteService {
      * @throws br.ifpe.gestaorefeitorio.exception.EnvioEmailException se o SMTP falhar.
      */
     void enviarConviteContaLocal(Usuario usuario, String senhaInicial);
+
+    /**
+     * Envia a senha nova gerada na redefinição pelo ADMIN (#463).
+     *
+     * @throws br.ifpe.gestaorefeitorio.exception.EnvioEmailException se o SMTP falhar.
+     */
+    void enviarSenhaRedefinida(Usuario usuario, String senhaNova);
 }

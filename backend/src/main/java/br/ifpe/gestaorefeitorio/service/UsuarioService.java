@@ -1,6 +1,5 @@
 package br.ifpe.gestaorefeitorio.service;
 
-import br.ifpe.gestaorefeitorio.dto.DefinirSenhaRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioEdicaoDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
@@ -26,9 +25,12 @@ public interface UsuarioService {
 
     void reenviarConvite(UUID id);
 
-    /** Define ou redefine a senha local do usuário e libera o bloqueio de tentativas de login dele (#367). */
-    void definirSenha(UUID id, DefinirSenhaRequestDTO request, Usuario adminAutenticado);
+    /**
+     * Gera uma senha nova para a conta local, envia ao e-mail do usuário e libera o bloqueio de tentativas (#463).
+     * O ADMIN não escolhe nem vê a senha. Se o e-mail falhar, nada muda e a falha sobe (503).
+     */
+    void redefinirSenha(UUID id, Usuario adminAutenticado);
 
-    /** Remove a senha local: o usuário volta a entrar só pelo Google. Idempotente (#367). */
+    /** Remove a senha local: a conta fica sem acesso até ganhar uma senha nova. Idempotente (#367). */
     void removerSenha(UUID id, Usuario adminAutenticado);
 }

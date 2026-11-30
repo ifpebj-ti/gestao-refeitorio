@@ -1,6 +1,5 @@
 package br.ifpe.gestaorefeitorio.controller;
 
-import br.ifpe.gestaorefeitorio.dto.DefinirSenhaRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioEdicaoDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
@@ -56,11 +55,12 @@ public class UsuarioController {
         return usuarioService.reativar(id, adminAutenticado);
     }
 
+    // Sem corpo (#463): a senha nova é gerada pelo sistema e vai só para o e-mail do usuário.
+    // Um corpo enviado por um cliente antigo é ignorado.
     @PutMapping("/{id}/senha")
-    public ResponseEntity<Void> definirSenha(@PathVariable UUID id,
-                                             @Valid @RequestBody DefinirSenhaRequestDTO request,
-                                             @AuthenticationPrincipal Usuario adminAutenticado) {
-        usuarioService.definirSenha(id, request, adminAutenticado);
+    public ResponseEntity<Void> redefinirSenha(@PathVariable UUID id,
+                                               @AuthenticationPrincipal Usuario adminAutenticado) {
+        usuarioService.redefinirSenha(id, adminAutenticado);
         return ResponseEntity.noContent().build();
     }
 
