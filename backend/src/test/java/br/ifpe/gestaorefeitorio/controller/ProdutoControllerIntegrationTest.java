@@ -135,6 +135,40 @@ class ProdutoControllerIntegrationTest {
                 .andExpect(jsonPath("$[?(@.nome == 'Arroz')]").exists());
     }
 
+    // Um produto por nome, sem diferenciar maiúsculas, acentos e espaços (#472).
+    private org.springframework.test.web.servlet.ResultActions cadastrarProduto(String token, String nome)
+            throws Exception {
+        return mockMvc.perform(post("/api/produtos")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nome\":\"" + nome + "\",\"categoria\":\"Secos\",\"unidadeMedida\":\"kg\"}"));
+    }
+
+    @Test
+    void deveRetornar409AoCadastrarOMesmoNomeEmOutraGrafia() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        String sufixo = UUID.randomUUID().toString().substring(0, 8);
+        cadastrarProduto(token, "Açúcar Cristal " + sufixo).andExpect(status().isCreated());
+
+        for (String variacao : new String[] { "acucar cristal " + sufixo, " AÇÚCAR   CRISTAL " + sufixo + " ",
+                "Açucar Cristal " + sufixo.toUpperCase() }) {
+            cadastrarProduto(token, variacao)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.mensagem").value("Já existe um produto com este nome: Açúcar Cristal " + sufixo));
+        }
+    }
+
+    @Test
+    void deveGravarONomeSemEspacosSobrandoEAceitarNomesDiferentes() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        String sufixo = UUID.randomUUID().toString().substring(0, 8);
+
+        cadastrarProduto(token, "  Farinha   de Mandioca " + sufixo + " ")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.nome").value("Farinha de Mandioca " + sufixo));
+        cadastrarProduto(token, "Farinha de Trigo " + sufixo).andExpect(status().isCreated());
+    }
+
     @Test
     void deveRetornar400SemUnidadeMedida() throws Exception {
         String token = tokenPara(Perfil.NUTRICIONISTA);
@@ -638,7 +672,8 @@ class ProdutoControllerIntegrationTest {
     @Test
     void naoDevePermitirExcluirProdutoComMovimentacoes() throws Exception {
         String tokenNutri = tokenPara(Perfil.NUTRICIONISTA);
-        Produto produto = criarProduto("Arroz Integral", "Grãos", "kg");
+        // Nome único: "Arroz Integral" já existe no catálogo semeado, e o nome agora é único (#472).
+        Produto produto = criarProduto("Arroz Integral " + UUID.randomUUID(), "Grãos", "kg");
         LocalArmazenamento local = criarLocal();
 
         mockMvc.perform(post("/api/movimentacoes/entrada")
