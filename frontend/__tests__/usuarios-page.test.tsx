@@ -36,6 +36,7 @@ const usuariosMock: usuariosApi.UsuarioDTO[] = [
     ativo: true,
     criadoEm: "2026-11-14T10:00:00Z",
     possuiSenhaLocal: false,
+    provedorAutenticacao: "GOOGLE",
   },
   {
     id: "u2",
@@ -45,6 +46,7 @@ const usuariosMock: usuariosApi.UsuarioDTO[] = [
     ativo: true,
     criadoEm: "2026-11-14T10:00:00Z",
     possuiSenhaLocal: true,
+    provedorAutenticacao: "LOCAL",
   },
   {
     id: "u3",
@@ -54,6 +56,7 @@ const usuariosMock: usuariosApi.UsuarioDTO[] = [
     ativo: false,
     criadoEm: "2026-10-16T10:00:00Z",
     possuiSenhaLocal: false,
+    provedorAutenticacao: "LOCAL",
   },
 ];
 
@@ -109,6 +112,8 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
     expect(screen.getByText("Nutri")).toBeInTheDocument();
     expect(screen.getByText("Sim")).toBeInTheDocument();
     expect(screen.getAllByText("Não").length).toBeGreaterThanOrEqual(2);
+    // Usuário GOOGLE oculta ações de senha (#424)
+    expect(screen.getByText("Exclusivo Google")).toBeInTheDocument();
 
     // Filtrar por busca
     const inputBusca = screen.getByPlaceholderText("Buscar por nome ou e-mail...");
@@ -126,46 +131,25 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
     expect(screen.queryByText("Sami Cozinheira")).not.toBeInTheDocument();
   });
 
-  it("valida e define senha local (mínimo de 12 caracteres e confirmação) no modal Definir Senha", async () => {
+  it("confirma envio de nova senha por e-mail no modal Definir/Redefinir Senha (#426)", async () => {
     render(<GestaoUsuariosPage />);
 
     await waitFor(() => {
-      expect(screen.getByText("Raphaela Samille")).toBeInTheDocument();
+      expect(screen.getByText("Raphinha Nutri")).toBeInTheDocument();
     });
 
     const botoesDefinir = screen.getAllByText("Definir senha");
     fireEvent.click(botoesDefinir[0]);
 
     expect(screen.getByText("Definir Senha Local")).toBeInTheDocument();
-
-    const inputNova = screen.getByLabelText("Nova Senha *");
-    const inputConfirma = screen.getByLabelText("Confirmar Senha *");
-
-    // 1. Senha menor que 12 caracteres
-    fireEvent.change(inputNova, { target: { value: "curta123" } });
-    fireEvent.change(inputConfirma, { target: { value: "curta123" } });
-    fireEvent.submit(screen.getByText("Salvar Senha").closest("form")!);
     expect(
-      screen.getByText("A senha deve ter pelo menos 12 caracteres.")
+      screen.getByText(/Uma nova senha será gerada automaticamente/i)
     ).toBeInTheDocument();
 
-    // 2. Confirmação divergente
-    fireEvent.change(inputNova, { target: { value: "SenhaForteCom12Chars!" } });
-    fireEvent.change(inputConfirma, { target: { value: "OutraSenhaCom12Chars!" } });
-    fireEvent.submit(screen.getByText("Salvar Senha").closest("form")!);
-    expect(
-      screen.getByText("A confirmação de senha não confere.")
-    ).toBeInTheDocument();
-
-    // 3. Sucesso
-    fireEvent.change(inputConfirma, { target: { value: "SenhaForteCom12Chars!" } });
-    fireEvent.submit(screen.getByText("Salvar Senha").closest("form")!);
+    fireEvent.submit(screen.getByText("Enviar Nova Senha").closest("form")!);
 
     await waitFor(() => {
-      expect(usuariosApi.definirSenhaUsuario).toHaveBeenCalledWith(
-        "u1",
-        "SenhaForteCom12Chars!"
-      );
+      expect(usuariosApi.definirSenhaUsuario).toHaveBeenCalledWith("u3");
     });
   });
 
@@ -191,7 +175,7 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
     });
   });
 
-  it("cadastra novo usuário com senha opcional, edita e desativa usuário", async () => {
+  it("cadastra novo usuário local informando envio por e-mail (#425), edita e desativa usuário", async () => {
     render(<GestaoUsuariosPage />);
 
     await waitFor(() => {
@@ -208,24 +192,23 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
       { target: { value: "juliana@ifpe.edu.br" } }
     );
 
-    // Preencher senha opcional
-    const inputSenhaOpcional = screen.getByPlaceholderText("Mínimo de 12 caracteres");
-    fireEvent.change(inputSenhaOpcional, {
-      target: { value: "SenhaInicial1234" },
-    });
-    fireEvent.change(
-      screen.getByPlaceholderText("Repita a senha (mínimo de 12 caracteres)"),
-      { target: { value: "SenhaInicial1234" } }
-    );
+    // Selecionar Senha Local e validar aviso de envio por e-mail (sem campo manual de senha)
+    fireEvent.click(screen.getByText("Senha Local"));
+    expect(
+      screen.getByText(/A senha inicial será gerada automaticamente pelo sistema/i)
+    ).toBeInTheDocument();
 
     fireEvent.submit(screen.getByText("Salvar Usuário").closest("form")!);
 
     await waitFor(() => {
-      expect(usuariosApi.cadastrarUsuario).toHaveBeenCalled();
-      expect(usuariosApi.definirSenhaUsuario).toHaveBeenCalledWith(
-        "u4",
-        "SenhaInicial1234"
+      expect(usuariosApi.cadastrarUsuario).toHaveBeenCalledWith(
+        expect.objectContaining({
+          nome: "Dra. Juliana",
+          email: "juliana@ifpe.edu.br",
+          provedorAutenticacao: "LOCAL",
+        })
       );
+      expect(usuariosApi.definirSenhaUsuario).not.toHaveBeenCalled();
     });
 
     // Editar usuário
