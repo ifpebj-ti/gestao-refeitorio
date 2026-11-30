@@ -7,6 +7,7 @@ import {
   extrairTextoRefeicao,
   limparQuantidadesParaRefeitorio,
 } from "@/app/cardapio/page";
+import { buscarCardapioMural } from "@/lib/cardapio";
 
 type DiaSemana = "Segunda" | "Terça" | "Quarta" | "Quinta" | "Sexta";
 type TipoRefeicaoChave = "cafe" | "almoco" | "jantar";
@@ -114,16 +115,13 @@ export default function TvRefeitorioPage() {
       let dadosRef: any = null;
 
       try {
-        const res = await fetch("/api/cardapio-semanal", { cache: "no-store" });
-        if (res.ok) {
-          const dadosServidor = await res.json();
-          if (dadosServidor && typeof dadosServidor === "object") {
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(dadosServidor));
-            } catch {}
-            if (dadosServidor[diaDetectado] && dadosServidor[diaDetectado][refChave]) {
-              dadosRef = dadosServidor[diaDetectado][refChave];
-            }
+        const dadosServidor = await buscarCardapioMural<Record<string, Record<string, any>>>();
+        if (dadosServidor && typeof dadosServidor === "object") {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(dadosServidor));
+          } catch {}
+          if (dadosServidor[diaDetectado] && dadosServidor[diaDetectado][refChave]) {
+            dadosRef = dadosServidor[diaDetectado][refChave];
           }
         }
       } catch {

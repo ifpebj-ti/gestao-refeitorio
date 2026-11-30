@@ -370,7 +370,21 @@ describe("Página de Gestão de Notas e Remetentes (NUTRICIONISTA — #415 a #42
     };
 
     vi.spyOn(notasApi, "listarNotas").mockResolvedValue(notasResumoMock);
+    vi.spyOn(notasApi, "listarNotasPaginado").mockResolvedValue({
+      content: notasResumoMock,
+      page: 0,
+      size: 20,
+      totalElements: notasResumoMock.length,
+      totalPages: 1,
+    });
     vi.spyOn(remetentesApi, "listarRemetentes").mockResolvedValue(remetentesMock);
+    vi.spyOn(remetentesApi, "listarRemetentesPaginado").mockResolvedValue({
+      content: remetentesMock,
+      page: 0,
+      size: 20,
+      totalElements: remetentesMock.length,
+      totalPages: 1,
+    });
     vi.spyOn(notasApi, "listarEntradasDisponiveisNota").mockResolvedValue(
       entradasDisponiveisMock
     );
@@ -427,7 +441,7 @@ describe("Página de Gestão de Notas e Remetentes (NUTRICIONISTA — #415 a #42
       target: { value: "PENDENTE" },
     });
     await waitFor(() => {
-      expect(notasApi.listarNotas).toHaveBeenCalled();
+      expect(notasApi.listarNotasPaginado).toHaveBeenCalled();
     });
 
     // Abrir detalhe da nota externa

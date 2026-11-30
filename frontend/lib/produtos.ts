@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { PaginaDTO, PaginacaoParams, normalizarPagina } from "./paginacao";
 
 export interface ProdutoResponse {
   id: string;
@@ -97,6 +98,23 @@ export const produtoService = {
     const params = categoria && categoria !== "Todos" ? { categoria } : {};
     const response = await api.get<ProdutoResponse[]>("/produtos", { params });
     return response.data;
+  },
+
+  listarPaginado: async (
+    filtros: PaginacaoParams & { categoria?: string } = {}
+  ): Promise<PaginaDTO<ProdutoResponse>> => {
+    const page = filtros.page ?? 0;
+    const size = filtros.size ?? 20;
+    const params: Record<string, string | number> = { page, size };
+    if (filtros.sort) params.sort = filtros.sort;
+    if (filtros.categoria && filtros.categoria !== "Todos") {
+      params.categoria = filtros.categoria;
+    }
+    const response = await api.get<ProdutoResponse[] | PaginaDTO<ProdutoResponse>>(
+      "/produtos",
+      { params }
+    );
+    return normalizarPagina<ProdutoResponse>(response.data, page, size);
   },
 
   buscarPorId: async (id: string): Promise<ProdutoResponse> => {

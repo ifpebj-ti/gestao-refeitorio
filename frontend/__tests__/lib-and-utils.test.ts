@@ -31,17 +31,27 @@ import { NextRequest } from "next/server";
 import { calcularTotalAlertas } from "@/lib/alertasCount";
 import {
   listarUsuarios,
+  listarUsuariosPaginado,
   cadastrarUsuario,
   editarUsuario,
   desativarUsuario,
   definirSenhaUsuario,
   removerSenhaUsuario,
+  reenviarConviteUsuario,
 } from "@/lib/usuarios";
 import {
   registrarEntradaApi,
   registrarSaidaApi,
   listarHistoricoApi,
+  listarHistoricoPaginado,
 } from "@/lib/movimentacoes";
+import {
+  montarQueryPaginacao,
+  normalizarPagina,
+  isPaginaDTO,
+} from "@/lib/paginacao";
+import { listarNotasPaginado } from "@/lib/notas";
+import { listarRemetentesPaginado } from "@/lib/remetentes";
 import {
   buscarRelatorioMensal,
   exportarRelatorioPdf,
@@ -271,10 +281,13 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     expect(editado.perfil).toBe("NUTRICIONISTA");
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
-    await expect(definirSenhaUsuario("2", "SenhaForte12345")).resolves.toBeUndefined();
+    await expect(definirSenhaUsuario("2")).resolves.toBeUndefined();
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(removerSenhaUsuario("2")).resolves.toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(reenviarConviteUsuario("2")).resolves.toBeUndefined();
 
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ id: "2", nome: "Novo", email: "n@ifpe.edu.br", perfil: "COZINHA", ativo: false }), { status: 200 })
@@ -294,12 +307,13 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     await expect(cadastrarUsuario({ nome: "A", email: "a@b.com", perfil: "ADMIN" })).rejects.toThrow("Falha de validação");
     await expect(editarUsuario("1", { nome: "A", perfil: "ADMIN" })).rejects.toThrow("Falha de validação");
     await expect(desativarUsuario("1")).rejects.toThrow("Falha de validação");
-    await expect(definirSenhaUsuario("1", "123456789012")).rejects.toThrow("Falha de validação");
+    await expect(definirSenhaUsuario("1")).rejects.toThrow("Falha de validação");
     await expect(removerSenhaUsuario("1")).rejects.toThrow("Falha de validação");
+    await expect(reenviarConviteUsuario("1")).rejects.toThrow("Falha de validação");
 
     // Testa erro 403 em definirSenhaUsuario e falta de token
     vi.spyOn(global, "fetch").mockResolvedValueOnce(new Response(null, { status: 403 }));
-    await expect(definirSenhaUsuario("1", "123456789012")).rejects.toThrow(
+    await expect(definirSenhaUsuario("1")).rejects.toThrow(
       "Erro ao definir senha do usuário (403)"
     );
 
@@ -599,5 +613,44 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
       new Response(JSON.stringify({ mensagem: "Falha ao listar" }), { status: 500 })
     );
     await expect(listarLocaisArmazenamento()).rejects.toThrow("Falha ao listar");
+  });
+
+  it("executa helpers de paginação e endpoints paginados (#453)", async () => {
+    const query = montarQueryPaginacao({ page: 1, size: 10, sort: "nome,asc" });
+    expect(query.toString()).toBe("page=1&size=10&sort=nome%2Casc");
+
+    const env = {
+      content: [{ id: "1" }],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    };
+    expect(isPaginaDTO(env)).toBe(true);
+    expect(isPaginaDTO([{ id: "1" }])).toBe(false);
+    expect(normalizarPagina(env)).toEqual(env);
+    expect(normalizarPagina([{ id: "a" }, { id: "b" }, { id: "c" }], 1, 2)).toEqual({
+      content: [{ id: "c" }],
+      page: 1,
+      size: 2,
+      totalElements: 3,
+      totalPages: 2,
+    });
+
+    const fetchMock = vi.spyOn(global, "fetch");
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(env), { status: 200 }));
+    expect((await listarUsuariosPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(env), { status: 200 }));
+    expect((await listarHistoricoPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(env), { status: 200 }));
+    expect((await listarNotasPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(env), { status: 200 }));
+    expect((await listarRemetentesPaginado(true, { page: 0, size: 20 })).totalElements).toBe(1);
+
+    vi.spyOn(api, "get").mockResolvedValueOnce({ data: env });
+    expect((await produtoService.listarPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
   });
 });

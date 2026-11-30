@@ -15,7 +15,21 @@ import {
   Utensils,
   RotateCcw,
   AlertCircle,
+  Plus,
+  Trash2,
+  X,
+  Loader2,
 } from "lucide-react";
+import {
+  buscarCardapioSemanal,
+  salvarCardapioSemanal,
+  listarCardapios,
+  cadastrarCardapio,
+  editarCardapio,
+  excluirCardapio,
+  CardapioResponseDTO,
+} from "@/lib/cardapio";
+import { produtoService, ProdutoResponse } from "@/lib/produtos";
 
 type DiaSemana = "Segunda" | "Terça" | "Quarta" | "Quinta" | "Sexta";
 type TipoRefeicaoChave = "cafe" | "almoco" | "jantar";
@@ -456,6 +470,27 @@ export default function CardapioSemanalPage() {
   const [feedbackSalvo, setFeedbackSalvo] = useState(false);
   const [erroValidacaoCardapio, setErroValidacaoCardapio] = useState<string | null>(null);
 
+  // Aba de Cardápios Cadastrados (/api/cardapios — #452)
+  const [abaAtiva, setAbaAtiva] = useState<"semanal" | "cadastrados">("semanal");
+  const [cardapiosCadastrados, setCardapiosCadastrados] = useState<CardapioResponseDTO[]>([]);
+  const [produtosCatalogo, setProdutosCatalogo] = useState<ProdutoResponse[]>([]);
+  const [carregandoCadastrados, setCarregandoCadastrados] = useState(false);
+  const [erroCadastrados, setErroCadastrados] = useState<string | null>(null);
+  const [feedbackCadastrados, setFeedbackCadastrados] = useState<string | null>(null);
+
+  // Modal Criar / Editar Cardápio Cadastrado (#452)
+  const [modalCardapioAberto, setModalCardapioAberto] = useState(false);
+  const [cardapioEditandoId, setCardapioEditandoId] = useState<string | null>(null);
+  const [formRefeicao, setFormRefeicao] = useState("Almoço");
+  const [formData, setFormData] = useState(() => new Date().toISOString().slice(0, 10));
+  const [formPessoas, setFormPessoas] = useState("300");
+  const [formItens, setFormItens] = useState<{ produtoId: string; quantidadePorPessoa: string }[]>([
+    { produtoId: "", quantidadePorPessoa: "0.1" },
+  ]);
+  const [salvandoCardapioEstruturado, setSalvandoCardapioEstruturado] = useState(false);
+  const [cardapioParaExcluir, setCardapioParaExcluir] = useState<CardapioResponseDTO | null>(null);
+  const [excluindoCardapio, setExcluindoCardapio] = useState(false);
+
   useEffect(() => {
     const agora = new Date();
     const diaNum = agora.getDay();
@@ -553,29 +588,22 @@ export default function CardapioSemanalPage() {
         console.error("Erro ao carregar cardápio salvo:", e);
       }
 
-      // Se já temos dados no navegador da nutricionista, sincroniza com o servidor central para as TVs
+      // Se já temos dados no navegador da nutricionista, sincroniza com o backend (#504)
       if (dadosEncontrados) {
         setCardapio(dadosEncontrados);
         try {
-          fetch("/api/cardapio-semanal", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(dadosEncontrados),
-          }).catch(() => {});
+          salvarCardapioSemanal(dadosEncontrados).catch(() => {});
         } catch {}
       } else {
-        // Se o localStorage deste perfil estiver vazio, busca do servidor compartilhado
+        // Se o localStorage deste perfil estiver vazio, busca do backend compartilhado (#504)
         try {
-          const res = await fetch("/api/cardapio-semanal", { cache: "no-store" });
-          if (res.ok) {
-            const dadosServidor = await res.json();
-            if (dadosServidor && typeof dadosServidor === "object") {
-              setCardapio(dadosServidor);
-              try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(dadosServidor));
-              } catch {}
-              return;
-            }
+          const dadosServidor = await buscarCardapioSemanal<Record<DiaSemana, DiaCardapio>>();
+          if (dadosServidor && typeof dadosServidor === "object") {
+            setCardapio(dadosServidor);
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(dadosServidor));
+            } catch {}
+            return;
           }
         } catch {}
         setCardapio(CARDAPIO_INICIAL);
@@ -669,6 +697,8 @@ export default function CardapioSemanalPage() {
         }
       }
 
+      salvarCardapioSemanal(cardapio).catch(() => {});
+
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("storage"));
       }
@@ -685,11 +715,7 @@ export default function CardapioSemanalPage() {
       setCardapio(CARDAPIO_INICIAL);
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(CARDAPIO_INICIAL));
-        fetch("/api/cardapio-semanal", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(CARDAPIO_INICIAL),
-        }).catch(() => {});
+        salvarCardapioSemanal(CARDAPIO_INICIAL).catch(() => {});
         const chavesParaRemover: string[] = [];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
@@ -709,6 +735,140 @@ export default function CardapioSemanalPage() {
 
   const diaAtualDados = cardapio[diaSelecionado];
 
+  const carregarCardapiosCadastrados = async () => {
+    try {
+      setCarregandoCadastrados(true);
+      setErroCadastrados(null);
+      const [lista, prods] = await Promise.all([
+        listarCardapios(),
+        produtosCatalogo.length > 0
+          ? Promise.resolve(produtosCatalogo)
+          : produtoService.listar().catch(() => [] as ProdutoResponse[]),
+      ]);
+      setCardapiosCadastrados(lista);
+      if (prods.length > 0 && produtosCatalogo.length === 0) {
+        setProdutosCatalogo(prods);
+      }
+    } catch (e) {
+      setErroCadastrados(
+        e instanceof Error ? e.message : "Erro ao carregar cardápios cadastrados."
+      );
+    } finally {
+      setCarregandoCadastrados(false);
+    }
+  };
+
+  useEffect(() => {
+    if (abaAtiva === "cadastrados") {
+      carregarCardapiosCadastrados();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abaAtiva]);
+
+  const abrirModalNovoCardapio = () => {
+    setCardapioEditandoId(null);
+    setFormRefeicao("Almoço");
+    setFormData(new Date().toISOString().slice(0, 10));
+    setFormPessoas("300");
+    setFormItens([
+      {
+        produtoId: produtosCatalogo[0]?.id || "",
+        quantidadePorPessoa: "0.1",
+      },
+    ]);
+    setErroCadastrados(null);
+    setModalCardapioAberto(true);
+  };
+
+  const abrirModalEditarCardapio = (item: CardapioResponseDTO) => {
+    setCardapioEditandoId(item.id);
+    setFormRefeicao(item.refeicao);
+    setFormData(item.data);
+    setFormPessoas(String(item.pessoasEstimadas));
+    setFormItens(
+      item.itens.map((it) => ({
+        produtoId: it.produtoId,
+        quantidadePorPessoa: String(it.quantidadePorPessoa),
+      }))
+    );
+    setErroCadastrados(null);
+    setModalCardapioAberto(true);
+  };
+
+  const handleSalvarCardapioEstruturado = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErroCadastrados(null);
+
+    const pessoasNum = Number(formPessoas);
+    if (!Number.isInteger(pessoasNum) || pessoasNum <= 0) {
+      setErroCadastrados("Informe uma quantidade de pessoas estimadas válida.");
+      return;
+    }
+
+    const itensValidos = formItens
+      .filter((it) => it.produtoId && Number(it.quantidadePorPessoa) > 0)
+      .map((it) => ({
+        produtoId: it.produtoId,
+        quantidadePorPessoa: Number(it.quantidadePorPessoa),
+      }));
+
+    if (itensValidos.length === 0) {
+      setErroCadastrados("Adicione ao menos um insumo com quantidade por pessoa positiva.");
+      return;
+    }
+
+    try {
+      setSalvandoCardapioEstruturado(true);
+      const payload = {
+        refeicao: formRefeicao.trim(),
+        data: formData,
+        pessoasEstimadas: pessoasNum,
+        itens: itensValidos,
+      };
+
+      if (cardapioEditandoId) {
+        const atualizado = await editarCardapio(cardapioEditandoId, payload);
+        setCardapiosCadastrados((prev) =>
+          prev.map((c) => (c.id === atualizado.id ? atualizado : c))
+        );
+        setFeedbackCadastrados("Cardápio atualizado com sucesso!");
+      } else {
+        const criado = await cadastrarCardapio(payload);
+        setCardapiosCadastrados((prev) => [criado, ...prev]);
+        setFeedbackCadastrados("Cardápio cadastrado com sucesso!");
+      }
+      setModalCardapioAberto(false);
+      setTimeout(() => setFeedbackCadastrados(null), 3500);
+    } catch (err) {
+      setErroCadastrados(
+        err instanceof Error ? err.message : "Erro ao salvar cardápio."
+      );
+    } finally {
+      setSalvandoCardapioEstruturado(false);
+    }
+  };
+
+  const handleConfirmarExclusaoCardapio = async () => {
+    if (!cardapioParaExcluir) return;
+    try {
+      setExcluindoCardapio(true);
+      setErroCadastrados(null);
+      await excluirCardapio(cardapioParaExcluir.id);
+      setCardapiosCadastrados((prev) =>
+        prev.filter((c) => c.id !== cardapioParaExcluir.id)
+      );
+      setCardapioParaExcluir(null);
+      setFeedbackCadastrados("Cardápio excluído com sucesso!");
+      setTimeout(() => setFeedbackCadastrados(null), 3500);
+    } catch (err) {
+      setErroCadastrados(
+        err instanceof Error ? err.message : "Erro ao excluir cardápio."
+      );
+    } finally {
+      setExcluindoCardapio(false);
+    }
+  };
+
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto w-full space-y-6 pb-28">
       {/* 1. CABEÇALHO */}
@@ -723,7 +883,7 @@ export default function CardapioSemanalPage() {
         </div>
 
         {/* Botão de Edição / Salvar */}
-        {isNutricionista && (
+        {abaAtiva === "semanal" && isNutricionista && (
           <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
             {modoEdicao ? (
               <div className="flex items-center gap-2">
@@ -759,6 +919,140 @@ export default function CardapioSemanalPage() {
         )}
       </div>
 
+      {/* ABAS: Grade Semanal vs Cardápios Cadastrados (#452) */}
+      <div className="flex items-center gap-4 border-b border-slate-200 text-xs sm:text-sm font-bold">
+        <button
+          type="button"
+          onClick={() => setAbaAtiva("semanal")}
+          className={`pb-2.5 border-b-2 transition-all cursor-pointer ${
+            abaAtiva === "semanal"
+              ? "border-emerald-600 text-emerald-800"
+              : "border-transparent text-slate-400 hover:text-slate-700"
+          }`}
+        >
+          Grade Semanal
+        </button>
+        <button
+          type="button"
+          onClick={() => setAbaAtiva("cadastrados")}
+          className={`pb-2.5 border-b-2 transition-all cursor-pointer ${
+            abaAtiva === "cadastrados"
+              ? "border-emerald-600 text-emerald-800"
+              : "border-transparent text-slate-400 hover:text-slate-700"
+          }`}
+        >
+          Cardápios Cadastrados
+        </button>
+      </div>
+
+      {abaAtiva === "cadastrados" ? (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <p className="text-xs sm:text-sm text-slate-600">
+              Gerencie os cardápios estruturados vinculados ao planejamento de consumo por pessoa.
+            </p>
+            {isNutricionista && (
+              <button
+                type="button"
+                onClick={abrirModalNovoCardapio}
+                className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer self-start sm:self-auto"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Novo Cardápio</span>
+              </button>
+            )}
+          </div>
+
+          {erroCadastrados && (
+            <div
+              role="alert"
+              className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl flex items-center gap-2.5 text-xs sm:text-sm font-semibold"
+            >
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{erroCadastrados}</span>
+            </div>
+          )}
+
+          {feedbackCadastrados && (
+            <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl flex items-center gap-2.5 text-xs sm:text-sm font-bold">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{feedbackCadastrados}</span>
+            </div>
+          )}
+
+          {carregandoCadastrados ? (
+            <div className="flex items-center justify-center py-12 text-slate-500 gap-2 text-sm">
+              <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+              <span>Carregando cardápios cadastrados...</span>
+            </div>
+          ) : cardapiosCadastrados.length === 0 ? (
+            <div className="p-8 text-center bg-white border border-slate-200 rounded-2xl text-sm text-slate-500">
+              Nenhum cardápio estruturado cadastrado ainda.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {cardapiosCadastrados.map((item) => {
+                const [ano, mes, dia] = item.data.split("-");
+                const dataBr = dia && mes && ano ? `${dia}/${mes}/${ano}` : item.data;
+                return (
+                  <div
+                    key={item.id}
+                    className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                          {item.refeicao}
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {dataBr} • {item.pessoasEstimadas} pessoas estimadas
+                        </p>
+                      </div>
+                      {isNutricionista && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => abrirModalEditarCardapio(item)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg transition-colors cursor-pointer"
+                            title="Editar cardápio"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Editar</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCardapioParaExcluir(item)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer"
+                            title="Excluir cardápio"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Excluir</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                      {item.itens.map((ing) => (
+                        <div
+                          key={ing.id || ing.produtoId}
+                          className="flex items-center justify-between text-xs text-slate-700"
+                        >
+                          <span className="font-semibold">{ing.produtoNome}</span>
+                          <span className="text-slate-500">
+                            {ing.quantidadePorPessoa}/pessoa • total {ing.projecaoConsumo}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
       {/* FEEDBACK DE ERRO DE VALIDAÇÃO */}
       {erroValidacaoCardapio && (
         <div
@@ -899,9 +1193,197 @@ export default function CardapioSemanalPage() {
             );
           })}
         </div>
-      </div>
-    );
-  }
+        </>
+      )}
+
+      {/* MODAL CRIAR / EDITAR CARDÁPIO CADASTRADO (#452) */}
+      {modalCardapioAberto && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-2xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-lg p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                {cardapioEditandoId ? "Editar Cardápio" : "Novo Cardápio"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setModalCardapioAberto(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                title="Fechar modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSalvarCardapioEstruturado} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Refeição
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formRefeicao}
+                    onChange={(e) => setFormRefeicao(e.target.value)}
+                    placeholder="Ex: Almoço"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Data
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={formData}
+                    onChange={(e) => setFormData(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Pessoas Estimadas
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={formPessoas}
+                  onChange={(e) => setFormPessoas(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-700">
+                    Insumos e Quantidade por Pessoa
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormItens((prev) => [
+                        ...prev,
+                        { produtoId: produtosCatalogo[0]?.id || "", quantidadePorPessoa: "0.1" },
+                      ])
+                    }
+                    className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+                  >
+                    + Adicionar Insumo
+                  </button>
+                </div>
+
+                {formItens.map((it, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <select
+                      value={it.produtoId}
+                      onChange={(e) =>
+                        setFormItens((prev) =>
+                          prev.map((row, i) =>
+                            i === idx ? { ...row, produtoId: e.target.value } : row
+                          )
+                        )
+                      }
+                      className="flex-1 px-2.5 py-2 border border-slate-300 rounded-xl text-xs bg-white focus:outline-none focus:border-emerald-600"
+                    >
+                      <option value="">Selecione um insumo...</option>
+                      {produtosCatalogo.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nome} ({p.unidadeMedida})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      step="0.001"
+                      min="0.001"
+                      value={it.quantidadePorPessoa}
+                      onChange={(e) =>
+                        setFormItens((prev) =>
+                          prev.map((row, i) =>
+                            i === idx
+                              ? { ...row, quantidadePorPessoa: e.target.value }
+                              : row
+                          )
+                        )
+                      }
+                      placeholder="Qtd/pessoa"
+                      className="w-24 px-2.5 py-2 border border-slate-300 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                    {formItens.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormItens((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                        title="Remover insumo"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setModalCardapioAberto(false)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={salvandoCardapioEstruturado}
+                  className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-xl cursor-pointer"
+                >
+                  {salvandoCardapioEstruturado ? "Salvando..." : "Salvar Cardápio"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CONFIRMAR EXCLUSÃO DE CARDÁPIO (#452) */}
+      {cardapioParaExcluir && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-2xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-5 sm:p-6 space-y-4">
+            <h2 className="text-base font-extrabold text-slate-900">
+              Confirmar Exclusão
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600">
+              Deseja realmente excluir o cardápio <strong>{cardapioParaExcluir.refeicao}</strong> de{" "}
+              <strong>{cardapioParaExcluir.data}</strong>?
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCardapioParaExcluir(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={excluindoCardapio}
+                onClick={handleConfirmarExclusaoCardapio}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 rounded-xl cursor-pointer"
+              >
+                {excluindoCardapio ? "Excluindo..." : "Confirmar Exclusão"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
   // =========================================================================================
   // COMPONENTE: Campo Aberto Livre para Cardápio (Estilo Documento do IFPE / WhatsApp)

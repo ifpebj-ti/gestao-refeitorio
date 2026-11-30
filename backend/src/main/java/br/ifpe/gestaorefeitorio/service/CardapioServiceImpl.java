@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -153,7 +154,16 @@ public class CardapioServiceImpl implements CardapioService {
         if (dataFim.isBefore(dataInicio)) {
             throw new PeriodoInvalidoException();
         }
-        return itemCardapioRepository.projetarConsumoPorPeriodo(dataInicio, dataFim);
+        return itemCardapioRepository.projetarConsumoPorPeriodo(dataInicio, dataFim).stream()
+                .map(projecao -> new ProjecaoConsumoDTO(projecao.produtoId(), projecao.produtoNome(),
+                        comEscalaDeQuantidade(projecao.quantidadeEstimada())))
+                .toList();
+    }
+
+    // Mesma escala da coluna (3 casas) nas duas projeções, para o mesmo valor não voltar como 10 numa resposta
+    // e 10.000 na outra (#477). Com os limites do DTO, o maior valor possível é 100 × 10000.
+    private static BigDecimal comEscalaDeQuantidade(BigDecimal valor) {
+        return valor == null ? null : valor.setScale(3, RoundingMode.HALF_UP);
     }
 
     private CardapioResponseDTO paraDTO(Cardapio cardapio, List<ItemCardapio> itens) {
@@ -169,9 +179,10 @@ public class CardapioServiceImpl implements CardapioService {
                 itensDTO);
     }
 
-    // Projeção de consumo calculada em tempo de leitura, nunca persistida (CLAUDE.md seção 4).
+    // Projeção de consumo calculada em tempo de leitura, nunca persistida.
     private ItemCardapioResponseDTO paraItemDTO(ItemCardapio item, Integer pessoasEstimadas) {
-        BigDecimal projecaoConsumo = item.getQuantidadePorPessoa().multiply(BigDecimal.valueOf(pessoasEstimadas));
+        BigDecimal projecaoConsumo = comEscalaDeQuantidade(
+                item.getQuantidadePorPessoa().multiply(BigDecimal.valueOf(pessoasEstimadas)));
 
         return new ItemCardapioResponseDTO(
                 item.getId(),

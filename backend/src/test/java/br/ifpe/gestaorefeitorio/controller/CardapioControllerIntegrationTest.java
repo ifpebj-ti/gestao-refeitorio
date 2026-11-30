@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -76,7 +77,7 @@ class CardapioControllerIntegrationTest {
 
     private Produto criarProduto() {
         Produto produto = new Produto();
-        produto.setNome("Arroz");
+        produto.setNome("Arroz " + UUID.randomUUID());
         produto.setCategoria("Secos");
         produto.setUnidadeMedida("kg");
         return produtoRepository.save(produto);
@@ -468,5 +469,82 @@ class CardapioControllerIntegrationTest {
 
         assertThat(cardapioRepository.findById(UUID.fromString(id))).get()
                 .extracting(c -> c.getPessoasEstimadas()).isEqualTo(30);
+    }
+
+    // Limites de grandeza iguais aos do front e projeção com escala fixa (#477).
+    private String corpoComQuantidade(String refeicao, int pessoas, UUID produto, String quantidade) {
+        return """
+                {"refeicao":"%s","data":"2026-04-06","pessoasEstimadas":%d,
+                 "itens":[{"produtoId":"%s","quantidadePorPessoa":%s}]}
+                """.formatted(refeicao, pessoas, produto, quantidade);
+    }
+
+    private ResultActions postar(String token, String corpo) throws Exception {
+        return mockMvc.perform(post("/api/cardapios")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(corpo));
+    }
+
+    @Test
+    void deveRecusarGrandezasForaDosLimitesCom400() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        UUID produto = criarProduto().getId();
+
+        postar(token, corpoComQuantidade("Almoço", 0, produto, "0.100")).andExpect(status().isBadRequest());
+        postar(token, corpoComQuantidade("Almoço", 10001, produto, "0.100"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erros.pessoasEstimadas").value("pessoasEstimadas pode ser no máximo 10000"));
+        for (String quantidade : new String[] { "0", "0.0005", "100.001", "1.2345" }) {
+            postar(token, corpoComQuantidade("Almoço", 30, produto, quantidade)).andExpect(status().isBadRequest());
+        }
+        postar(token, corpoComQuantidade("x".repeat(101), 30, produto, "0.100")).andExpect(status().isBadRequest());
+
+        StringBuilder itens = new StringBuilder();
+        for (int i = 0; i < 101; i++) {
+            itens.append(i == 0 ? "" : ",")
+                    .append("{\"produtoId\":\"").append(UUID.randomUUID()).append("\",\"quantidadePorPessoa\":0.1}");
+        }
+        postar(token, "{\"refeicao\":\"Almoço\",\"data\":\"2026-04-06\",\"pessoasEstimadas\":30,\"itens\":["
+                + itens + "]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erros.itens").value("itens pode ter no máximo 100 produtos"));
+
+        assertThat(cardapioRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void deveAceitarOsValoresNosLimitesExatos() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        UUID produto = criarProduto().getId();
+
+        postar(token, corpoComQuantidade("Café", 1, produto, "0.001")).andExpect(status().isCreated());
+        postar(token, corpoComQuantidade("Almoço", 10000, produto, "100"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.itens[0].projecaoConsumo").value(1000000.0));
+    }
+
+    @Test
+    void projecaoDeveSerExataEComTresCasas() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        UUID produto = criarProduto().getId();
+
+        String resposta = postar(token, corpoComQuantidade("Jantar", 3, produto, "0.333"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        // 0,333 × 3 = 0,999 exato (em double daria 0.9990000000000001), sempre com 3 casas.
+        assertThat(resposta).contains("\"projecaoConsumo\":0.999");
+
+        String periodo = mockMvc.perform(get("/api/cardapios/projecao-consumo")
+                        .param("dataInicio", "2026-04-01")
+                        .param("dataFim", "2026-04-30")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(periodo).contains("\"quantidadeEstimada\":0.999");
+
+        String inteiro = postar(token, corpoComQuantidade("Almoço", 50, produto, "0.2"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(inteiro).contains("\"projecaoConsumo\":10.000");
     }
 }

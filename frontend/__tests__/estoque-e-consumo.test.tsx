@@ -91,6 +91,13 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
 
     vi.spyOn(authSession, "getToken").mockReturnValue("token-mock");
     vi.spyOn(produtoService, "listar").mockResolvedValue(produtosMock);
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValue({
+      content: produtosMock,
+      page: 0,
+      size: 20,
+      totalElements: produtosMock.length,
+      totalPages: 1,
+    });
     vi.spyOn(produtoService, "cadastrar").mockResolvedValue({
       id: "prod-3",
       nome: "Feijão Carioca",
@@ -105,23 +112,31 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
     vi.spyOn(produtoService, "excluir").mockResolvedValue();
 
     vi.spyOn(locaisApi, "listarLocaisArmazenamento").mockResolvedValue(locaisMock);
-    vi.spyOn(movApi, "listarHistoricoApi").mockResolvedValue([
+    const historicoMock = [
       {
         id: "mov-1",
         produtoId: "prod-1",
         produtoNome: "Arroz Parboilizado",
         localId: "loc-despensa",
         localNome: "Despensa",
-        tipo: "ENTRADA",
+        tipo: "ENTRADA" as const,
         quantidade: 50,
         data: "2026-11-20",
-        origem: "EXTERNA",
+        origem: "EXTERNA" as const,
         valor: 325,
         fornecedor: "Atacadão IFPE",
         lote: "LT-01",
         dataValidade: "2027-01-15",
       },
-    ]);
+    ];
+    vi.spyOn(movApi, "listarHistoricoApi").mockResolvedValue(historicoMock);
+    vi.spyOn(movApi, "listarHistoricoPaginado").mockResolvedValue({
+      content: historicoMock,
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
     vi.spyOn(movApi, "registrarEntradaApi").mockResolvedValue({
       id: "mov-2",
       produtoId: "prod-1",

@@ -1,6 +1,7 @@
 package br.ifpe.gestaorefeitorio.model;
 
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -22,6 +23,21 @@ public class Produto {
 
     @Column(nullable = false)
     private String nome;
+
+    /**
+     * Chave única do nome, sem acentos, maiúsculas nem espaços repetidos (#472). Calculada aqui, antes de gravar,
+     * para nenhum caminho de escrita esquecê-la; o índice uk_produtos_nome_normalizado recusa duplicados.
+     */
+    @Setter(AccessLevel.NONE)
+    @Column(name = "nome_normalizado", nullable = false)
+    private String nomeNormalizado;
+
+    @PrePersist
+    @PreUpdate
+    void calcularNomeNormalizado() {
+        nome = NomeProduto.exibicao(nome);
+        nomeNormalizado = NomeProduto.chave(nome);
+    }
 
     @Column(nullable = false)
     private String categoria;
