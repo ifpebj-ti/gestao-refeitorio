@@ -42,6 +42,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         Usuario usuario = buscarEntidade(id);
         exigirContaLocal(usuario, adminAutenticado);
         String senhaNova = gerarNovaSenha(usuario);
+        usuario.encerrarTodasAsSessoes();
         usuarioRepository.save(usuario);
 
         // Se o e-mail falhar, a EnvioEmailException desfaz a transação: a conta fica com a senha anterior,
@@ -58,6 +59,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         Usuario usuario = buscarEntidade(id);
         exigirContaLocal(usuario, adminAutenticado);
         usuario.setSenhaHash(null);
+        usuario.encerrarTodasAsSessoes();
         usuarioRepository.save(usuario);
         tentativasLoginService.limpar(chaveDeLogin(usuario));
         log.info("Senha local removida de {} (por {})", usuario.getEmail(), adminAutenticado.getEmail());
@@ -186,6 +188,10 @@ public class UsuarioServiceImpl implements UsuarioService {
             throw new AutoRebaixamentoNaoPermitidoException();
         }
 
+        // Com outro perfil, a sessão aberta com o perfil anterior não deve continuar valendo (#460).
+        if (usuario.getPerfil() != request.perfil()) {
+            usuario.encerrarTodasAsSessoes();
+        }
         usuario.setNome(request.nome());
         usuario.setPerfil(request.perfil());
         usuario = usuarioRepository.save(usuario);
@@ -205,6 +211,8 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         usuario.setAtivo(false);
+        // Sem isso, reativar a conta faria os tokens antigos voltarem a valer (#460).
+        usuario.encerrarTodasAsSessoes();
         usuario = usuarioRepository.save(usuario);
 
         log.info("Usuário desativado: {} (por {})", usuario.getEmail(), adminAutenticado.getEmail());

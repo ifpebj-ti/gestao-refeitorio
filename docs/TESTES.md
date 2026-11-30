@@ -32,19 +32,19 @@ DTOs, entidades, exceptions e controllers **continuam medidos**.
 
 ## Cobertura atual
 
-Medição de **30/11/2026**, após a #487 (612 testes, 0 falhas):
+Medição de **30/11/2026**, após a #460 (630 testes, 0 falhas):
 
 | Pacote | Linhas cobertas | Cobertura |
 |---|---|---|
-| controller | 134 / 136 | 98,5% |
-| service | 1156 / 1189 | 97,2% |
-| security | 168 / 180 | 93,3% |
+| controller | 135 / 137 | 98,5% |
+| service | 1173 / 1206 | 97,3% |
+| security | 180 / 192 | 93,8% |
 | exception | 109 / 117 | 93,2% |
-| job | 31 / 35 | 88,6% |
+| job | 36 / 40 | 90,0% |
 | dto | 57 / 58 | 98,3% |
 | repository | 82 / 82 | 100% |
-| model e model.enums | 32 / 32 | 100% |
-| **Total** | **1769 / 1829** | **96,7%** |
+| model e model.enums | 40 / 40 | 100% |
+| **Total** | **1812 / 1872** | **96,8%** |
 
 Evolução:
 
@@ -69,6 +69,7 @@ Evolução:
 | Após a redefinição de senha gerada pelo sistema e enviada por e-mail (#463) | 96,5% |
 | Após o cardápio semanal no backend, com o mural público das TVs (#508) | 96,6% |
 | Após a paginação opcional das listagens e o limite de requisições por usuário (#487) | 96,7% |
+| Após a revogação de sessões JWT no logout e na troca de senha, perfil ou status (#460) | 96,8% |
 
 Na #361, o fluxo de alertas de estoque baixo e de validade (`AlertaEstoqueBaixoJob`, `AlertaValidadeJob` e `NotificacaoEmailServiceImpl`), que não tinha teste nenhum, passou a ter 100% de cobertura de linhas.
 
