@@ -168,6 +168,17 @@ class CardapioSemanalControllerIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // Horário com o mesmo limite do front (#477): 50 caracteres.
+    @Test
+    void horarioDeveAceitarAte50Caracteres() throws Exception {
+        String nutricionista = tokenPara(Perfil.NUTRICIONISTA);
+
+        salvar(nutricionista, grade("Arroz").replace("\"11:30\"", "\"" + "h".repeat(50) + "\""))
+                .andExpect(status().isOk());
+        salvar(nutricionista, grade("Arroz").replace("\"11:30\"", "\"" + "h".repeat(51) + "\""))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test
     void deveRecusarGradeInvalidaCom400() throws Exception {
         String nutricionista = tokenPara(Perfil.NUTRICIONISTA);
