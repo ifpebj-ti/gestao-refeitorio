@@ -13,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Optional;
 
 @Slf4j
@@ -28,48 +27,56 @@ public class LoginLocalServiceImpl implements LoginLocalService {
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final TentativasLoginService tentativasLoginService;
+    private final AlertaSegurancaService alertaSegurancaService;
     // Comparado quando não há hash real, pra o tempo de resposta não revelar quais contas existem.
     private final String hashFicticio;
 
     public LoginLocalServiceImpl(UsuarioRepository usuarioRepository, JwtService jwtService,
-                                 PasswordEncoder passwordEncoder, TentativasLoginService tentativasLoginService) {
+                                 PasswordEncoder passwordEncoder, TentativasLoginService tentativasLoginService,
+                                 AlertaSegurancaService alertaSegurancaService) {
         this.usuarioRepository = usuarioRepository;
         this.jwtService = jwtService;
         this.passwordEncoder = passwordEncoder;
         this.tentativasLoginService = tentativasLoginService;
+        this.alertaSegurancaService = alertaSegurancaService;
         this.hashFicticio = passwordEncoder.encode(SENHA_FICTICIA);
     }
 
     @Override
     @Transactional
-    public AuthResponseDTO autenticar(LoginLocalRequestDTO request) {
-        String email = request.email().trim().toLowerCase(Locale.ROOT);
-        log.debug("Tentativa de login local: {}", email);
-        tentativasLoginService.verificarBloqueio(email);
+    public AuthResponseDTO autenticar(LoginLocalRequestDTO request, String ip) {
+        String email = EmailNormalizado.de(request.email());
+        log.debug("Tentativa de login local: {} (IP {})", email, ip);
+        tentativasLoginService.verificarBloqueio(email, ip);
 
-        Optional<Usuario> encontrado = usuarioRepository.findByEmail(email);
+        // Conta do Google não entra por senha (#464), mesmo que um hash tenha sido gravado por fora da aplicação.
+        Optional<Usuario> encontrado = usuarioRepository.findByEmail(email).filter(Usuario::isContaLocal);
         String hash = encontrado.map(Usuario::getSenhaHash).orElse(null);
         boolean senhaConfere = senhaConfere(request.senha(), hash);
 
         if (!senhaConfere || encontrado.isEmpty() || !encontrado.get().isAtivo()) {
-            boolean bloqueou = tentativasLoginService.registrarFalha(email);
-            if (bloqueou) {
-                log.info("Login local bloqueado temporariamente após tentativas erradas: {}", email);
-            } else {
-                log.info("Login local negado: {}", email);
+            switch (tentativasLoginService.registrarFalha(email, ip)) {
+                case BLOQUEOU_IP -> log.warn("Login local de {} bloqueado para o IP {} após tentativas erradas",
+                        email, ip);
+                case BLOQUEOU_CONTA -> {
+                    log.warn("Login local de {} bloqueado para todos os IPs: tentativas erradas de vários endereços "
+                            + "(a última do IP {})", email, ip);
+                    alertaSegurancaService.avisarContaBloqueada(email);
+                }
+                case CONTADA -> log.info("Login local negado: {} (IP {})", email, ip);
             }
             throw new CredenciaisInvalidasException();
         }
 
         Usuario usuario = encontrado.get();
-        tentativasLoginService.registrarSucesso(email);
+        tentativasLoginService.registrarSucesso(email, ip);
         if (usuario.getPrimeiroAcessoEm() == null) {
             usuario.setPrimeiroAcessoEm(Instant.now());
             usuarioRepository.save(usuario);
             log.info("Primeiro acesso registrado: {}", email);
         }
 
-        String token = jwtService.gerarToken(usuario.getEmail(), usuario.getPerfil().name());
+        String token = jwtService.gerarToken(usuario);
         log.info("Login local realizado: {}", email);
         return new AuthResponseDTO(token, usuario.getNome(), usuario.getEmail(), usuario.getPerfil());
     }

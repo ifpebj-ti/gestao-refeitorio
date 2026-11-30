@@ -1,10 +1,12 @@
 package br.ifpe.gestaorefeitorio.service;
 
-import br.ifpe.gestaorefeitorio.dto.DefinirSenhaRequestDTO;
+import br.ifpe.gestaorefeitorio.dto.PaginaDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioEdicaoDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
 import br.ifpe.gestaorefeitorio.model.Usuario;
+
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.UUID;
@@ -14,17 +16,27 @@ public interface UsuarioService {
 
     List<UsuarioResponseDTO> listarTodos();
 
+    /** Listagem paginada no banco (#487). */
+    PaginaDTO<UsuarioResponseDTO> listar(Pageable paginacao);
+
     UsuarioResponseDTO buscarPorId(UUID id);
 
-    UsuarioResponseDTO editar(UUID id, UsuarioEdicaoDTO request);
+    /** Recusa (409) a edição que tire do próprio ADMIN autenticado o perfil de administrador (#471). */
+    UsuarioResponseDTO editar(UUID id, UsuarioEdicaoDTO request, Usuario adminAutenticado);
 
     UsuarioResponseDTO desativar(UUID id, Usuario adminAutenticado);
 
+    /** Volta a liberar o acesso de um usuário desativado. Idempotente (#471). */
+    UsuarioResponseDTO reativar(UUID id, Usuario adminAutenticado);
+
     void reenviarConvite(UUID id);
 
-    /** Define ou redefine a senha local do usuário e libera o bloqueio de tentativas de login dele (#367). */
-    void definirSenha(UUID id, DefinirSenhaRequestDTO request, Usuario adminAutenticado);
+    /**
+     * Gera uma senha nova para a conta local, envia ao e-mail do usuário e libera o bloqueio de tentativas (#463).
+     * O ADMIN não escolhe nem vê a senha. Se o e-mail falhar, nada muda e a falha sobe (503).
+     */
+    void redefinirSenha(UUID id, Usuario adminAutenticado);
 
-    /** Remove a senha local: o usuário volta a entrar só pelo Google. Idempotente (#367). */
+    /** Remove a senha local: a conta fica sem acesso até ganhar uma senha nova. Idempotente (#367). */
     void removerSenha(UUID id, Usuario adminAutenticado);
 }

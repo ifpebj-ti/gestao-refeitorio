@@ -102,7 +102,7 @@ class RemetenteServiceImplTest {
 
         assertThat(remetenteService.listar(null)).hasSize(2);
 
-        verify(remetenteRepository, never()).findByAtivo(anyBoolean(), any());
+        verify(remetenteRepository, never()).findByAtivo(anyBoolean(), any(Sort.class));
     }
 
     @Test

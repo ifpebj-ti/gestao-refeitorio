@@ -2,6 +2,7 @@ package br.ifpe.gestaorefeitorio.service;
 
 import br.ifpe.gestaorefeitorio.model.Usuario;
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
+import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -94,6 +95,7 @@ class AdminLocalServiceImplTest {
         assertThat(criado.isAtivo()).isTrue();
         assertThat(criado.getSenhaHash()).isNotEqualTo(SENHA);
         assertThat(passwordEncoder.matches(SENHA, criado.getSenhaHash())).isTrue();
+        assertThat(criado.getProvedorAutenticacao()).isEqualTo(ProvedorAutenticacao.LOCAL);
     }
 
     @Test
@@ -104,6 +106,7 @@ class AdminLocalServiceImplTest {
         service(EMAIL, SENHA).garantirAdminLocal();
 
         assertThat(passwordEncoder.matches(SENHA, admin.getSenhaHash())).isTrue();
+        assertThat(admin.getProvedorAutenticacao()).isEqualTo(ProvedorAutenticacao.LOCAL);
         verify(usuarioRepository).save(admin);
     }
 

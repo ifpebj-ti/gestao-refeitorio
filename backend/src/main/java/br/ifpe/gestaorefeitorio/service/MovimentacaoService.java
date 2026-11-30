@@ -1,5 +1,7 @@
 package br.ifpe.gestaorefeitorio.service;
 
+import br.ifpe.gestaorefeitorio.dto.PaginaDTO;
+import org.springframework.data.domain.Pageable;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoResponseDTO;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoSaidaRequestDTO;
@@ -12,4 +14,7 @@ public interface MovimentacaoService {
     MovimentacaoResponseDTO registrarSaida(MovimentacaoSaidaRequestDTO request, Usuario responsavel);
     
     List<MovimentacaoResponseDTO> listarHistorico();
+
+    /** Histórico paginado no banco (#487). */
+    PaginaDTO<MovimentacaoResponseDTO> listarHistorico(Pageable paginacao);
 }

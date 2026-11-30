@@ -4,9 +4,11 @@ import br.ifpe.gestaorefeitorio.dto.CardapioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.CardapioResponseDTO;
 import br.ifpe.gestaorefeitorio.dto.ItemCardapioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.ProjecaoConsumoDTO;
+import br.ifpe.gestaorefeitorio.exception.CardapioJaCadastradoException;
 import br.ifpe.gestaorefeitorio.exception.CardapioNaoEncontradoException;
 import br.ifpe.gestaorefeitorio.exception.PeriodoInvalidoException;
 import br.ifpe.gestaorefeitorio.exception.ProdutoNaoEncontradoException;
+import br.ifpe.gestaorefeitorio.exception.ProdutoRepetidoNoCardapioException;
 import br.ifpe.gestaorefeitorio.model.Cardapio;
 import br.ifpe.gestaorefeitorio.model.ItemCardapio;
 import br.ifpe.gestaorefeitorio.model.Produto;
@@ -60,9 +62,11 @@ class CardapioServiceImplTest {
     }
 
     private void mockearSalvamento() {
-        when(cardapioRepository.save(any(Cardapio.class))).thenAnswer(chamada -> {
+        when(cardapioRepository.saveAndFlush(any(Cardapio.class))).thenAnswer(chamada -> {
             Cardapio salvo = chamada.getArgument(0);
-            salvo.setId(UUID.randomUUID());
+            if (salvo.getId() == null) {
+                salvo.setId(UUID.randomUUID());
+            }
             return salvo;
         });
         when(itemCardapioRepository.saveAll(anyList())).thenAnswer(chamada -> {
@@ -92,8 +96,127 @@ class CardapioServiceImplTest {
         assertThat(resposta.itens().get(0).quantidadePorPessoa()).isEqualByComparingTo("0.200");
         assertThat(resposta.itens().get(0).projecaoConsumo()).isEqualByComparingTo("10.000");
 
-        verify(cardapioRepository).save(any(Cardapio.class));
+        verify(cardapioRepository).saveAndFlush(any(Cardapio.class));
         verify(itemCardapioRepository).saveAll(anyList());
+    }
+
+    // Unicidade e correção do cardápio (#476).
+    private CardapioRequestDTO request(String refeicao, LocalDate data, UUID... produtos) {
+        List<ItemCardapioRequestDTO> itens = java.util.Arrays.stream(produtos)
+                .map(id -> new ItemCardapioRequestDTO(id, new BigDecimal("0.100")))
+                .toList();
+        return new CardapioRequestDTO(refeicao, data, 30, itens);
+    }
+
+    private Cardapio cardapioComId(UUID id) {
+        Cardapio cardapio = new Cardapio();
+        cardapio.setId(id);
+        cardapio.setRefeicao("Almoço");
+        cardapio.setData(LocalDate.of(2026, 3, 2));
+        cardapio.setPessoasEstimadas(10);
+        return cardapio;
+    }
+
+    @Test
+    void deveRecusarProdutoRepetidoNosItensSemConsultarNada() {
+        UUID produtoId = UUID.randomUUID();
+
+        assertThrows(ProdutoRepetidoNoCardapioException.class,
+                () -> cardapioService.cadastrar(request("Almoço", LocalDate.now(), produtoId, produtoId)));
+
+        verifyNoInteractions(cardapioRepository, itemCardapioRepository, produtoRepository);
+    }
+
+    @Test
+    void deveRecusarCardapioJaCadastradoNaMesmaDataERefeicao() {
+        UUID produtoId = UUID.randomUUID();
+        LocalDate data = LocalDate.of(2026, 3, 2);
+        when(produtoRepository.findById(produtoId)).thenReturn(Optional.of(produtoComId(produtoId, "Arroz")));
+        when(cardapioRepository.existeNaDataERefeicao(data, "Almoço")).thenReturn(true);
+
+        assertThrows(CardapioJaCadastradoException.class,
+                () -> cardapioService.cadastrar(request("  Almoço ", data, produtoId)));
+
+        verify(cardapioRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(itemCardapioRepository);
+    }
+
+    @Test
+    void deveTraduzirViolacaoDoIndiceUnicoEmCardapioJaCadastrado() {
+        UUID produtoId = UUID.randomUUID();
+        when(produtoRepository.findById(produtoId)).thenReturn(Optional.of(produtoComId(produtoId, "Arroz")));
+        when(cardapioRepository.saveAndFlush(any(Cardapio.class)))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("uk_cardapios_data_refeicao"));
+
+        assertThrows(CardapioJaCadastradoException.class,
+                () -> cardapioService.cadastrar(request("Jantar", LocalDate.now(), produtoId)));
+
+        verifyNoInteractions(itemCardapioRepository);
+    }
+
+    @Test
+    void deveEditarSubstituindoOsItens() {
+        UUID id = UUID.randomUUID();
+        UUID produtoId = UUID.randomUUID();
+        LocalDate data = LocalDate.of(2026, 3, 3);
+        when(produtoRepository.findById(produtoId)).thenReturn(Optional.of(produtoComId(produtoId, "Feijão")));
+        when(cardapioRepository.findById(id)).thenReturn(Optional.of(cardapioComId(id)));
+        when(cardapioRepository.existeOutroNaDataERefeicao(data, "Jantar", id)).thenReturn(false);
+        mockearSalvamento();
+
+        CardapioResponseDTO resposta = cardapioService.editar(id, request("Jantar", data, produtoId));
+
+        assertThat(resposta.id()).isEqualTo(id);
+        assertThat(resposta.refeicao()).isEqualTo("Jantar");
+        assertThat(resposta.data()).isEqualTo(data);
+        assertThat(resposta.itens()).singleElement()
+                .satisfies(item -> assertThat(item.projecaoConsumo()).isEqualByComparingTo("3.000"));
+        verify(itemCardapioRepository).removerDoCardapio(id);
+    }
+
+    @Test
+    void deveRecusarEdicaoQueColideComOutroCardapio() {
+        UUID id = UUID.randomUUID();
+        UUID produtoId = UUID.randomUUID();
+        LocalDate data = LocalDate.of(2026, 3, 3);
+        when(produtoRepository.findById(produtoId)).thenReturn(Optional.of(produtoComId(produtoId, "Feijão")));
+        when(cardapioRepository.findById(id)).thenReturn(Optional.of(cardapioComId(id)));
+        when(cardapioRepository.existeOutroNaDataERefeicao(data, "Jantar", id)).thenReturn(true);
+
+        assertThrows(CardapioJaCadastradoException.class,
+                () -> cardapioService.editar(id, request("Jantar", data, produtoId)));
+
+        verify(itemCardapioRepository, never()).removerDoCardapio(any());
+        verify(cardapioRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void deveLancarNaoEncontradoAoEditarOuExcluirIdInexistente() {
+        UUID id = UUID.randomUUID();
+        UUID produtoId = UUID.randomUUID();
+        when(produtoRepository.findById(produtoId)).thenReturn(Optional.of(produtoComId(produtoId, "Feijão")));
+        when(cardapioRepository.findById(id)).thenReturn(Optional.empty());
+
+        assertThrows(CardapioNaoEncontradoException.class,
+                () -> cardapioService.editar(id, request("Jantar", LocalDate.now(), produtoId)));
+        assertThrows(CardapioNaoEncontradoException.class, () -> cardapioService.excluir(id));
+
+        verify(itemCardapioRepository, never()).removerDoCardapio(any());
+    }
+
+    @Test
+    void deveExcluirOsItensEDepoisOCardapio() {
+        UUID id = UUID.randomUUID();
+        Cardapio cardapio = cardapioComId(id);
+        List<ItemCardapio> itens = List.of(new ItemCardapio());
+        when(cardapioRepository.findById(id)).thenReturn(Optional.of(cardapio));
+        when(itemCardapioRepository.findByCardapioId(id)).thenReturn(itens);
+
+        cardapioService.excluir(id);
+
+        var ordem = inOrder(itemCardapioRepository, cardapioRepository);
+        ordem.verify(itemCardapioRepository).deleteAll(itens);
+        ordem.verify(cardapioRepository).delete(cardapio);
     }
 
     @Test

@@ -1,5 +1,8 @@
 package br.ifpe.gestaorefeitorio.service;
 
+import br.ifpe.gestaorefeitorio.dto.PaginaDTO;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoHistoricoDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoControleValidadeDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoQuantidadeMinimaDTO;
@@ -65,6 +68,14 @@ public class ProdutoServiceImpl implements ProdutoService {
         return produtoRepository.findByCategoriaIgnoreCaseOrderByNomeAsc(categoria).stream()
                 .map(this::paraDTO)
                 .toList();
+    }
+
+    @Override
+    public PaginaDTO<ProdutoResponseDTO> listar(String categoria, Pageable paginacao) {
+        Page<Produto> pagina = categoria == null || categoria.isBlank()
+                ? produtoRepository.findAll(paginacao)
+                : produtoRepository.findByCategoriaIgnoreCase(categoria, paginacao);
+        return PaginaDTO.de(pagina.map(this::paraDTO));
     }
 
     @Override

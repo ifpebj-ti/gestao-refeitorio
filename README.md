@@ -42,9 +42,10 @@ Além do Google, a aplicação aceita login com **e-mail e senha** em todos os a
 ### Como as contas de teste são criadas
 
 1. Um **ADMIN local** (e-mail e senha, sem Google) é criado na subida da aplicação a partir das variáveis `ADMIN_LOCAL_EMAIL`, `ADMIN_LOCAL_NOME` e `ADMIN_LOCAL_SENHA`, definidas só no `.env` do servidor.
-2. O ADMIN cadastra os usuários de teste (`POST /api/usuarios`) e define a senha de cada um com `PUT /api/usuarios/{id}/senha` (corpo `{"senha": "..."}`, mínimo de 12 caracteres).
-3. As credenciais são enviadas ao professor por canal privado.
-4. Ao fim dos testes, o ADMIN revoga o acesso com `DELETE /api/usuarios/{id}/senha` (o usuário volta a entrar só pelo Google) ou desativando a conta.
+2. O ADMIN cadastra os usuários de teste como **contas locais** (`POST /api/usuarios` com `"provedorAutenticacao": "LOCAL"`). O sistema gera a senha inicial e a envia só para o e-mail da conta: nem o ADMIN a conhece, e ela nunca aparece na resposta da API. Se o e-mail falhar, a resposta traz `conviteEnviado: false` e o ADMIN usa `POST /api/usuarios/{id}/convite`, que gera e envia uma senha nova. Cada conta entra por um provedor só: conta local entra só com senha, e conta do Google (o padrão quando o campo não vem) não pode ter senha (409).
+3. O professor recebe a senha no e-mail da conta de teste.
+4. Se o professor perder a senha, o ADMIN usa `PUT /api/usuarios/{id}/senha`, sem corpo: o sistema gera uma senha nova, envia ao e-mail da conta e a anterior deixa de funcionar.
+5. Ao fim dos testes, o ADMIN revoga o acesso desativando a conta ou com `DELETE /api/usuarios/{id}/senha`. Sem senha, a conta local fica sem nenhum acesso até ganhar uma senha nova.
 
 ### Como obter o token
 
@@ -68,8 +69,10 @@ $resposta.token
 ```
 
 - A resposta traz o campo `token`, que vai no cabeçalho `Authorization: Bearer <token>`.
-- E-mail inexistente, senha errada, usuário sem senha local ou inativo devolvem **401**, sempre com a mesma mensagem.
-- Após **5 tentativas erradas seguidas** para o mesmo e-mail, o login fica bloqueado por **15 minutos** (**429**, com `Retry-After`). Redefinir a senha libera o bloqueio na hora.
+- E-mail inexistente, senha errada, conta do Google, conta local sem senha ou usuário inativo devolvem **401**, sempre com a mesma mensagem.
+- Após **5 tentativas erradas seguidas** para o mesmo e-mail **vindas do mesmo IP**, o login desse e-mail fica bloqueado **para aquele IP** por **15 minutos** (**429**, com `Retry-After`). Quem tenta de outro IP, com a senha certa, entra normalmente.
+- Com **20 tentativas erradas** para o mesmo e-mail **somando todos os IPs**, a conta fica bloqueada para todos por 15 minutos, e os ADMINs recebem um aviso por e-mail (no máximo um por hora para cada conta).
+- Redefinir a senha libera os bloqueios na hora.
 - Em produção o Swagger fica desligado; localmente ele está em http://localhost:8080/swagger-ui.html (**Authorize** → colar o token).
 
 ### Resultados esperados
@@ -85,6 +88,15 @@ $resposta.token
 
 Em endpoints que recebem um corpo (`POST`/`PUT`/`PATCH`), a validação dos dados acontece antes da checagem de perfil. Por isso, um corpo inválido devolve 400 mesmo para quem não tem permissão. Para ver o 403 nesses endpoints, envie um corpo válido.
 
+### Paginação e limite de requisições
+
+- As listagens de usuários, produtos, movimentações, notas e remetentes aceitam `?page=0&size=20&sort=campo,asc` e então respondem `{"content": [...], "page", "size", "totalElements", "totalPages"}`.
+  - O `size` padrão é 20, e acima de 100 é limitado a 100.
+  - O `sort` aceita só os campos de cada listagem, como `nome` ou `data`.
+  - Valor inválido devolve 400.
+  - Sem `page` nem `size`, a listagem devolve a lista inteira, como antes.
+- Cada usuário logado pode fazer até 300 requisições por minuto, valor configurável em `LIMITE_REQUISICOES_POR_MINUTO`. Acima disso, a resposta é **429**, com o cabeçalho `Retry-After` em segundos. Requisições sem login, como o login e o mural das TVs, não contam.
+
 ### Permissões por endpoint
 
 A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpoint. Esconder telas no frontend é só conveniência.
@@ -92,21 +104,27 @@ A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpo
 | Endpoint | Perfis permitidos |
 |---|---|
 | `POST /api/auth/google`, `POST /api/auth/logout` | público |
-| `POST /api/auth/local` | público (login com e-mail e senha; bloqueio após 5 erros) |
+| `POST /api/auth/local` | público (login com e-mail e senha; bloqueio após 5 erros do mesmo IP ou 20 de vários IPs) |
 | `GET /api/auth/me` | qualquer perfil autenticado |
 | `GET /api/versao` (versão da aplicação em execução) | qualquer perfil autenticado |
 | `GET /api/produtos`, `GET /api/produtos/{id}`, `GET /api/produtos/{id}/saldo-por-local`, `GET /api/produtos/{id}/movimentacoes` | qualquer perfil autenticado |
 | `POST /api/produtos`, `PATCH /api/produtos/{id}/unidade-medida`, `.../quantidade-minima`, `.../valor-referencia`, `.../controle-validade`, `DELETE /api/produtos/{id}` | `NUTRICIONISTA` |
+| `GET /api/locais-armazenamento` | qualquer perfil autenticado |
 | `POST /api/movimentacoes/entrada` | `NUTRICIONISTA` |
-| `POST /api/movimentacoes/saida`, `POST /api/movimentacoes/{id}/foto` | `NUTRICIONISTA`, `COZINHA` |
-| `GET /api/movimentacoes`, `GET /api/movimentacoes/{id}/foto` | qualquer perfil autenticado |
+| `POST /api/movimentacoes/saida` | `NUTRICIONISTA`, `COZINHA` |
+| `GET /api/movimentacoes` (histórico completo) | `NUTRICIONISTA`, `COZINHA` |
+| `POST /api/movimentacoes/{id}/foto`, `GET /api/movimentacoes/{id}/foto` | `NUTRICIONISTA` (qualquer movimentação), `COZINHA` (só as que ela registrou; nas demais, 404) |
 | `POST /api/producoes-internas` | `NUTRICIONISTA`, `COZINHA` |
-| `POST /api/cardapios` | `NUTRICIONISTA` |
+| `POST /api/cardapios`, `PUT /api/cardapios/{id}`, `DELETE /api/cardapios/{id}` | `NUTRICIONISTA` (um cardápio por data e refeição) |
 | `GET /api/cardapios`, `GET /api/cardapios/{id}`, `GET /api/cardapios/projecao-consumo` | qualquer perfil autenticado |
+| `PUT /api/cardapio-semanal` (salvar a grade da semana) | `NUTRICIONISTA` |
+| `GET /api/cardapio-semanal` (grade completa, com insumos) | `NUTRICIONISTA`, `COZINHA` |
+| `GET /api/cardapio-semanal/mural` (TVs: pratos, horário e observações) | público |
 | `/api/notas/**` | `NUTRICIONISTA` |
 | `/api/remetentes/**` | `NUTRICIONISTA` |
 | `/api/relatorios/**` (mensal, PDF, Excel e consumo) | `NUTRICIONISTA` |
-| `PUT /api/usuarios/{id}/senha`, `DELETE /api/usuarios/{id}/senha` (definir e remover a senha local) | `ADMIN` |
+| `PUT /api/usuarios/{id}/senha` (gera uma senha nova e envia por e-mail), `DELETE /api/usuarios/{id}/senha` (remove a senha local); só para conta local | `ADMIN` |
+| `PATCH /api/usuarios/{id}/desativar`, `PATCH /api/usuarios/{id}/reativar` | `ADMIN` (o ADMIN não pode desativar a própria conta) |
 | `/api/usuarios/**` | `ADMIN` |
 
 ---
@@ -116,13 +134,13 @@ A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpo
 - Cadastro de produtos com categoria, unidade de medida, valor de referência, quantidade mínima e controle de validade.
 - Entradas, conferidas pela nutricionista, com origem (externa, agroindústria ou interna), lote, validade e foto opcional.
 - Saídas por consumo, perda, descarte ou outro motivo.
-- Saldo calculado por produto **e** por local de armazenamento, sem permitir saldo negativo.
+- Saldo calculado por produto **e** por local de armazenamento, sem permitir saldo negativo, nem com duas saídas registradas ao mesmo tempo.
 - Produção interna, com setor de origem e responsável.
 - Alertas de estoque baixo e de validade próxima, por job diário e, opcionalmente, por e-mail.
 - Cardápio com projeção de consumo (quantidade por pessoa × pessoas estimadas) e tela para TV.
 - Notas de recebimento vinculadas às entradas, com cadastro de remetentes.
 - Relatório mensal consolidado, exportação em PDF e Excel e gráfico de consumo por período.
-- Gestão de usuários pelo ADMIN, com convite por e-mail e controle do primeiro acesso.
+- Gestão de usuários pelo ADMIN, com convite por e-mail, controle do primeiro acesso, desativação e reativação. O ADMIN não consegue desativar a própria conta nem tirar de si o perfil de administrador, para o sistema não ficar sem ADMIN.
 
 ## Perfis de acesso
 
@@ -132,7 +150,7 @@ A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpo
 | `NUTRICIONISTA` | Nutricionista do campus | Gerencia o catálogo, confere entradas, cardápios, notas e relatórios. |
 | `COZINHA` | Equipe da cozinha | Registra saídas, produção interna e fotos; consulta o estoque. |
 
-Não existe auto-cadastro: um usuário só entra se o ADMIN já tiver cadastrado o e-mail dele. Pelo Google, um e-mail não cadastrado recebe 403. Pelo login com e-mail e senha, só entra quem tem uma senha local definida pelo ADMIN (ou o ADMIN local criado pelas variáveis de ambiente).
+Não existe auto-cadastro: um usuário só entra se o ADMIN já tiver cadastrado o e-mail dele. Pelo Google, um e-mail não cadastrado recebe 403. Pelo login com e-mail e senha, só entra quem tem uma senha local definida pelo ADMIN (ou o ADMIN local criado pelas variáveis de ambiente). O e-mail é sempre comparado sem diferenciar maiúsculas e minúsculas: `Fulano@IFPE.edu.br` e `fulano@ifpe.edu.br` são a mesma conta.
 
 ## Arquitetura e stack
 
@@ -238,13 +256,22 @@ Os valores ficam no `.env`, que não é versionado. O modelo é o [.env.example]
 | `ADMIN_LOCAL_EMAIL`, `ADMIN_LOCAL_NOME`, `ADMIN_LOCAL_SENHA` | ADMIN com login por e-mail e senha (senha com 12+ caracteres), criado na subida se o e-mail não existir; nunca sobrescreve uma senha já definida |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | SMTP |
 | `ALERTA_EMAIL_HABILITADO` | Envio dos alertas por e-mail (`false` = só registra no log) |
+| `LIMITE_REQUISICOES_POR_MINUTO` | Requisições por minuto de cada usuário logado; acima disso, 429 (opcional, padrão 300) |
 
 ## Segurança
 
-- Login via Google (o backend valida o `id_token` junto ao Google) ou com e-mail e senha, guardada só como hash BCrypt, com bloqueio de 15 minutos após 5 tentativas erradas. Nos dois casos o backend emite o próprio JWT. A senha local é definida e revogada apenas pelo ADMIN. A decisão de aceitar os dois formatos de login está registrada no [ADR 0001](docs/adr/0001-autenticacao-hibrida-google-oidc-e-jwt-local.md).
+- Login via Google (o backend valida o `id_token` junto ao Google) ou com e-mail e senha, guardada só como hash BCrypt, com bloqueio de 15 minutos após 5 tentativas erradas do mesmo IP (ou 20 vindas de vários IPs, com aviso ao ADMIN). O IP vem do `X-Real-IP` repassado pelo Nginx, aceito só quando a conexão chega da rede interna. Nos dois casos o backend emite o próprio JWT. A senha local é definida e revogada apenas pelo ADMIN. A decisão de aceitar os dois formatos de login está registrada no [ADR 0001](docs/adr/0001-autenticacao-hibrida-google-oidc-e-jwt-local.md).
 - Respostas diferentes para requisição não autenticada (401) e para perfil sem permissão (403). E-mail não cadastrado e usuário inativo recebem a mesma resposta genérica, para não revelar quais contas existem.
 - Entrada validada por Bean Validation nos DTOs. Consultas sempre parametrizadas (JPA). Fotos aceitas só em JPEG ou PNG, com o tipo conferido pela assinatura do arquivo (e não pelo nome ou pelo `Content-Type` declarado), e guardadas no banco, nunca em caminho de disco escolhido pelo cliente.
-- Proteção CSRF: requisições que alteram dados e se autenticam só pelo cookie de sessão precisam de token CSRF (senão, 403). Chamadas com `Authorization: Bearer`, como as do frontend, não são afetadas. Em produção, os cookies são `HttpOnly`, `SameSite=Lax` e `Secure`.
+- Sessão por cookie e proteção CSRF:
+  - Os dois logins (Google e local) gravam o JWT no cookie `token` (`HttpOnly`) e emitem o cookie `XSRF-TOKEN`. O `GET /api/auth/me` autenticado também emite o `XSRF-TOKEN`, para restaurar a sessão numa aba nova.
+  - Uma requisição que altera dados e se autentica só pelo cookie precisa enviar o cabeçalho `X-XSRF-TOKEN` com o valor do cookie `XSRF-TOKEN`. Sem ele, ou com outro valor, a resposta é 403. Chamadas com `Authorization: Bearer` não são afetadas.
+  - O `XSRF-TOKEN` é o único cookie sem `HttpOnly`, porque o frontend precisa lê-lo. Ele não autentica ninguém sozinho, é trocado a cada login e só é emitido para quem está autenticado ou acabou de fazer login.
+  - Em produção, os cookies são `SameSite=Lax` e `Secure`.
+- Duração e encerramento da sessão:
+  - A sessão da COZINHA dura 12 horas, e a dos demais perfis, 24 horas. O cookie `token` dura o mesmo que o token.
+  - O logout encerra só a sessão do aparelho que saiu. Outros aparelhos logados na mesma conta continuam.
+  - Redefinir ou remover a senha, desativar a conta ou mudar o perfil encerra todas as sessões do usuário, em todos os aparelhos.
 - Segredos só por variáveis de ambiente. Tokens, senhas e `id_token` nunca vão para os logs.
 - Em produção, o Swagger fica desligado e as portas do backend e do frontend ficam restritas à própria VM, atrás do Nginx com TLS.
 - A política de segurança e o canal de reporte de vulnerabilidades estão em [SECURITY.md](SECURITY.md). A modelagem de ameaças está na [Wiki](https://github.com/ifpebj-ti/gestao-refeitorio/wiki).

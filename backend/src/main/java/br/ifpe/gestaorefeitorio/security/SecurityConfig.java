@@ -1,5 +1,6 @@
 package br.ifpe.gestaorefeitorio.security;
 
+import br.ifpe.gestaorefeitorio.service.LimiteRequisicoesService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -7,7 +8,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -17,15 +17,18 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+
 import java.time.Clock;
-import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 
@@ -35,6 +38,7 @@ import java.util.Set;
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
+    private final RespostaErroJson respostaErroJson;
 
     private static final Set<String> METODOS_SEGUROS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
 
@@ -45,12 +49,18 @@ public class SecurityConfig {
     private boolean cookieSeguro;
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, LimiteRequisicoesService limiteRequisicoesService)
+            throws Exception {
+        CookieCsrfTokenRepository repositorioCsrf = repositorioCsrf();
         http
                 // O JWT também chega pelo cookie "token" (#226), então requisições autenticadas só por ele
                 // precisam de token CSRF (#342). Login e logout não dependem de sessão já autenticada.
                 .csrf(csrf -> csrf
-                        .csrfTokenRepository(repositorioCsrf())
+                        .csrfTokenRepository(repositorioCsrf)
+                        .csrfTokenRequestHandler(handlerCsrfSpa())
+                        // Sem sessão, o Spring trata cada requisição com JWT como um login novo e apagaria o
+                        // XSRF-TOKEN a cada chamada. A troca do token acontece só no login, no CsrfCookieFilter.
+                        .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
                         .requireCsrfProtectionMatcher(SecurityConfig::exigeProtecaoCsrf)
                         .ignoringRequestMatchers("/api/auth/google", "/api/auth/local", "/api/auth/logout"))
                 .cors(Customizer.withDefaults()) // usa o bean corsConfigurationSource abaixo
@@ -65,13 +75,21 @@ public class SecurityConfig {
                             .requestMatchers("/api/auth/google", "/api/auth/logout", "/actuator/health")
                             .permitAll()
                             .requestMatchers(HttpMethod.POST, "/api/auth/local")
+                            .permitAll()
+                            // Mural das TVs, que ficam ligadas sem login (#508): só pratos, horário e observações.
+                            .requestMatchers(HttpMethod.GET, "/api/cardapio-semanal/mural")
                             .permitAll();
                     if (swaggerEnabled) {
                         matcherRegistry.requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll();
                     }
                     matcherRegistry.anyRequest().authenticated();
                 })
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                // Depois do JwtAuthFilter, para o /me só emitir o XSRF-TOKEN a quem já está autenticado.
+                .addFilterBefore(new CsrfCookieFilter(repositorioCsrf), AuthorizationFilter.class)
+                // Também depois do JwtAuthFilter: o limite é por usuário autenticado (#487).
+                .addFilterBefore(new LimiteRequisicoesFilter(limiteRequisicoesService, respostaErroJson),
+                        AuthorizationFilter.class);
 
         return http.build();
     }
@@ -96,21 +114,24 @@ public class SecurityConfig {
                 && JwtAuthFilter.possuiCookieDeAutenticacao(request);
     }
 
-    // Token CSRF em cookie, e não em sessão: a API é stateless.
+    // Token CSRF em cookie, e não em sessão: a API é stateless. Sem HttpOnly (#488) porque o front precisa
+    // ler o XSRF-TOKEN para devolvê-lo no cabeçalho X-XSRF-TOKEN; o JWT continua só no cookie HttpOnly "token".
     private CookieCsrfTokenRepository repositorioCsrf() {
-        CookieCsrfTokenRepository repositorio = new CookieCsrfTokenRepository();
-        repositorio.setCookieCustomizer(cookie -> cookie.secure(cookieSeguro).sameSite("Lax"));
+        CookieCsrfTokenRepository repositorio = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        repositorio.setCookieCustomizer(cookie -> cookie.secure(cookieSeguro).sameSite("Lax").path("/"));
         return repositorio;
+    }
+
+    // Compara o cabeçalho com o valor cru do cookie, que é o que o front lê. O handler padrão (XOR) espera
+    // o token mascarado, que só existe quando o servidor o escreve numa página; aqui o front é outra aplicação.
+    private static CsrfTokenRequestAttributeHandler handlerCsrfSpa() {
+        return new CsrfTokenRequestAttributeHandler();
     }
 
     @Bean
     public AuthenticationEntryPoint authenticationEntryPoint() {
-        return (request, response, authException) -> {
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.getWriter().write(
-                    "{\"timestamp\":\"" + Instant.now() + "\",\"mensagem\":\"Autenticação necessária\"}");
-        };
+        return (request, response, authException) ->
+                respostaErroJson.escrever(response, HttpServletResponse.SC_UNAUTHORIZED, "Autenticação necessária");
     }
 
     // Só negações em nível de filtro (hoje, só o CSRF); o 403 do @PreAuthorize sai pelo GlobalExceptionHandler.
@@ -120,10 +141,7 @@ public class SecurityConfig {
             String mensagem = accessDeniedException instanceof CsrfException
                     ? "Requisição bloqueada pela proteção CSRF"
                     : "Acesso negado";
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.getWriter().write(
-                    "{\"timestamp\":\"" + Instant.now() + "\",\"mensagem\":\"" + mensagem + "\"}");
+            respostaErroJson.escrever(response, HttpServletResponse.SC_FORBIDDEN, mensagem);
         };
     }
 

@@ -40,7 +40,7 @@ security:
   jwt:
     secret: ${JWT_SECRET:troque-este-segredo-em-producao-min-32-chars}
     expiration-ms: 86400000 # 24h para nutricionista e admin
-    expiration-cozinha-ms: 259200000 # 72h (3 dias) para perfil COZINHA
+    expiration-cozinha-ms: 43200000 # 12h para perfil COZINHA: um dia de trabalho com um login só (#460)
 
 app:
   # Origem(ns) do frontend aceitas no CORS, separadas por vírgula.
@@ -49,6 +49,9 @@ app:
   cookie-seguro: ${APP_COOKIE_SEGURO:false}
   # Versão exibida no menu lateral (#371); o deploy repassa a tag implantada. Sem ela, "dev".
   versao: ${APP_VERSION:dev}
+  # Requisições por minuto de cada usuário autenticado; acima disso, 429 com Retry-After (#487).
+  limite-requisicoes:
+    por-minuto: ${LIMITE_REQUISICOES_POR_MINUTO:300}
 
 google:
   oauth:
