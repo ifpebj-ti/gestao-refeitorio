@@ -13,7 +13,8 @@ public interface LoginLocalService {
      *
      * @throws br.ifpe.gestaorefeitorio.exception.CredenciaisInvalidasException para e-mail desconhecido,
      *         senha errada, usuário sem senha local ou inativo (401 genérico).
-     * @throws br.ifpe.gestaorefeitorio.exception.LoginBloqueadoException após tentativas erradas seguidas (429).
+     * @throws br.ifpe.gestaorefeitorio.exception.LoginBloqueadoException após tentativas erradas seguidas deste IP,
+     *         ou de vários IPs para a mesma conta (429; #507).
      */
-    AuthResponseDTO autenticar(LoginLocalRequestDTO request);
+    AuthResponseDTO autenticar(LoginLocalRequestDTO request, String ip);
 }
