@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.23.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.22.0...gestao-refeitorio-v0.23.0) (2026-11-30)
+
+
+### Features
+
+* **cardapio:** migra grade semanal para o backend e adiciona edicao/exclusao ([#504](https://github.com/ifpebj-ti/gestao-refeitorio/issues/504), [#452](https://github.com/ifpebj-ti/gestao-refeitorio/issues/452)) ([d599978](https://github.com/ifpebj-ti/gestao-refeitorio/commit/d5999785e979b6a2863e3abf153cb8cf75907899))
+* **cardapio:** migra grade semanal para o backend e adiciona edicao/exclusao ([#504](https://github.com/ifpebj-ti/gestao-refeitorio/issues/504), [#452](https://github.com/ifpebj-ti/gestao-refeitorio/issues/452)) ([229efae](https://github.com/ifpebj-ti/gestao-refeitorio/commit/229efae9def244428bb40b710ca0bb5fd0331096))
+* **frontend:** integra paginacao nas listagens da aplicacao ([#453](https://github.com/ifpebj-ti/gestao-refeitorio/issues/453)) ([b38128f](https://github.com/ifpebj-ti/gestao-refeitorio/commit/b38128f1d0d8caf8761876e448ab4bc5f7a6d574))
+* **frontend:** integra paginacao nas listagens da aplicacao ([#453](https://github.com/ifpebj-ti/gestao-refeitorio/issues/453)) ([b83d99f](https://github.com/ifpebj-ti/gestao-refeitorio/commit/b83d99fcae0bb72e8de2c3b8536b31e4f5b3f73d))
+* **seguranca:** gera CSP com nonce no middleware e layout dinamico ([#506](https://github.com/ifpebj-ti/gestao-refeitorio/issues/506)) ([e00fa8e](https://github.com/ifpebj-ti/gestao-refeitorio/commit/e00fa8e447fcbfa35d5b4844bed429ea94056a51))
+* **seguranca:** gera CSP com nonce no middleware e layout dinamico [#506](https://github.com/ifpebj-ti/gestao-refeitorio/issues/506) ([de3a0c2](https://github.com/ifpebj-ti/gestao-refeitorio/commit/de3a0c2c6bfd99d62e0f577a25fca399441e18f2))
+* **usuarios:** adapta provedor Google/Local, convite por e-mail e redefinicao de senha ([#424](https://github.com/ifpebj-ti/gestao-refeitorio/issues/424), [#425](https://github.com/ifpebj-ti/gestao-refeitorio/issues/425), [#426](https://github.com/ifpebj-ti/gestao-refeitorio/issues/426)) ([f8c3cac](https://github.com/ifpebj-ti/gestao-refeitorio/commit/f8c3cac61384cb7996c0991c1d059c35868801d1))
+* **usuarios:** adapta provedor Google/Local, convite por e-mail e redefinicao de senha ([#424](https://github.com/ifpebj-ti/gestao-refeitorio/issues/424), [#425](https://github.com/ifpebj-ti/gestao-refeitorio/issues/425), [#426](https://github.com/ifpebj-ti/gestao-refeitorio/issues/426)) ([51041de](https://github.com/ifpebj-ti/gestao-refeitorio/commit/51041deb24390e2ec1187e87f39cac5b1c8c70ef))
+
+
+### Bug Fixes
+
+* **devsecops:** permitir CSP baseado em nonce do Next.js via Nginx ([d7c13ab](https://github.com/ifpebj-ti/gestao-refeitorio/commit/d7c13ab40e497885da9226d6c8ae862ea0003696))
+* limita grandezas do cardápio e calcula projeções com escala fixa ([177caf2](https://github.com/ifpebj-ti/gestao-refeitorio/commit/177caf2d7e2ce72990d24ca5a1cd2c44b3453322))
+* limita grandezas do cardápio e calcula projeções com escala fixa [#477](https://github.com/ifpebj-ti/gestao-refeitorio/issues/477) ([6ec9344](https://github.com/ifpebj-ti/gestao-refeitorio/commit/6ec9344f2b06538d354ffeada63df6c3c6c3191e))
+* **segurança:** alinhar testes de segurança do Nginx com CSP baseada em nonce ([b3d1e0e](https://github.com/ifpebj-ti/gestao-refeitorio/commit/b3d1e0e36466b09a2aafec4456a3d86bd8964b32))
+
 ## [0.22.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.21.0...gestao-refeitorio-v0.22.0) (2026-11-30)
 
 
