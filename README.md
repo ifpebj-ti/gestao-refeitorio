@@ -70,7 +70,9 @@ $resposta.token
 
 - A resposta traz o campo `token`, que vai no cabeçalho `Authorization: Bearer <token>`.
 - E-mail inexistente, senha errada, conta do Google, conta local sem senha ou usuário inativo devolvem **401**, sempre com a mesma mensagem.
-- Após **5 tentativas erradas seguidas** para o mesmo e-mail, o login fica bloqueado por **15 minutos** (**429**, com `Retry-After`). Redefinir a senha libera o bloqueio na hora.
+- Após **5 tentativas erradas seguidas** para o mesmo e-mail **vindas do mesmo IP**, o login desse e-mail fica bloqueado **para aquele IP** por **15 minutos** (**429**, com `Retry-After`). Quem tenta de outro IP, com a senha certa, entra normalmente.
+- Com **20 tentativas erradas** para o mesmo e-mail **somando todos os IPs**, a conta fica bloqueada para todos por 15 minutos, e os ADMINs recebem um aviso por e-mail (no máximo um por hora para cada conta).
+- Redefinir a senha libera os bloqueios na hora.
 - Em produção o Swagger fica desligado; localmente ele está em http://localhost:8080/swagger-ui.html (**Authorize** → colar o token).
 
 ### Resultados esperados
@@ -102,7 +104,7 @@ A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpo
 | Endpoint | Perfis permitidos |
 |---|---|
 | `POST /api/auth/google`, `POST /api/auth/logout` | público |
-| `POST /api/auth/local` | público (login com e-mail e senha; bloqueio após 5 erros) |
+| `POST /api/auth/local` | público (login com e-mail e senha; bloqueio após 5 erros do mesmo IP ou 20 de vários IPs) |
 | `GET /api/auth/me` | qualquer perfil autenticado |
 | `GET /api/versao` (versão da aplicação em execução) | qualquer perfil autenticado |
 | `GET /api/produtos`, `GET /api/produtos/{id}`, `GET /api/produtos/{id}/saldo-por-local`, `GET /api/produtos/{id}/movimentacoes` | qualquer perfil autenticado |
@@ -258,7 +260,7 @@ Os valores ficam no `.env`, que não é versionado. O modelo é o [.env.example]
 
 ## Segurança
 
-- Login via Google (o backend valida o `id_token` junto ao Google) ou com e-mail e senha, guardada só como hash BCrypt, com bloqueio de 15 minutos após 5 tentativas erradas. Nos dois casos o backend emite o próprio JWT. A senha local é definida e revogada apenas pelo ADMIN. A decisão de aceitar os dois formatos de login está registrada no [ADR 0001](docs/adr/0001-autenticacao-hibrida-google-oidc-e-jwt-local.md).
+- Login via Google (o backend valida o `id_token` junto ao Google) ou com e-mail e senha, guardada só como hash BCrypt, com bloqueio de 15 minutos após 5 tentativas erradas do mesmo IP (ou 20 vindas de vários IPs, com aviso ao ADMIN). O IP vem do `X-Real-IP` repassado pelo Nginx, aceito só quando a conexão chega da rede interna. Nos dois casos o backend emite o próprio JWT. A senha local é definida e revogada apenas pelo ADMIN. A decisão de aceitar os dois formatos de login está registrada no [ADR 0001](docs/adr/0001-autenticacao-hibrida-google-oidc-e-jwt-local.md).
 - Respostas diferentes para requisição não autenticada (401) e para perfil sem permissão (403). E-mail não cadastrado e usuário inativo recebem a mesma resposta genérica, para não revelar quais contas existem.
 - Entrada validada por Bean Validation nos DTOs. Consultas sempre parametrizadas (JPA). Fotos aceitas só em JPEG ou PNG, com o tipo conferido pela assinatura do arquivo (e não pelo nome ou pelo `Content-Type` declarado), e guardadas no banco, nunca em caminho de disco escolhido pelo cliente.
 - Sessão por cookie e proteção CSRF:
