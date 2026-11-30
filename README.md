@@ -106,6 +106,9 @@ A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpo
 | `POST /api/producoes-internas` | `NUTRICIONISTA`, `COZINHA` |
 | `POST /api/cardapios`, `PUT /api/cardapios/{id}`, `DELETE /api/cardapios/{id}` | `NUTRICIONISTA` (um cardápio por data e refeição) |
 | `GET /api/cardapios`, `GET /api/cardapios/{id}`, `GET /api/cardapios/projecao-consumo` | qualquer perfil autenticado |
+| `PUT /api/cardapio-semanal` (salvar a grade da semana) | `NUTRICIONISTA` |
+| `GET /api/cardapio-semanal` (grade completa, com insumos) | `NUTRICIONISTA`, `COZINHA` |
+| `GET /api/cardapio-semanal/mural` (TVs: pratos, horário e observações) | público |
 | `/api/notas/**` | `NUTRICIONISTA` |
 | `/api/remetentes/**` | `NUTRICIONISTA` |
 | `/api/relatorios/**` (mensal, PDF, Excel e consumo) | `NUTRICIONISTA` |

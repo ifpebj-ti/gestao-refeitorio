@@ -82,6 +82,9 @@ public class SecurityConfig {
                             .requestMatchers("/api/auth/google", "/api/auth/logout", "/actuator/health")
                             .permitAll()
                             .requestMatchers(HttpMethod.POST, "/api/auth/local")
+                            .permitAll()
+                            // Mural das TVs, que ficam ligadas sem login (#508): só pratos, horário e observações.
+                            .requestMatchers(HttpMethod.GET, "/api/cardapio-semanal/mural")
                             .permitAll();
                     if (swaggerEnabled) {
                         matcherRegistry.requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll();

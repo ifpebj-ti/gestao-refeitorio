@@ -32,19 +32,19 @@ DTOs, entidades, exceptions e controllers **continuam medidos**.
 
 ## Cobertura atual
 
-Medição de **29/11/2026**, após a #463 (581 testes, 0 falhas):
+Medição de **29/11/2026**, após a #508 (593 testes, 0 falhas):
 
 | Pacote | Linhas cobertas | Cobertura |
 |---|---|---|
-| controller | 84 / 86 | 97,7% |
-| service | 1096 / 1127 | 97,2% |
-| security | 151 / 163 | 92,6% |
+| controller | 91 / 93 | 97,8% |
+| service | 1126 / 1157 | 97,3% |
+| security | 153 / 165 | 92,7% |
 | exception | 107 / 115 | 93,0% |
 | job | 31 / 35 | 88,6% |
-| dto | 45 / 46 | 97,8% |
+| dto | 54 / 55 | 98,2% |
 | repository | 56 / 56 | 100% |
 | model e model.enums | 32 / 32 | 100% |
-| **Total** | **1602 / 1660** | **96,5%** |
+| **Total** | **1650 / 1708** | **96,6%** |
 
 Evolução:
 
@@ -67,6 +67,7 @@ Evolução:
 | Após o provedor de autenticação por conta (#464), com o teste da migration V32 | 95,8% |
 | Após a senha inicial gerada e enviada por e-mail para conta local (#462) | 96,5% |
 | Após a redefinição de senha gerada pelo sistema e enviada por e-mail (#463) | 96,5% |
+| Após o cardápio semanal no backend, com o mural público das TVs (#508) | 96,6% |
 
 Na #361, o fluxo de alertas de estoque baixo e de validade (`AlertaEstoqueBaixoJob`, `AlertaValidadeJob` e `NotificacaoEmailServiceImpl`), que não tinha teste nenhum, passou a ter 100% de cobertura de linhas.
 
