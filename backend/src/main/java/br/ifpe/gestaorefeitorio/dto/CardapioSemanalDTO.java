@@ -36,7 +36,7 @@ public record CardapioSemanalDTO(
     // Todos os campos são opcionais, como no front; os nulos ficam fora do JSON.
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Refeicao(
-            @Size(max = 20, message = "horario pode ter no máximo 20 caracteres") String horario,
+            @Size(max = 50, message = "horario pode ter no máximo 50 caracteres") String horario,
             @Size(max = 4000, message = "texto pode ter no máximo 4000 caracteres") String texto,
             @Size(max = 60, message = "itens pode ter no máximo 60 itens") List<@Valid @NotNull Item> itens,
             @Size(max = 60, message = "itensSalada pode ter no máximo 60 itens") List<@Valid @NotNull Item> itensSalada,
