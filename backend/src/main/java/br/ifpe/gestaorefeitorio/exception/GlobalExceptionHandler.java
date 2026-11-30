@@ -90,6 +90,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({ EmailJaCadastradoException.class, AutoDesativacaoNaoPermitidaException.class,
             AutoRebaixamentoNaoPermitidoException.class, CardapioJaCadastradoException.class,
+            ProdutoJaCadastradoException.class,
             SenhaLocalNaoPermitidaException.class,
             SaldoInsuficienteException.class, ProdutoComMovimentacoesException.class,
             ConviteNaoPermitidoException.class, RemetenteJaCadastradoException.class,

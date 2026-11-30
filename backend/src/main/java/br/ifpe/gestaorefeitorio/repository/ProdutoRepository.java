@@ -25,6 +25,8 @@ public interface ProdutoRepository extends JpaRepository<Produto, UUID> {
 
     List<Produto> findByCategoriaIgnoreCase(String categoria);
 
+    Optional<Produto> findByNomeNormalizado(String nomeNormalizado);
+
     Page<Produto> findByCategoriaIgnoreCase(String categoria, Pageable paginacao);
 
     List<Produto> findAllByOrderByNomeAsc();
