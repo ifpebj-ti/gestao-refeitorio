@@ -19,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
@@ -32,6 +33,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     private final ConviteService conviteService;
     private final PasswordEncoder passwordEncoder;
     private final TentativasLoginService tentativasLoginService;
+    private final GeradorSenha geradorSenha;
 
     @Override
     public void definirSenha(UUID id, DefinirSenhaRequestDTO request, Usuario adminAutenticado) {
@@ -69,6 +71,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     @Override
+    @Transactional
     public UsuarioResponseDTO cadastrar(UsuarioRequestDTO request) {
         // Sem normalizar, "Fulano@IFPE.edu.br" viraria uma segunda conta e não entraria pelo login local,
         // que procura sempre em minúsculas.
@@ -86,17 +89,20 @@ public class UsuarioServiceImpl implements UsuarioService {
                 ? ProvedorAutenticacao.GOOGLE
                 : request.provedorAutenticacao());
         usuario.setAtivo(true);
+        // Conta local nasce com senha gerada pelo sistema (#462), que só vai para o e-mail do usuário.
+        String senhaInicial = usuario.isContaLocal() ? gerarNovaSenha(usuario) : null;
         usuario = usuarioRepository.save(usuario);
 
         log.info("Usuário cadastrado: {} (perfil {}, provedor {})",
                 usuario.getEmail(), usuario.getPerfil(), usuario.getProvedorAutenticacao());
-        return paraDTO(usuario, tentarEnviarConvite(usuario));
+        return paraDTO(usuario, tentarEnviarConvite(usuario, senhaInicial));
     }
 
     // Falha de e-mail não desfaz o cadastro (#208): o ADMIN vê conviteEnviado=false e pode reenviar.
-    private boolean tentarEnviarConvite(Usuario usuario) {
+    // Na conta local, o reenvio gera outra senha, porque a desta tentativa não fica guardada em lugar nenhum.
+    private boolean tentarEnviarConvite(Usuario usuario, String senhaInicial) {
         try {
-            conviteService.enviarConvite(usuario);
+            enviarConvite(usuario, senhaInicial);
             log.info("Convite enviado para {}", usuario.getEmail());
             return true;
         } catch (EnvioEmailException e) {
@@ -105,7 +111,23 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
     }
 
+    private void enviarConvite(Usuario usuario, String senhaInicial) {
+        if (usuario.isContaLocal()) {
+            conviteService.enviarConviteContaLocal(usuario, senhaInicial);
+        } else {
+            conviteService.enviarConvite(usuario);
+        }
+    }
+
+    // Guarda só o hash: a senha em texto existe apenas até o e-mail ser montado, e nunca vai para log.
+    private String gerarNovaSenha(Usuario usuario) {
+        String senha = geradorSenha.gerar();
+        usuario.setSenhaHash(passwordEncoder.encode(senha));
+        return senha;
+    }
+
     @Override
+    @Transactional
     public void reenviarConvite(UUID id) {
         Usuario usuario = buscarEntidade(id);
 
@@ -116,8 +138,16 @@ public class UsuarioServiceImpl implements UsuarioService {
             throw new ConviteNaoPermitidoException("Usuário já acessou o sistema; não é preciso reenviar o convite");
         }
 
-        // Aqui a EnvioEmailException sobe (503): o reenvio foi pedido explicitamente pelo ADMIN.
-        conviteService.enviarConvite(usuario);
+        String senhaNova = null;
+        if (usuario.isContaLocal()) {
+            senhaNova = gerarNovaSenha(usuario);
+            usuarioRepository.save(usuario);
+            tentativasLoginService.limpar(chaveDeLogin(usuario));
+        }
+
+        // Aqui a EnvioEmailException sobe (503): o reenvio foi pedido explicitamente pelo ADMIN. Com a transação
+        // desfeita, a conta local continua com a senha anterior, e não com uma que ninguém recebeu.
+        enviarConvite(usuario, senhaNova);
         log.info("Convite reenviado para {}", usuario.getEmail());
     }
 

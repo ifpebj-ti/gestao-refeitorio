@@ -7,6 +7,7 @@ import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
 import br.ifpe.gestaorefeitorio.exception.AutoDesativacaoNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.AutoRebaixamentoNaoPermitidoException;
 import br.ifpe.gestaorefeitorio.exception.EmailJaCadastradoException;
+import br.ifpe.gestaorefeitorio.exception.EnvioEmailException;
 import br.ifpe.gestaorefeitorio.exception.SenhaLocalNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.UsuarioNaoEncontradoPorIdException;
 import br.ifpe.gestaorefeitorio.model.Usuario;
@@ -48,6 +49,9 @@ class UsuarioServiceImplTest {
 
     @Mock
     private TentativasLoginService tentativasLoginService;
+
+    @Mock
+    private GeradorSenha geradorSenha;
 
     @InjectMocks
     private UsuarioServiceImpl usuarioService;
@@ -350,6 +354,101 @@ class UsuarioServiceImplTest {
 
         assertThat(semCampo.provedorAutenticacao()).isEqualTo(ProvedorAutenticacao.GOOGLE);
         assertThat(local.provedorAutenticacao()).isEqualTo(ProvedorAutenticacao.LOCAL);
+    }
+
+    // Senha inicial gerada pelo sistema para conta local (#462).
+    @Test
+    void cadastroLocalDeveGravarSoOHashDaSenhaGeradaEEnviarPorEmail() {
+        when(usuarioRepository.existsByEmail("local@ifpe.edu.br")).thenReturn(false);
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(chamada -> chamada.getArgument(0));
+        when(geradorSenha.gerar()).thenReturn("SenhaGerada23456");
+        when(passwordEncoder.encode("SenhaGerada23456")).thenReturn("hash-da-senha-gerada");
+
+        UsuarioResponseDTO resposta = usuarioService.cadastrar(
+                new UsuarioRequestDTO("Local", "local@ifpe.edu.br", Perfil.COZINHA, ProvedorAutenticacao.LOCAL));
+
+        ArgumentCaptor<Usuario> salvo = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).save(salvo.capture());
+        assertThat(salvo.getValue().getSenhaHash()).isEqualTo("hash-da-senha-gerada");
+        verify(conviteService).enviarConviteContaLocal(salvo.getValue(), "SenhaGerada23456");
+        verify(conviteService, never()).enviarConvite(any());
+        assertThat(resposta.possuiSenhaLocal()).isTrue();
+        assertThat(resposta.conviteEnviado()).isTrue();
+        assertThat(resposta.toString()).doesNotContain("SenhaGerada23456");
+    }
+
+    @Test
+    void cadastroGoogleNaoDeveGerarSenha() {
+        when(usuarioRepository.existsByEmail("google@ifpe.edu.br")).thenReturn(false);
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(chamada -> chamada.getArgument(0));
+
+        UsuarioResponseDTO resposta = usuarioService.cadastrar(
+                new UsuarioRequestDTO("Google", "google@ifpe.edu.br", Perfil.COZINHA));
+
+        assertThat(resposta.possuiSenhaLocal()).isFalse();
+        verify(conviteService).enviarConvite(any(Usuario.class));
+        verify(conviteService, never()).enviarConviteContaLocal(any(), any());
+        verifyNoInteractions(geradorSenha, passwordEncoder);
+    }
+
+    @Test
+    void cadastroLocalDeveSerMantidoQuandoOEmailFalha() {
+        when(usuarioRepository.existsByEmail("local@ifpe.edu.br")).thenReturn(false);
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(chamada -> chamada.getArgument(0));
+        when(geradorSenha.gerar()).thenReturn("SenhaGerada23456");
+        when(passwordEncoder.encode("SenhaGerada23456")).thenReturn("hash");
+        doThrow(new EnvioEmailException(new RuntimeException("smtp fora")))
+                .when(conviteService).enviarConviteContaLocal(any(), any());
+
+        UsuarioResponseDTO resposta = usuarioService.cadastrar(
+                new UsuarioRequestDTO("Local", "local@ifpe.edu.br", Perfil.COZINHA, ProvedorAutenticacao.LOCAL));
+
+        assertThat(resposta.conviteEnviado()).isFalse();
+        verify(usuarioRepository).save(any(Usuario.class));
+    }
+
+    @Test
+    void reenvioParaContaLocalDeveGerarSenhaNovaELiberarOBloqueio() {
+        UUID id = UUID.randomUUID();
+        Usuario local = usuarioComId(id, "Local@IFPE.edu.br", Perfil.COZINHA, true);
+        local.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
+        local.setSenhaHash("hash-antigo");
+        when(usuarioRepository.findById(id)).thenReturn(Optional.of(local));
+        when(geradorSenha.gerar()).thenReturn("SenhaNova2345678");
+        when(passwordEncoder.encode("SenhaNova2345678")).thenReturn("hash-novo");
+
+        usuarioService.reenviarConvite(id);
+
+        assertThat(local.getSenhaHash()).isEqualTo("hash-novo");
+        verify(usuarioRepository).save(local);
+        verify(tentativasLoginService).limpar("local@ifpe.edu.br");
+        verify(conviteService).enviarConviteContaLocal(local, "SenhaNova2345678");
+    }
+
+    @Test
+    void reenvioParaContaGoogleNaoDeveGerarSenha() {
+        UUID id = UUID.randomUUID();
+        Usuario google = usuarioComId(id, "google@ifpe.edu.br", Perfil.COZINHA, true);
+        when(usuarioRepository.findById(id)).thenReturn(Optional.of(google));
+
+        usuarioService.reenviarConvite(id);
+
+        verify(conviteService).enviarConvite(google);
+        verify(usuarioRepository, never()).save(any());
+        verifyNoInteractions(geradorSenha, passwordEncoder);
+    }
+
+    @Test
+    void reenvioDeveDeixarAFalhaDeEmailSubir() {
+        UUID id = UUID.randomUUID();
+        Usuario local = usuarioComId(id, "local@ifpe.edu.br", Perfil.COZINHA, true);
+        local.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
+        when(usuarioRepository.findById(id)).thenReturn(Optional.of(local));
+        when(geradorSenha.gerar()).thenReturn("SenhaNova2345678");
+        doThrow(new EnvioEmailException(new RuntimeException("smtp fora")))
+                .when(conviteService).enviarConviteContaLocal(any(), any());
+
+        assertThrows(EnvioEmailException.class, () -> usuarioService.reenviarConvite(id));
     }
 
     @Test

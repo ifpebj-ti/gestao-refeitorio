@@ -32,4 +32,24 @@ public class ConviteServiceImpl implements ConviteService {
 
         emailService.enviar(usuario.getEmail(), ASSUNTO, corpo);
     }
+
+    @Override
+    public void enviarConviteContaLocal(Usuario usuario, String senhaInicial) {
+        String corpo = """
+                Olá, %s!
+
+                Você recebeu acesso ao sistema de Gestão de Estoque da Cozinha do IFPE Campus Belo Jardim, \
+                com o perfil %s.
+
+                Para entrar, acesse %s e use o login com e-mail e senha:
+
+                E-mail: %s
+                Senha: %s
+
+                A senha foi gerada pelo sistema e só foi enviada para este e-mail; nem o administrador a conhece. \
+                Guarde-a em local seguro e não a compartilhe. Se perdê-la, peça ao administrador uma senha nova.
+                """.formatted(usuario.getNome(), usuario.getPerfil(), urlLogin, usuario.getEmail(), senhaInicial);
+
+        emailService.enviar(usuario.getEmail(), ASSUNTO, corpo);
+    }
 }
