@@ -770,6 +770,39 @@ class NotaControllerIntegrationTest {
         return mockMvc.perform(get("/api/notas" + query).header("Authorization", "Bearer " + token));
     }
 
+    // Paginação opcional com os filtros mantidos (#487).
+    @Test
+    void devePaginarAListagemMantendoOsFiltrosEAOrdem() throws Exception {
+        LocalDate hoje = LocalDate.now();
+        UUID maisAntiga = registrarNotaEm("NF-850", hoje.minusDays(3), novaEntrada());
+        UUID meio = registrarNotaEm("NF-851", hoje.minusDays(2), novaEntrada());
+        UUID maisRecente = registrarNotaEm("NF-852", hoje.minusDays(1), novaEntrada());
+        String filtro = "?remetenteId=" + remetente.getId();
+
+        listarNotas(tokenNutricionista, filtro + "&page=0&size=2")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(maisAntiga.toString()))
+                .andExpect(jsonPath("$.content[1].id").value(meio.toString()))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2));
+        listarNotas(tokenNutricionista, filtro + "&page=1&size=2")
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(maisRecente.toString()));
+        listarNotas(tokenNutricionista, filtro + "&size=2&sort=data,desc")
+                .andExpect(jsonPath("$.content[0].id").value(maisRecente.toString()));
+        listarNotas(tokenNutricionista, filtro + "&status=VALIDADA&page=0")
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.content").isEmpty());
+        listarNotas(tokenNutricionista, filtro + "&page=0&sort=fornecedor")
+                .andExpect(status().isBadRequest());
+        // Sem page/size, a lista de sempre.
+        listarNotas(tokenNutricionista, filtro)
+                .andExpect(jsonPath("$.length()").value(3));
+    }
+
     @Test
     void deveListarSoAsPendentesDaMaisAntigaParaAMaisRecente() throws Exception {
         LocalDate hoje = LocalDate.now();
