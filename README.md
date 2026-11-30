@@ -86,6 +86,15 @@ $resposta.token
 
 Em endpoints que recebem um corpo (`POST`/`PUT`/`PATCH`), a validação dos dados acontece antes da checagem de perfil. Por isso, um corpo inválido devolve 400 mesmo para quem não tem permissão. Para ver o 403 nesses endpoints, envie um corpo válido.
 
+### Paginação e limite de requisições
+
+- As listagens de usuários, produtos, movimentações, notas e remetentes aceitam `?page=0&size=20&sort=campo,asc` e então respondem `{"content": [...], "page", "size", "totalElements", "totalPages"}`.
+  - O `size` padrão é 20, e acima de 100 é limitado a 100.
+  - O `sort` aceita só os campos de cada listagem, como `nome` ou `data`.
+  - Valor inválido devolve 400.
+  - Sem `page` nem `size`, a listagem devolve a lista inteira, como antes.
+- Cada usuário logado pode fazer até 300 requisições por minuto, valor configurável em `LIMITE_REQUISICOES_POR_MINUTO`. Acima disso, a resposta é **429**, com o cabeçalho `Retry-After` em segundos. Requisições sem login, como o login e o mural das TVs, não contam.
+
 ### Permissões por endpoint
 
 A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpoint. Esconder telas no frontend é só conveniência.
@@ -245,6 +254,7 @@ Os valores ficam no `.env`, que não é versionado. O modelo é o [.env.example]
 | `ADMIN_LOCAL_EMAIL`, `ADMIN_LOCAL_NOME`, `ADMIN_LOCAL_SENHA` | ADMIN com login por e-mail e senha (senha com 12+ caracteres), criado na subida se o e-mail não existir; nunca sobrescreve uma senha já definida |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | SMTP |
 | `ALERTA_EMAIL_HABILITADO` | Envio dos alertas por e-mail (`false` = só registra no log) |
+| `LIMITE_REQUISICOES_POR_MINUTO` | Requisições por minuto de cada usuário logado; acima disso, 429 (opcional, padrão 300) |
 
 ## Segurança
 
