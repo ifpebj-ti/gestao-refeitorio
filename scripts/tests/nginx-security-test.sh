@@ -119,7 +119,7 @@ assert_single_header() {
   local name="$1"
   local expected="$2"
   local count
-  count="$(grep -Eic "^${name}:" "$headers")"
+  count="$(grep -Eic "^${name}:" "$headers" || true)"
   [[ "$count" -eq 1 ]] || fail "header $name deve aparecer exatamente uma vez"
   grep -Eiq "^${name}:[[:space:]]*${expected}" "$headers" \
     || fail "header $name não possui a política esperada"
@@ -132,7 +132,9 @@ assert_single_header X-Content-Type-Options 'nosniff'
 assert_single_header X-Frame-Options 'DENY'
 assert_single_header Referrer-Policy 'strict-origin-when-cross-origin'
 assert_single_header Permissions-Policy 'camera=\(\), microphone=\(\), geolocation=\(\)'
-assert_single_header Content-Security-Policy "default-src 'self'"
+if grep -Eiq '^Content-Security-Policy:' "$headers"; then
+  fail "healthz não deve receber CSP do frontend"
+fi
 if grep -Eiq '^X-Powered-By:' "$headers" || grep -Eiq '^Server:.*[0-9]' "$headers"; then
   fail "resposta pública expõe tecnologia ou versão"
 fi
@@ -174,6 +176,15 @@ fi
 
 # Um upstream ausente produz 5xx controlado pela borda, sem página padrão.
 assert_status 502 "$base/rota-inexistente"
+assert_single_header Content-Security-Policy "default-src 'none'"
+
+for directive in \
+  "frame-ancestors 'none'" \
+  "base-uri 'none'" \
+  "form-action 'none'"; do
+  grep -Fqi "$directive" "$headers" \
+    || fail "CSP da borda sem a diretiva $directive"
+done
 grep -Fq 'Requisição rejeitada pela camada de segurança' "$body" \
   || fail "erro 5xx não usa o corpo genérico"
 if grep -Eiq 'Tomcat|Apache|nginx/[0-9]|stack trace|org\.apache\.catalina' "$body"; then
