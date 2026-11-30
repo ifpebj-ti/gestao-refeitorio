@@ -32,19 +32,19 @@ DTOs, entidades, exceptions e controllers **continuam medidos**.
 
 ## Cobertura atual
 
-Medição de **25/11/2026**, após a #476 (557 testes, 0 falhas):
+Medição de **29/11/2026**, após a #462 (582 testes, 0 falhas):
 
 | Pacote | Linhas cobertas | Cobertura |
 |---|---|---|
-| controller | 82 / 86 | 95,3% |
-| service | 1042 / 1081 | 96,4% |
+| controller | 84 / 86 | 97,7% |
+| service | 1090 / 1121 | 97,2% |
 | security | 151 / 163 | 92,6% |
-| exception | 101 / 110 | 91,8% |
+| exception | 107 / 115 | 93,0% |
 | job | 31 / 35 | 88,6% |
-| dto | 45 / 46 | 97,8% |
+| dto | 47 / 48 | 97,9% |
 | repository | 56 / 56 | 100% |
-| model e model.enums | 28 / 28 | 100% |
-| **Total** | **1536 / 1605** | **95,7%** |
+| model e model.enums | 32 / 32 | 100% |
+| **Total** | **1598 / 1656** | **96,5%** |
 
 Evolução:
 
@@ -64,6 +64,8 @@ Evolução:
 | Após a padronização das respostas 401 e 403 em JSON UTF-8 (#491) | 95,6% |
 | Após a normalização e a unicidade case-insensitive dos e-mails (#468), com o teste da migration V30 | 95,6% |
 | Após a unicidade de cardápio e item e a edição e exclusão de cardápio (#476), com o teste da migration V31 | 95,7% |
+| Após o provedor de autenticação por conta (#464), com o teste da migration V32 | 95,8% |
+| Após a senha inicial gerada e enviada por e-mail para conta local (#462) | 96,5% |
 
 Na #361, o fluxo de alertas de estoque baixo e de validade (`AlertaEstoqueBaixoJob`, `AlertaValidadeJob` e `NotificacaoEmailServiceImpl`), que não tinha teste nenhum, passou a ter 100% de cobertura de linhas.
 
