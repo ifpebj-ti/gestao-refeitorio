@@ -29,6 +29,12 @@ import {
   garantirSessaoAtiva,
   tratarSessaoExpiradaSe401,
 } from "./authSession";
+import {
+  PaginaDTO,
+  PaginacaoParams,
+  montarQueryPaginacao,
+  normalizarPagina,
+} from "./paginacao";
 
 export interface UsuarioEdicaoDTO {
   nome: string;
@@ -62,6 +68,32 @@ export async function listarUsuarios(): Promise<UsuarioDTO[]> {
   }
 
   return res.json();
+}
+
+export async function listarUsuariosPaginado(
+  params: PaginacaoParams = {}
+): Promise<PaginaDTO<UsuarioDTO>> {
+  const page = params.page ?? 0;
+  const size = params.size ?? 20;
+  const query = montarQueryPaginacao({ page, size, sort: params.sort }).toString();
+  const res = await fetch(`${BASE_URL}/usuarios?${query}`, {
+    headers: obterHeaders(),
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    tratarSessaoExpiradaSe401(res.status);
+    const errorData = await res.json().catch(() => null);
+    throw new Error(
+      errorData?.mensagem ||
+        errorData?.message ||
+        `Erro ao listar usuários (${res.status})`
+    );
+  }
+
+  const data = await res.json();
+  return normalizarPagina<UsuarioDTO>(data, page, size);
 }
 
 export async function cadastrarUsuario(

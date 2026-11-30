@@ -2,6 +2,12 @@ import {
   garantirSessaoAtiva,
   tratarSessaoExpiradaSe401,
 } from "./authSession";
+import {
+  PaginaDTO,
+  PaginacaoParams,
+  montarQueryPaginacao,
+  normalizarPagina,
+} from "./paginacao";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api";
 
@@ -142,4 +148,27 @@ export const listarHistoricoApi = async (): Promise<MovimentacaoResponse[]> => {
   }
 
   return await res.json();
+};
+
+export const listarHistoricoPaginado = async (
+  params: PaginacaoParams = {}
+): Promise<PaginaDTO<MovimentacaoResponse>> => {
+  const page = params.page ?? 0;
+  const size = params.size ?? 20;
+  const query = montarQueryPaginacao({ page, size, sort: params.sort }).toString();
+  const res = await fetch(`${BASE_URL}/movimentacoes?${query}`, {
+    method: "GET",
+    headers: obterHeaders(),
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    tratarSessaoExpiradaSe401(res.status);
+    const errorText = await res.text();
+    throw new Error(`Erro ao buscar histórico (${res.status}): ${errorText || "Falha na requisição"}`);
+  }
+
+  const data = await res.json();
+  return normalizarPagina<MovimentacaoResponse>(data, page, size);
 };

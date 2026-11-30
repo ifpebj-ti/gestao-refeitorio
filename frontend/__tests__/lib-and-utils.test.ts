@@ -31,6 +31,7 @@ import { NextRequest } from "next/server";
 import { calcularTotalAlertas } from "@/lib/alertasCount";
 import {
   listarUsuarios,
+  listarUsuariosPaginado,
   cadastrarUsuario,
   editarUsuario,
   desativarUsuario,
@@ -42,7 +43,15 @@ import {
   registrarEntradaApi,
   registrarSaidaApi,
   listarHistoricoApi,
+  listarHistoricoPaginado,
 } from "@/lib/movimentacoes";
+import {
+  montarQueryPaginacao,
+  normalizarPagina,
+  isPaginaDTO,
+} from "@/lib/paginacao";
+import { listarNotasPaginado } from "@/lib/notas";
+import { listarRemetentesPaginado } from "@/lib/remetentes";
 import {
   buscarRelatorioMensal,
   exportarRelatorioPdf,
@@ -604,5 +613,44 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
       new Response(JSON.stringify({ mensagem: "Falha ao listar" }), { status: 500 })
     );
     await expect(listarLocaisArmazenamento()).rejects.toThrow("Falha ao listar");
+  });
+
+  it("executa helpers de paginação e endpoints paginados (#453)", async () => {
+    const query = montarQueryPaginacao({ page: 1, size: 10, sort: "nome,asc" });
+    expect(query.toString()).toBe("page=1&size=10&sort=nome%2Casc");
+
+    const env = {
+      content: [{ id: "1" }],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    };
+    expect(isPaginaDTO(env)).toBe(true);
+    expect(isPaginaDTO([{ id: "1" }])).toBe(false);
+    expect(normalizarPagina(env)).toEqual(env);
+    expect(normalizarPagina([{ id: "a" }, { id: "b" }, { id: "c" }], 1, 2)).toEqual({
+      content: [{ id: "c" }],
+      page: 1,
+      size: 2,
+      totalElements: 3,
+      totalPages: 2,
+    });
+
+    const fetchMock = vi.spyOn(global, "fetch");
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(env), { status: 200 }));
+    expect((await listarUsuariosPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(env), { status: 200 }));
+    expect((await listarHistoricoPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(env), { status: 200 }));
+    expect((await listarNotasPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(env), { status: 200 }));
+    expect((await listarRemetentesPaginado(true, { page: 0, size: 20 })).totalElements).toBe(1);
+
+    vi.spyOn(api, "get").mockResolvedValueOnce({ data: env });
+    expect((await produtoService.listarPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
   });
 });
