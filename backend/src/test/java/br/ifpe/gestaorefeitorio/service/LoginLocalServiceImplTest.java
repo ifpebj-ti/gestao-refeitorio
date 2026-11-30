@@ -78,7 +78,7 @@ class LoginLocalServiceImplTest {
     void deveAutenticarRegistrarSucessoEPrimeiroAcesso() {
         Usuario usuario = usuario(SENHA, true);
         when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(usuario));
-        when(jwtService.gerarToken(EMAIL, "NUTRICIONISTA")).thenReturn("jwt");
+        when(jwtService.gerarToken(usuario)).thenReturn("jwt");
 
         AuthResponseDTO resposta = service.autenticar(new LoginLocalRequestDTO(" NUTRI@ifpe.edu.br ", SENHA));
 
@@ -105,7 +105,7 @@ class LoginLocalServiceImplTest {
         assertThrows(CredenciaisInvalidasException.class,
                 () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, "senha-errada-123")));
         verify(tentativasLoginService).registrarFalha(EMAIL);
-        verify(jwtService, never()).gerarToken(any(), any());
+        verify(jwtService, never()).gerarToken(any(br.ifpe.gestaorefeitorio.model.Usuario.class));
     }
 
     @Test
@@ -124,7 +124,7 @@ class LoginLocalServiceImplTest {
         assertThrows(CredenciaisInvalidasException.class,
                 () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, SENHA)));
         verify(tentativasLoginService).registrarFalha(EMAIL);
-        verify(jwtService, never()).gerarToken(any(), any());
+        verify(jwtService, never()).gerarToken(any(br.ifpe.gestaorefeitorio.model.Usuario.class));
     }
 
     @Test

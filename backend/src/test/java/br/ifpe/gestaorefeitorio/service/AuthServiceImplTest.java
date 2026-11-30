@@ -62,7 +62,7 @@ class AuthServiceImplTest {
 
         when(googleTokenValidator.validar(idToken)).thenReturn(payloadComEmail(email));
         when(usuarioRepository.findByEmail(email)).thenReturn(Optional.of(usuario));
-        when(jwtService.gerarToken(email, Perfil.NUTRICIONISTA.name())).thenReturn("jwt-gerado");
+        when(jwtService.gerarToken(usuario)).thenReturn("jwt-gerado");
 
         AuthResponseDTO resposta = authService.autenticarComGoogle(idToken);
 
@@ -70,7 +70,7 @@ class AuthServiceImplTest {
         assertThat(resposta.email()).isEqualTo(email);
         assertThat(resposta.nome()).isEqualTo("Maria Nutricionista");
         assertThat(resposta.perfil()).isEqualTo(Perfil.NUTRICIONISTA);
-        verify(jwtService).gerarToken(email, Perfil.NUTRICIONISTA.name());
+        verify(jwtService).gerarToken(usuario);
     }
 
     @Test
