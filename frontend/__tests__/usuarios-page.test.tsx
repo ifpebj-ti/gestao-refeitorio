@@ -74,6 +74,13 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
       },
     };
     vi.spyOn(usuariosApi, "listarUsuarios").mockResolvedValue(usuariosMock);
+    vi.spyOn(usuariosApi, "listarUsuariosPaginado").mockResolvedValue({
+      content: usuariosMock,
+      page: 0,
+      size: 20,
+      totalElements: 25,
+      totalPages: 2,
+    });
     vi.spyOn(usuariosApi, "cadastrarUsuario").mockResolvedValue({
       id: "u4",
       nome: "Novo Usuário",
@@ -114,6 +121,14 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
     expect(screen.getAllByText("Não").length).toBeGreaterThanOrEqual(2);
     // Usuário GOOGLE oculta ações de senha (#424)
     expect(screen.getByText("Exclusivo Google")).toBeInTheDocument();
+
+    // Paginação (#453): avançar para página 2 e voltar
+    fireEvent.click(screen.getByRole("button", { name: /Próxima/i }));
+    await waitFor(() => {
+      expect(usuariosApi.listarUsuariosPaginado).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 1, size: 20 })
+      );
+    });
 
     // Filtrar por busca
     const inputBusca = screen.getByPlaceholderText("Buscar por nome ou e-mail...");

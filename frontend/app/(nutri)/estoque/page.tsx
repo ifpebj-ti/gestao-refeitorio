@@ -28,7 +28,8 @@ import {
 } from "lucide-react";
 import { verificarStatusEstoque, CategoriaAlimento } from "@/app/utils/estoqueRules";
 import { produtoService, ProdutoResponse } from "@/lib/produtos";
-import { registrarEntradaApi, listarHistoricoApi } from "@/lib/movimentacoes";
+import { registrarEntradaApi, listarHistoricoPaginado } from "@/lib/movimentacoes";
+import PaginacaoControles from "@/app/components/PaginacaoControles";
 import {
   listarLocaisArmazenamento,
   resolverLocalIdPorCategoria,
@@ -89,15 +90,21 @@ export default function EstoqueGeralPage() {
   const [busca, setBusca] = useState("");
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>("Todos");
 
-  // Dados do backend
+  // Dados do backend e paginação (#453)
   const [listaEstoque, setListaEstoque] = useState<ProdutoResponse[]>([]);
   const [locaisArmazenamento, setLocaisArmazenamento] = useState<LocalArmazenamentoDTO[]>([]);
   const [carregandoProdutos, setCarregandoProdutos] = useState<boolean>(true);
   const [erroCarregamento, setErroCarregamento] = useState<string | null>(null);
+  const [paginaProdutos, setPaginaProdutos] = useState(0);
+  const [totalPaginasProdutos, setTotalPaginasProdutos] = useState(1);
+  const [totalProdutos, setTotalProdutos] = useState(0);
 
   // Extrato de auditoria
   const [extrato, setExtrato] = useState<MovimentacaoExtrato[]>([]);
-  const [carregandoExtrato, setCarregandoExtrato] = useState(false); 
+  const [carregandoExtrato, setCarregandoExtrato] = useState(false);
+  const [paginaExtrato, setPaginaExtrato] = useState(0);
+  const [totalPaginasExtrato, setTotalPaginasExtrato] = useState(1);
+  const [totalExtrato, setTotalExtrato] = useState(0);
   const [itemAuditoriaSelecionado, setItemAuditoriaSelecionado] = useState<MovimentacaoExtrato | null>(null);
   
   // Estado para a foto do modal de auditoria
@@ -449,17 +456,21 @@ export default function EstoqueGeralPage() {
     try {
       setCarregandoProdutos(true);
       setErroCarregamento(null);
-      const dados = await produtoService.listar(
-        categoriaFiltro === "Todos" ? undefined : categoriaFiltro
-      );
-      setListaEstoque(dados);
+      const pagina = await produtoService.listarPaginado({
+        page: paginaProdutos,
+        size: 20,
+        categoria: categoriaFiltro === "Todos" ? undefined : categoriaFiltro,
+      });
+      setListaEstoque(pagina.content);
+      setTotalPaginasProdutos(pagina.totalPages);
+      setTotalProdutos(pagina.totalElements);
     } catch (error) {
       console.error("Erro ao carregar catálogo de produtos:", error);
       setErroCarregamento("Não foi possível carregar os produtos do estoque.");
     } finally {
       setCarregandoProdutos(false);
     }
-  }, [categoriaFiltro]);
+  }, [categoriaFiltro, paginaProdutos]);
 
   useEffect(() => {
     if (autenticado) {
@@ -509,7 +520,10 @@ export default function EstoqueGeralPage() {
   const carregarHistorico = useCallback(async () => {
     try {
       setCarregandoExtrato(true);
-      const dados = await listarHistoricoApi();
+      const pagina = await listarHistoricoPaginado({ page: paginaExtrato, size: 20 });
+      setTotalPaginasExtrato(pagina.totalPages);
+      setTotalExtrato(pagina.totalElements);
+      const dados = pagina.content;
       
       const extratoFormatado: MovimentacaoExtrato[] = dados.map((mov) => {
         let dataFormatada = mov.data;
@@ -604,7 +618,7 @@ export default function EstoqueGeralPage() {
     } finally {
       setCarregandoExtrato(false);
     }
-  }, [listaEstoque, perfil, usuario]);
+  }, [listaEstoque, perfil, usuario, paginaExtrato]);
 
   useEffect(() => {
     if (abaAtiva === "extrato" && autenticado) {
@@ -1037,6 +1051,14 @@ export default function EstoqueGeralPage() {
                 )}
               </tbody>
             </table>
+            <PaginacaoControles
+              page={paginaProdutos}
+              totalPages={totalPaginasProdutos}
+              totalElements={totalProdutos}
+              onPageChange={setPaginaProdutos}
+              carregando={carregandoProdutos}
+              itemLabel="insumos"
+            />
           </div>
         </div>
       )}
@@ -1471,6 +1493,14 @@ export default function EstoqueGeralPage() {
               })
             )}
           </div>
+          <PaginacaoControles
+            page={paginaExtrato}
+            totalPages={totalPaginasExtrato}
+            totalElements={totalExtrato}
+            onPageChange={setPaginaExtrato}
+            carregando={carregandoExtrato}
+            itemLabel="movimentações"
+          />
         </div>
       )}
 

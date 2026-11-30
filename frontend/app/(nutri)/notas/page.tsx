@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import {
   listarNotas,
+  listarNotasPaginado,
   buscarNotaPorId,
   listarEntradasDisponiveisNota,
   registrarNota,
@@ -40,13 +41,14 @@ import {
   TipoNota,
 } from "@/lib/notas";
 import {
-  listarRemetentes,
+  listarRemetentesPaginado,
   cadastrarRemetente,
   editarRemetente,
   inativarRemetente,
   reativarRemetente,
   RemetenteDTO,
 } from "@/lib/remetentes";
+import PaginacaoControles from "@/app/components/PaginacaoControles";
 
 type AbaAtiva = "NOTAS" | "REMETENTES";
 
@@ -106,6 +108,12 @@ export default function GestaoNotasPage() {
 
   const [salvando, setSalvando] = useState(false);
   const [erroModal, setErroModal] = useState<string | null>(null);
+  const [paginaNotas, setPaginaNotas] = useState(0);
+  const [totalPaginasNotas, setTotalPaginasNotas] = useState(1);
+  const [totalRegistrosNotas, setTotalRegistrosNotas] = useState(0);
+  const [paginaRemetentes, setPaginaRemetentes] = useState(0);
+  const [totalPaginasRemetentes, setTotalPaginasRemetentes] = useState(1);
+  const [totalRemetentes, setTotalRemetentes] = useState(0);
 
   // Proteção de rota exclusiva para NUTRICIONISTA
   useEffect(() => {
@@ -139,19 +147,28 @@ export default function GestaoNotasPage() {
         dataFim: filtroDataFim || undefined,
       };
 
-      const [listaNotas, listaTodasStatus, listaRemetentes] = await Promise.all([
-        listarNotas({
+      const [pagNotas, listaTodasStatus, pagRemetentes] = await Promise.all([
+        listarNotasPaginado({
           status: filtroStatusNota,
           ...filtrosSemStatus,
+          page: paginaNotas,
+          size: 20,
         }),
         filtroStatusNota
           ? listarNotas(filtrosSemStatus)
           : Promise.resolve<NotaResumoDTO[] | null>(null),
-        listarRemetentes(ativoParam),
+        listarRemetentesPaginado(ativoParam, {
+          page: paginaRemetentes,
+          size: 20,
+        }),
       ]);
-      setNotas(listaNotas);
-      setNotasContagem(listaTodasStatus ?? listaNotas);
-      setRemetentes(listaRemetentes);
+      setNotas(pagNotas.content);
+      setTotalPaginasNotas(pagNotas.totalPages);
+      setTotalRegistrosNotas(pagNotas.totalElements);
+      setNotasContagem(listaTodasStatus ?? pagNotas.content);
+      setRemetentes(pagRemetentes.content);
+      setTotalPaginasRemetentes(pagRemetentes.totalPages);
+      setTotalRemetentes(pagRemetentes.totalElements);
     } catch (e: unknown) {
       setErro(e instanceof Error ? e.message : "Erro ao carregar dados de notas e remetentes.");
     } finally {
@@ -166,6 +183,8 @@ export default function GestaoNotasPage() {
     filtroDataInicio,
     filtroDataFim,
     filtroAtivoRemetente,
+    paginaNotas,
+    paginaRemetentes,
   ]);
 
   useEffect(() => {
@@ -859,6 +878,14 @@ export default function GestaoNotasPage() {
                 )}
               </tbody>
             </table>
+            <PaginacaoControles
+              page={paginaNotas}
+              totalPages={totalPaginasNotas}
+              totalElements={totalRegistrosNotas}
+              onPageChange={setPaginaNotas}
+              carregando={carregandoDados}
+              itemLabel="notas"
+            />
           </div>
         </div>
       )}
@@ -981,6 +1008,14 @@ export default function GestaoNotasPage() {
                 )}
               </tbody>
             </table>
+            <PaginacaoControles
+              page={paginaRemetentes}
+              totalPages={totalPaginasRemetentes}
+              totalElements={totalRemetentes}
+              onPageChange={setPaginaRemetentes}
+              carregando={carregandoDados}
+              itemLabel="remetentes"
+            />
           </div>
         </div>
       )}

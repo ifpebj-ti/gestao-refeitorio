@@ -23,7 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  listarUsuarios,
+  listarUsuariosPaginado,
   cadastrarUsuario,
   editarUsuario,
   desativarUsuario,
@@ -34,6 +34,8 @@ import {
   ProvedorAutenticacao,
 } from "@/lib/usuarios";
 
+import PaginacaoControles from "@/app/components/PaginacaoControles";
+
 export default function GestaoUsuariosPage() {
   const router = useRouter();
   const { autenticado, carregando, perfil: perfilLogado, usuario: usuarioLogado } = useAuth();
@@ -43,10 +45,13 @@ export default function GestaoUsuariosPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
 
-  // Filtros
+  // Filtros e paginação (#453)
   const [busca, setBusca] = useState("");
   const [filtroPerfil, setFiltroPerfil] = useState<string>("TODOS");
   const [filtroStatus, setFiltroStatus] = useState<string>("TODOS");
+  const [paginaAtual, setPaginaAtual] = useState(0);
+  const [totalPaginas, setTotalPaginas] = useState(1);
+  const [totalRegistros, setTotalRegistros] = useState(0);
 
   // Modais
   const [modalCadastroAberto, setModalCadastroAberto] = useState(false);
@@ -84,14 +89,16 @@ export default function GestaoUsuariosPage() {
     setCarregandoDados(true);
     setErro(null);
     try {
-      const data = await listarUsuarios();
-      setUsuarios(data);
+      const pagina = await listarUsuariosPaginado({ page: paginaAtual, size: 20 });
+      setUsuarios(pagina.content);
+      setTotalPaginas(pagina.totalPages);
+      setTotalRegistros(pagina.totalElements);
     } catch (e: unknown) {
       setErro(e instanceof Error ? e.message : "Erro ao carregar lista de usuários.");
     } finally {
       setCarregandoDados(false);
     }
-  }, [autenticado, perfilLogado]);
+  }, [autenticado, perfilLogado, paginaAtual]);
 
   useEffect(() => {
     carregarLista();
@@ -613,6 +620,14 @@ export default function GestaoUsuariosPage() {
                 })}
               </tbody>
             </table>
+            <PaginacaoControles
+              page={paginaAtual}
+              totalPages={totalPaginas}
+              totalElements={totalRegistros}
+              onPageChange={setPaginaAtual}
+              carregando={carregandoDados}
+              itemLabel="usuários"
+            />
           </div>
         )}
       </div>
