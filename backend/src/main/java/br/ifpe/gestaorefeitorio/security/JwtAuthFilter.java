@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import br.ifpe.gestaorefeitorio.model.Usuario;
+import br.ifpe.gestaorefeitorio.repository.TokenRevogadoRepository;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 
 import java.io.IOException;
@@ -28,17 +29,20 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UsuarioRepository usuarioRepository;
+    private final TokenRevogadoRepository tokenRevogadoRepository;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
             HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {
-        String token = extrairToken(request);
+        String token = tokenDaRequisicao(request);
+        JwtService.TokenJwt lido = token == null ? null : jwtService.ler(token).orElse(null);
 
-        if (token != null && jwtService.tokenValido(token)) {
-            String email = jwtService.extrairEmail(token);
-            usuarioRepository.findByEmail(email)
+        if (lido != null && !revogado(lido)) {
+            usuarioRepository.findByEmail(lido.email())
                     .filter(Usuario::isAtivo)
+                    // Contador diferente: as sessões do usuário foram encerradas depois que este token saiu (#460).
+                    .filter(usuario -> usuario.getVersaoSessao() == lido.versaoSessao())
                     .ifPresent(usuario -> {
                         var authority = new SimpleGrantedAuthority("ROLE_" + usuario.getPerfil().name());
                         var auth = new UsernamePasswordAuthenticationToken(
@@ -49,7 +53,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    private String extrairToken(HttpServletRequest request) {
+    // Logout desta sessão (#460). Token emitido antes da #460 não tem jti e não pode ser revogado sozinho.
+    private boolean revogado(JwtService.TokenJwt lido) {
+        return lido.jti() != null && tokenRevogadoRepository.existsById(lido.jti());
+    }
+
+    /** JWT da requisição: o cabeçalho Bearer tem prioridade sobre o cookie. Nulo se não houver nenhum. */
+    public static String tokenDaRequisicao(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith("Bearer ")) {
             return header.substring(7);

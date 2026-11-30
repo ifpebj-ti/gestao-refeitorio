@@ -2,6 +2,7 @@ package br.ifpe.gestaorefeitorio.service;
 
 import br.ifpe.gestaorefeitorio.model.Usuario;
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
+import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,7 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -37,7 +37,7 @@ public class AdminLocalServiceImpl implements AdminLocalService {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         // O login local normaliza o e-mail do mesmo jeito; sem isso o ADMIN criado nunca conseguiria entrar.
-        this.email = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        this.email = email == null ? "" : EmailNormalizado.de(email);
         this.nome = nome == null || nome.isBlank() ? "Administrador local" : nome.trim();
         this.senha = senha == null ? "" : senha;
     }
@@ -68,6 +68,7 @@ public class AdminLocalServiceImpl implements AdminLocalService {
         }
 
         usuario.setSenhaHash(passwordEncoder.encode(senha));
+        usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
         usuarioRepository.save(usuario);
         log.info("Senha local definida para o ADMIN {}", email);
         if (!usuario.isAtivo()) {
@@ -111,6 +112,7 @@ public class AdminLocalServiceImpl implements AdminLocalService {
         usuario.setPerfil(Perfil.ADMIN);
         usuario.setAtivo(true);
         usuario.setSenhaHash(passwordEncoder.encode(senha));
+        usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
         usuarioRepository.save(usuario);
         log.info("ADMIN local criado: {}", email);
     }

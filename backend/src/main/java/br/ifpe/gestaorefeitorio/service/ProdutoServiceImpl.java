@@ -1,5 +1,8 @@
 package br.ifpe.gestaorefeitorio.service;
 
+import br.ifpe.gestaorefeitorio.dto.PaginaDTO;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoHistoricoDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoControleValidadeDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoQuantidadeMinimaDTO;
@@ -11,6 +14,8 @@ import br.ifpe.gestaorefeitorio.dto.SaldoPorLocalDTO;
 import br.ifpe.gestaorefeitorio.exception.ProdutoComMovimentacoesException;
 import br.ifpe.gestaorefeitorio.exception.ProdutoNaoEncontradoException;
 import br.ifpe.gestaorefeitorio.model.Movimentacao;
+import br.ifpe.gestaorefeitorio.exception.ProdutoJaCadastradoException;
+import br.ifpe.gestaorefeitorio.model.NomeProduto;
 import br.ifpe.gestaorefeitorio.model.Produto;
 import br.ifpe.gestaorefeitorio.model.ProducaoInterna;
 import br.ifpe.gestaorefeitorio.model.Usuario;
@@ -20,6 +25,7 @@ import br.ifpe.gestaorefeitorio.repository.ProducaoInternaRepository;
 import br.ifpe.gestaorefeitorio.repository.ProdutoRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,12 +48,25 @@ public class ProdutoServiceImpl implements ProdutoService {
 
     @Override
     public ProdutoResponseDTO cadastrar(ProdutoRequestDTO request) {
+        // Mesmo insumo cadastrado duas vezes divide o saldo e os relatórios (#472).
+        String nome = NomeProduto.exibicao(request.nome());
+        produtoRepository.findByNomeNormalizado(NomeProduto.chave(nome)).ifPresent(existente -> {
+            log.info("Cadastro de produto negado: '{}' já existe como '{}'", nome, existente.getNome());
+            throw new ProdutoJaCadastradoException(existente.getNome());
+        });
+
         Produto produto = new Produto();
-        produto.setNome(request.nome());
+        produto.setNome(nome);
         produto.setCategoria(request.categoria());
         produto.setUnidadeMedida(request.unidadeMedida());
         produto.setValorReferencia(request.valorReferencia());
-        produto = produtoRepository.save(produto);
+        try {
+            produto = produtoRepository.save(produto);
+        } catch (DataIntegrityViolationException e) {
+            // Dois cadastros iguais ao mesmo tempo: os dois passam pela checagem acima, e o índice barra o segundo.
+            log.info("Cadastro de produto negado pelo índice único: '{}'", nome);
+            throw new ProdutoJaCadastradoException(nome);
+        }
 
         log.info("Produto cadastrado: {} ({})", produto.getNome(), produto.getCategoria());
         return paraDTO(produto);
@@ -65,6 +84,14 @@ public class ProdutoServiceImpl implements ProdutoService {
         return produtoRepository.findByCategoriaIgnoreCaseOrderByNomeAsc(categoria).stream()
                 .map(this::paraDTO)
                 .toList();
+    }
+
+    @Override
+    public PaginaDTO<ProdutoResponseDTO> listar(String categoria, Pageable paginacao) {
+        Page<Produto> pagina = categoria == null || categoria.isBlank()
+                ? produtoRepository.findAll(paginacao)
+                : produtoRepository.findByCategoriaIgnoreCase(categoria, paginacao);
+        return PaginaDTO.de(pagina.map(this::paraDTO));
     }
 
     @Override

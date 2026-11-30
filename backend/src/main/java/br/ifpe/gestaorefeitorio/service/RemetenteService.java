@@ -1,5 +1,7 @@
 package br.ifpe.gestaorefeitorio.service;
 
+import br.ifpe.gestaorefeitorio.dto.PaginaDTO;
+import org.springframework.data.domain.Pageable;
 import br.ifpe.gestaorefeitorio.dto.RemetenteRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.RemetenteResponseDTO;
 
@@ -11,6 +13,9 @@ public interface RemetenteService {
 
     /** Sem filtro ({@code ativo} nulo), lista ativos e inativos. Ordenado por nome. */
     List<RemetenteResponseDTO> listar(Boolean ativo);
+
+    /** Listagem paginada no banco (#487); sem filtro ({@code ativo} nulo), ativos e inativos. */
+    PaginaDTO<RemetenteResponseDTO> listar(Boolean ativo, Pageable paginacao);
 
     RemetenteResponseDTO buscarPorId(UUID id);
 

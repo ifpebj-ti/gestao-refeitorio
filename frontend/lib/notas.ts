@@ -2,6 +2,12 @@ import {
   garantirSessaoAtiva,
   tratarSessaoExpiradaSe401,
 } from "./authSession";
+import {
+  PaginaDTO,
+  PaginacaoParams,
+  montarQueryPaginacao,
+  normalizarPagina,
+} from "./paginacao";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api";
 
@@ -201,6 +207,42 @@ export async function listarNotas(
   }
 
   return res.json();
+}
+
+export async function listarNotasPaginado(
+  filtros: FiltrosListagemNotas & PaginacaoParams = {}
+): Promise<PaginaDTO<NotaResumoDTO>> {
+  const page = filtros.page ?? 0;
+  const size = filtros.size ?? 20;
+  const params = montarQueryPaginacao({ page, size, sort: filtros.sort });
+  if (filtros.status) params.append("status", filtros.status);
+  if (filtros.tipo) params.append("tipo", filtros.tipo);
+  if (filtros.remetenteId) params.append("remetenteId", filtros.remetenteId);
+  if (filtros.dataInicio) params.append("dataInicio", filtros.dataInicio);
+  if (filtros.dataFim) params.append("dataFim", filtros.dataFim);
+
+  const res = await fetch(`${BASE_URL}/notas?${params.toString()}`, {
+    headers: obterHeaders(),
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (res.status === 405) {
+    return normalizarPagina<NotaResumoDTO>(listarDoCacheLocal(filtros), page, size);
+  }
+
+  if (!res.ok) {
+    tratarSessaoExpiradaSe401(res.status);
+    const errorData = await res.json().catch(() => null);
+    throw new Error(
+      errorData?.mensagem ||
+        errorData?.message ||
+        `Erro ao listar notas (${res.status})`
+    );
+  }
+
+  const data = await res.json();
+  return normalizarPagina<NotaResumoDTO>(data, page, size);
 }
 
 export async function buscarNotaPorId(id: string): Promise<NotaResponseDTO> {

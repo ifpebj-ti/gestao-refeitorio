@@ -1,6 +1,7 @@
 package br.ifpe.gestaorefeitorio.service;
 
 import br.ifpe.gestaorefeitorio.dto.RemetenteRequestDTO;
+import br.ifpe.gestaorefeitorio.dto.PaginaDTO;
 import br.ifpe.gestaorefeitorio.dto.RemetenteResponseDTO;
 import br.ifpe.gestaorefeitorio.exception.RemetenteJaCadastradoException;
 import br.ifpe.gestaorefeitorio.exception.RemetenteNaoEncontradoException;
@@ -8,6 +9,8 @@ import br.ifpe.gestaorefeitorio.model.Remetente;
 import br.ifpe.gestaorefeitorio.repository.RemetenteRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
@@ -47,6 +50,14 @@ public class RemetenteServiceImpl implements RemetenteService {
                 ? remetenteRepository.findAll(ORDEM_POR_NOME)
                 : remetenteRepository.findByAtivo(ativo, ORDEM_POR_NOME);
         return remetentes.stream().map(this::paraDTO).toList();
+    }
+
+    @Override
+    public PaginaDTO<RemetenteResponseDTO> listar(Boolean ativo, Pageable paginacao) {
+        Page<Remetente> pagina = ativo == null
+                ? remetenteRepository.findAll(paginacao)
+                : remetenteRepository.findByAtivo(ativo, paginacao);
+        return PaginaDTO.de(pagina.map(this::paraDTO));
     }
 
     @Override

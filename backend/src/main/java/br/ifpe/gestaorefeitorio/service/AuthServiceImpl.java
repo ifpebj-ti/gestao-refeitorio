@@ -28,7 +28,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public AuthResponseDTO autenticarComGoogle(String idToken) {
         GoogleIdToken.Payload payload = googleTokenValidator.validar(idToken);
-        String email = payload.getEmail();
+        String email = EmailNormalizado.de(payload.getEmail());
 
         log.debug("Validando login para e-mail extraído do id_token do Google: {}", email);
 
@@ -37,6 +37,12 @@ public class AuthServiceImpl implements AuthService {
                     log.info("Login negado: e-mail {} não está cadastrado", email);
                     return new UsuarioNaoEncontradoException();
                 });
+
+        // Conta LOCAL entra só por senha (#464). Mesma resposta de e-mail não cadastrado, para não revelar a conta.
+        if (usuario.isContaLocal()) {
+            log.info("Login negado: {} é uma conta local e não entra pelo Google", email);
+            throw new UsuarioNaoEncontradoException();
+        }
 
         if (!usuario.isAtivo()) {
             log.info("Login negado: usuário {} está inativo", email);
@@ -49,7 +55,7 @@ public class AuthServiceImpl implements AuthService {
             log.info("Primeiro acesso registrado: {}", email);
         }
 
-        String token = jwtService.gerarToken(usuario.getEmail(), usuario.getPerfil().name());
+        String token = jwtService.gerarToken(usuario);
         log.info("Login realizado com sucesso: {}", email);
 
         return new AuthResponseDTO(token, usuario.getNome(), usuario.getEmail(), usuario.getPerfil());

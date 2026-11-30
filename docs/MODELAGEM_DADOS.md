@@ -24,7 +24,7 @@ O modelo está dividido nos seguintes domínios:
 | Acesso | `usuarios` | Identidade, perfil, situação e senha local opcional dos usuários. |
 | Estoque | `produtos`, `locais_armazenamento`, `movimentacoes`, `movimentacao_fotos` | Catálogo, saldos, entradas, saídas, armazenamento e evidências. |
 | Produção interna | `setores_produtivos`, `producoes_internas` | Origem interna de produtos recebidos pelo refeitório. |
-| Cardápio | `cardapios`, `itens_cardapio` | Planejamento das refeições e projeção de consumo. |
+| Cardápio | `cardapios`, `itens_cardapio`, `cardapio_semanal` | Planejamento das refeições, projeção de consumo e grade da semana exibida nas telas e TVs. |
 | Notas | `notas`, `remetentes`, `nota_movimentacoes` | Registro e validação de notas de recebimento, vinculadas às entradas que comprovam. |
 
 ## 3. Diagrama entidade-relacionamento
@@ -198,14 +198,18 @@ Armazena as identidades autorizadas a utilizar o sistema.
 |---|---|---|---|
 | `id` | `UUID` | PK, `DEFAULT gen_random_uuid()` | Identificador do usuário. |
 | `nome` | `VARCHAR(255)` | `NOT NULL` | Nome completo. |
-| `email` | `VARCHAR(255)` | `NOT NULL`, `UNIQUE` | E-mail utilizado como identidade de acesso. |
+| `email` | `VARCHAR(255)` | `NOT NULL`, `UNIQUE`, único também sem diferenciar maiúsculas (V30) | E-mail utilizado como identidade de acesso, sempre gravado em minúsculas e sem espaços nas pontas. |
 | `perfil` | `VARCHAR(30)` | `NOT NULL` | Perfil de autorização. |
 | `ativo` | `BOOLEAN` | `NOT NULL`, padrão `TRUE` | Indica se o acesso está habilitado. |
 | `criado_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()` | Data e hora de criação. |
 | `primeiro_acesso_em` | `TIMESTAMPTZ` | Opcional | Data e hora do primeiro login. Nulo enquanto o usuário nunca entrou; usado para decidir o reenvio do convite (V19). |
-| `senha_hash` | `VARCHAR(100)` | Opcional | Hash BCrypt da senha local. Nulo quando o usuário só entra pelo Google (V25). |
+| `senha_hash` | `VARCHAR(100)` | Opcional; sempre nulo em conta `GOOGLE` (`ck_usuarios_senha_so_local`, V32) | Hash BCrypt da senha local (V25). |
+| `provedor_autenticacao` | `VARCHAR(10)` | `NOT NULL`, padrão `GOOGLE`, `CHECK` (`GOOGLE` ou `LOCAL`) | Por onde a conta entra: `GOOGLE` só pelo Google, `LOCAL` só com e-mail e senha (V32). |
+| `versao_sessao` | `INTEGER` | `NOT NULL`, padrão `0` | Contador de sessão gravado em cada token. Sobe quando a senha é redefinida ou removida, a conta é desativada ou o perfil muda, e então todos os tokens anteriores do usuário param de valer (V34). |
 
 Valores válidos na aplicação para `perfil`: `ADMIN`, `NUTRICIONISTA` e `COZINHA`.
+
+A V30 normalizou os e-mails já gravados. Onde dois cadastros tinham o mesmo e-mail em combinações diferentes de maiúsculas, ficou com o e-mail a conta ativa que já tinha acessado (ou a mais antiga). As demais foram desativadas e receberam o e-mail marcado com `#duplicado-` seguido do início do `id`, sem apagar o histórico ligado a elas.
 
 A senha local nunca é armazenada em texto: só o hash BCrypt, definido ou removido pelo ADMIN (`PUT`/`DELETE /api/usuarios/{id}/senha`) ou pelo ADMIN local criado a partir das variáveis de ambiente.
 
@@ -216,7 +220,8 @@ Mantém o catálogo de insumos e os parâmetros de controle de estoque.
 | Coluna | Tipo | Restrições | Descrição |
 |---|---|---|---|
 | `id` | `UUID` | PK, `DEFAULT gen_random_uuid()` | Identificador do produto. |
-| `nome` | `VARCHAR(255)` | `NOT NULL` | Nome do insumo. |
+| `nome` | `VARCHAR(255)` | `NOT NULL` | Nome do insumo, sem espaços nas pontas nem repetidos. |
+| `nome_normalizado` | `VARCHAR(255)` | `NOT NULL`, único (`uk_produtos_nome_normalizado`) | O nome em minúsculas e sem acentos, calculado pela aplicação antes de gravar. Impede o mesmo insumo em outra grafia ("Açúcar" e "acucar") (V35). |
 | `categoria` | `VARCHAR(100)` | `NOT NULL` | Categoria usada na organização e nos filtros. |
 | `unidade_medida` | `VARCHAR(20)` | `NOT NULL` | Unidade como kg, L ou un. |
 | `saldo_atual` | `NUMERIC(12,3)` | `NOT NULL`, padrão `0` | Saldo consolidado do produto. |
@@ -236,7 +241,7 @@ Representa os locais físicos onde os produtos são mantidos.
 | `nome` | `VARCHAR(100)` | `NOT NULL`, `UNIQUE` | Nome do local de armazenamento. |
 | `criado_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()` | Data e hora de criação. |
 
-Os dados iniciais criados pelas migrations são `Despensa` e `Congelados/Refrigerados`.
+Os dados iniciais criados pelas migrations são `Despensa` e `Congelados/Refrigerados`, com UUIDs fixos que o frontend referencia. A V4 cria os dois locais. A V29 os recria, com os mesmos UUIDs, onde a tabela tiver sido esvaziada, e não altera nada onde eles já existem. A lista fica disponível em `GET /api/locais-armazenamento` para qualquer perfil autenticado.
 
 ### 4.4. `movimentacoes`
 
@@ -319,6 +324,8 @@ Representa o planejamento de uma refeição para determinada data.
 | `pessoas_estimadas` | `INTEGER` | `NOT NULL` | Quantidade estimada de pessoas. |
 | `criado_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()` | Data e hora de criação. |
 
+Existe no máximo um cardápio por data e refeição, comparando a refeição sem diferenciar maiúsculas nem espaços nas pontas (V31). Para corrigir um cardápio, ele é editado ou excluído, e não cadastrado de novo.
+
 ### 4.9. `itens_cardapio`
 
 Associa os produtos ao cardápio e informa o consumo estimado por pessoa.
@@ -330,6 +337,8 @@ Associa os produtos ao cardápio e informa o consumo estimado por pessoa.
 | `produto_id` | `UUID` | FK, `NOT NULL` | Produto utilizado. |
 | `quantidade_por_pessoa` | `NUMERIC(12,3)` | `NOT NULL` | Quantidade estimada por pessoa. |
 | `criado_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()` | Data e hora de criação. |
+
+Cada produto aparece uma vez só por cardápio (V31).
 
 A projeção total é calculada em tempo de leitura:
 
@@ -416,6 +425,31 @@ Guarda o último número de nota local emitido em cada ano (V28).
 
 A linha do ano é criada na primeira emissão do ano e travada (`SELECT ... FOR UPDATE`) durante cada emissão. O incremento acontece na mesma transação da nota: se a emissão falhar, o número volta, sem deixar buraco; emissões simultâneas são atendidas uma depois da outra, sem repetir número. A sequência recomeça em `0001` a cada ano.
 
+### 4.15. `cardapio_semanal`
+
+Guarda a grade do cardápio da semana vigente (V33), usada pelas telas de cardápio e consumo e pelas TVs. Antes, ficava num arquivo JSON da rota local do frontend.
+
+| Coluna | Tipo | Restrições | Descrição |
+|---|---|---|---|
+| `id` | `SMALLINT` | PK, `CHECK (id = 1)` | Sempre `1`: existe uma grade só, a da semana vigente. |
+| `conteudo` | `JSONB` | `NOT NULL` | Grade de segunda a sexta, com café, almoço e jantar de cada dia. |
+| `atualizado_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()` | Último salvamento. |
+| `atualizado_por` | `UUID` | FK para `usuarios`, `NOT NULL` | Quem salvou por último. |
+
+A grade é um documento (dia, refeição e campos), por isso fica em `JSONB`. O formato e os limites de tamanho são validados pela aplicação antes de gravar, e o que vai para o banco é sempre o conteúdo já validado. As TVs leem uma versão reduzida, sem quantidades, pessoas estimadas, insumos planejados nem o texto livre.
+
+### 4.16. `tokens_revogados`
+
+Guarda as sessões encerradas pelo logout (V34). Cada linha é o identificador (`jti`) de um token que deixou de valer antes de expirar.
+
+| Coluna | Tipo | Restrições | Descrição |
+|---|---|---|---|
+| `jti` | `UUID` | PK | Identificador do token encerrado. |
+| `expira_em` | `TIMESTAMPTZ` | `NOT NULL`, índice `idx_tokens_revogados_expira_em` | Quando o token deixaria de valer sozinho. |
+| `revogado_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()` | Momento do logout. |
+
+Um job diário, às 03:00, apaga as linhas cujo `expira_em` já passou, porque esses tokens já são recusados pela própria expiração. Por isso a tabela continua pequena. Tokens emitidos antes da V34 não têm `jti` e não entram aqui: valem até expirar.
+
 ## 5. Relacionamentos e cardinalidades
 
 | Origem | Destino | Cardinalidade | Chave estrangeira |
@@ -450,8 +484,9 @@ Além dos índices criados automaticamente para chaves primárias e restrições
 
 Possuem unicidade explícita:
 
-- `usuarios.email`;
+- `usuarios.email`, sem diferenciar maiúsculas e minúsculas (índice único `uk_usuarios_email_lower` sobre `LOWER(email)`, V30);
 - `locais_armazenamento.nome`;
+- `produtos.nome_normalizado` (`uk_produtos_nome_normalizado`, V35): um produto por nome, sem diferenciar maiúsculas, acentos e espaços;
 - `setores_produtivos.nome`;
 - `remetentes.nome`, sem diferenciar maiúsculas e minúsculas (índice único `uk_remetentes_nome_lower` sobre `LOWER(nome)`);
 - `notas.remetente_id` + `notas.numero` (`uk_notas_remetente_numero`), ou seja, o número é único por remetente;
@@ -459,6 +494,8 @@ Possuem unicidade explícita:
 - `nota_local_sequencias.ano` (chave primária);
 - `nota_movimentacoes.movimentacao_id` (chave primária);
 - `nota_documentos.nota_id`;
+- `cardapios.data` + `cardapios.refeicao`, sem diferenciar maiúsculas e espaços nas pontas (índice único `uk_cardapios_data_refeicao` sobre `data, LOWER(TRIM(refeicao))`, V31);
+- `itens_cardapio.cardapio_id` + `itens_cardapio.produto_id` (`uk_itens_cardapio_produto`, V31);
 - `movimentacao_fotos.movimentacao_id`;
 - `producoes_internas.movimentacao_id`.
 
@@ -479,9 +516,11 @@ As principais regras de integridade são:
 
 Validações adicionais, como saldo suficiente, valores positivos, autorização por perfil, coerência da data de validade, vínculo de notas só a entradas e bloqueio de notas para remetentes inativos, são realizadas pela camada de serviço da aplicação.
 
+O saldo não é uma coluna: é sempre a soma das entradas menos as saídas do produto naquele local. Para que duas saídas simultâneas não enxerguem o mesmo saldo e o deixem negativo, o registro de saída trava a linha do produto em `produtos` (`SELECT ... FOR UPDATE`) antes de calcular o saldo. A trava vale até o fim da transação, então a segunda saída só calcula o saldo depois que a primeira foi gravada.
+
 ## 8. Evolução do banco de dados
 
-O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V28`.
+O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V35`.
 
 Migrations que alteraram a estrutura do banco:
 
@@ -496,8 +535,14 @@ Migrations que alteraram a estrutura do banco:
 | `V26` | Tabela `nota_documentos`; sai a coluna `notas.documento_url`. |
 | `V27` | `notas.justificativa_recusa` vira `justificativa_cancelamento`; nova coluna `notas.versao` (lock otimista). |
 | `V28` | `notas.tipo` e `notas.responsavel_entrega`; índice único parcial `uk_notas_numero_local`; tabela `nota_local_sequencias`. |
+| `V30` | E-mails de `usuarios` normalizados (minúsculas, sem espaços nas pontas), duplicados desativados e índice único `uk_usuarios_email_lower`. |
+| `V31` | Cardápios repetidos removidos (fica o mais recente) e itens repetidos somados; índice único `uk_cardapios_data_refeicao` e restrição `uk_itens_cardapio_produto`. |
+| `V32` | `usuarios.provedor_autenticacao` (contas com senha viram `LOCAL`, as demais `GOOGLE`) e `CHECK` que impede conta `GOOGLE` com senha. |
+| `V33` | Tabela `cardapio_semanal` (grade da semana vigente em `JSONB`, linha única). |
+| `V34` | `usuarios.versao_sessao` e tabela `tokens_revogados`, para encerrar sessões antes de o token expirar. |
+| `V35` | Nomes de produtos com os espaços acertados, coluna `produtos.nome_normalizado` com índice único; duplicados já existentes renomeados com sufixo (`" (2)"`), sem apagar o histórico. |
 
-As demais migrations só mexem em dados: carga e revisão do catálogo de produtos (`V8`, `V13` a `V17` e `V20`), usuários iniciais de homologação (`V18`) e remoção dos que ficaram sem vínculo (`V24`).
+As demais migrations só mexem em dados: carga e revisão do catálogo de produtos (`V8`, `V13` a `V17` e `V20`), usuários iniciais de homologação (`V18`), remoção dos que ficaram sem vínculo (`V24`) e restauração dos locais de armazenamento padrão (`V29`).
 
 Para evoluir o modelo:
 
@@ -511,7 +556,7 @@ Para evoluir o modelo:
 Exemplo:
 
 ```text
-V29__adicionar_indice_movimentacao_local.sql
+V36__adicionar_indice_movimentacao_local.sql
 ```
 
 ## 9. Considerações de segurança e privacidade
