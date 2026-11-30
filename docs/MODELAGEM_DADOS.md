@@ -220,7 +220,8 @@ Mantém o catálogo de insumos e os parâmetros de controle de estoque.
 | Coluna | Tipo | Restrições | Descrição |
 |---|---|---|---|
 | `id` | `UUID` | PK, `DEFAULT gen_random_uuid()` | Identificador do produto. |
-| `nome` | `VARCHAR(255)` | `NOT NULL` | Nome do insumo. |
+| `nome` | `VARCHAR(255)` | `NOT NULL` | Nome do insumo, sem espaços nas pontas nem repetidos. |
+| `nome_normalizado` | `VARCHAR(255)` | `NOT NULL`, único (`uk_produtos_nome_normalizado`) | O nome em minúsculas e sem acentos, calculado pela aplicação antes de gravar. Impede o mesmo insumo em outra grafia ("Açúcar" e "acucar") (V35). |
 | `categoria` | `VARCHAR(100)` | `NOT NULL` | Categoria usada na organização e nos filtros. |
 | `unidade_medida` | `VARCHAR(20)` | `NOT NULL` | Unidade como kg, L ou un. |
 | `saldo_atual` | `NUMERIC(12,3)` | `NOT NULL`, padrão `0` | Saldo consolidado do produto. |
@@ -485,6 +486,7 @@ Possuem unicidade explícita:
 
 - `usuarios.email`, sem diferenciar maiúsculas e minúsculas (índice único `uk_usuarios_email_lower` sobre `LOWER(email)`, V30);
 - `locais_armazenamento.nome`;
+- `produtos.nome_normalizado` (`uk_produtos_nome_normalizado`, V35): um produto por nome, sem diferenciar maiúsculas, acentos e espaços;
 - `setores_produtivos.nome`;
 - `remetentes.nome`, sem diferenciar maiúsculas e minúsculas (índice único `uk_remetentes_nome_lower` sobre `LOWER(nome)`);
 - `notas.remetente_id` + `notas.numero` (`uk_notas_remetente_numero`), ou seja, o número é único por remetente;
@@ -518,7 +520,7 @@ O saldo não é uma coluna: é sempre a soma das entradas menos as saídas do pr
 
 ## 8. Evolução do banco de dados
 
-O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V34`.
+O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V35`.
 
 Migrations que alteraram a estrutura do banco:
 
@@ -538,6 +540,7 @@ Migrations que alteraram a estrutura do banco:
 | `V32` | `usuarios.provedor_autenticacao` (contas com senha viram `LOCAL`, as demais `GOOGLE`) e `CHECK` que impede conta `GOOGLE` com senha. |
 | `V33` | Tabela `cardapio_semanal` (grade da semana vigente em `JSONB`, linha única). |
 | `V34` | `usuarios.versao_sessao` e tabela `tokens_revogados`, para encerrar sessões antes de o token expirar. |
+| `V35` | Nomes de produtos com os espaços acertados, coluna `produtos.nome_normalizado` com índice único; duplicados já existentes renomeados com sufixo (`" (2)"`), sem apagar o histórico. |
 
 As demais migrations só mexem em dados: carga e revisão do catálogo de produtos (`V8`, `V13` a `V17` e `V20`), usuários iniciais de homologação (`V18`), remoção dos que ficaram sem vínculo (`V24`) e restauração dos locais de armazenamento padrão (`V29`).
 
@@ -553,7 +556,7 @@ Para evoluir o modelo:
 Exemplo:
 
 ```text
-V35__adicionar_indice_movimentacao_local.sql
+V36__adicionar_indice_movimentacao_local.sql
 ```
 
 ## 9. Considerações de segurança e privacidade
