@@ -42,6 +42,18 @@ class ConviteServiceImplTest {
     }
 
     @Test
+    void emailDeSenhaRedefinidaDeveTrazerASenhaNovaComAssuntoProprio() {
+        conviteService.enviarSenhaRedefinida(usuario(), "SenhaNova2345678");
+
+        ArgumentCaptor<String> corpo = ArgumentCaptor.forClass(String.class);
+        verify(emailService).enviar(eq("carla@ifpe.edu.br"), eq("[Gestão Refeitório] Sua senha foi redefinida"),
+                corpo.capture());
+        assertThat(corpo.getValue())
+                .contains("Olá, Carla!", "foi redefinida pelo administrador", URL_LOGIN,
+                        "E-mail: carla@ifpe.edu.br", "Senha: SenhaNova2345678", "avise o administrador");
+    }
+
+    @Test
     void conviteDeContaGoogleNaoDeveFalarEmSenha() {
         conviteService.enviarConvite(usuario());
 

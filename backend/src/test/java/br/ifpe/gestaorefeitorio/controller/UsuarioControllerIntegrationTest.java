@@ -55,6 +55,9 @@ class UsuarioControllerIntegrationTest {
     @Autowired
     private JwtService jwtService;
 
+    @Autowired
+    private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+
     @MockitoBean
     private GoogleTokenValidator googleTokenValidator;
 
@@ -147,13 +150,10 @@ class UsuarioControllerIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         String id = com.jayway.jsonpath.JsonPath.read(resposta, "$.id");
 
-        mockMvc.perform(put("/api/usuarios/" + id + "/senha")
-                        .header("Authorization", "Bearer " + tokenAdmin)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"senha":"senha-da-carla-123"}
-                                """))
-                .andExpect(status().isNoContent());
+        // A senha inicial só vai por e-mail (#462); aqui ela é gravada direto, porque o foco é o e-mail com maiúsculas.
+        Usuario carla = usuarioRepository.findById(java.util.UUID.fromString(id)).orElseThrow();
+        carla.setSenhaHash(passwordEncoder.encode("senha-da-carla-123"));
+        usuarioRepository.save(carla);
 
         mockMvc.perform(post("/api/auth/local")
                         .contentType(MediaType.APPLICATION_JSON)
