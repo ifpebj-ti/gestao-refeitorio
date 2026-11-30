@@ -49,6 +49,9 @@ app:
   cookie-seguro: ${APP_COOKIE_SEGURO:false}
   # Versão exibida no menu lateral (#371); o deploy repassa a tag implantada. Sem ela, "dev".
   versao: ${APP_VERSION:dev}
+  # Requisições por minuto de cada usuário autenticado; acima disso, 429 com Retry-After (#487).
+  limite-requisicoes:
+    por-minuto: ${LIMITE_REQUISICOES_POR_MINUTO:300}
 
 google:
   oauth:

@@ -1,5 +1,6 @@
 package br.ifpe.gestaorefeitorio.service;
 
+import br.ifpe.gestaorefeitorio.dto.PaginaDTO;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoResponseDTO;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoSaidaRequestDTO;
@@ -17,6 +18,7 @@ import br.ifpe.gestaorefeitorio.repository.MovimentacaoRepository;
 import br.ifpe.gestaorefeitorio.repository.ProdutoRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -107,6 +109,12 @@ public class MovimentacaoServiceImpl implements MovimentacaoService {
         return movimentacaoRepository.findAll().stream()
                 .map(this::paraDTOHistorico) // Aqui mudamos para usar o DTO simplificado
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PaginaDTO<MovimentacaoResponseDTO> listarHistorico(Pageable paginacao) {
+        return PaginaDTO.de(movimentacaoRepository.findAll(paginacao).map(this::paraDTOHistorico));
     }
 
     private ProdutoELocal buscarProdutoELocal(UUID produtoId, UUID localId) {

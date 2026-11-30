@@ -1,5 +1,7 @@
 package br.ifpe.gestaorefeitorio.controller;
 
+import org.springframework.data.domain.Sort;
+import java.util.Map;
 import br.ifpe.gestaorefeitorio.dto.RemetenteRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.RemetenteResponseDTO;
 import br.ifpe.gestaorefeitorio.service.RemetenteService;
@@ -28,8 +30,13 @@ public class RemetenteController {
     }
 
     @GetMapping
-    public List<RemetenteResponseDTO> listar(@RequestParam(required = false) Boolean ativo) {
-        return remetenteService.listar(ativo);
+    public Object listar(@RequestParam(required = false) Boolean ativo,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sort) {
+        return Paginacao.ler(page, size, sort, Map.of("nome", "nome"), Sort.by("nome"))
+                .<Object>map(paginacao -> remetenteService.listar(ativo, paginacao))
+                .orElseGet(() -> remetenteService.listar(ativo));
     }
 
     @GetMapping("/{id}")

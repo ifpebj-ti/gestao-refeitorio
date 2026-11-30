@@ -1,5 +1,7 @@
 package br.ifpe.gestaorefeitorio.service;
 
+import br.ifpe.gestaorefeitorio.dto.PaginaDTO;
+import org.springframework.data.domain.Pageable;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoHistoricoDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoControleValidadeDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoQuantidadeMinimaDTO;
@@ -19,6 +21,9 @@ public interface ProdutoService {
     List<ProdutoResponseDTO> listarTodos();
 
     List<ProdutoResponseDTO> listarPorCategoria(String categoria);
+
+    /** Listagem paginada no banco (#487); categoria nula ou em branco não filtra. */
+    PaginaDTO<ProdutoResponseDTO> listar(String categoria, Pageable paginacao);
 
     ProdutoResponseDTO buscarPorId(UUID id);
 
