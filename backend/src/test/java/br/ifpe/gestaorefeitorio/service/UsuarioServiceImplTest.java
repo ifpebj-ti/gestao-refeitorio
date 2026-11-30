@@ -1,6 +1,5 @@
 package br.ifpe.gestaorefeitorio.service;
 
-import br.ifpe.gestaorefeitorio.dto.DefinirSenhaRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioEdicaoDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
@@ -280,20 +279,41 @@ class UsuarioServiceImplTest {
         assertThrows(UsuarioNaoEncontradoPorIdException.class, () -> usuarioService.reativar(id, admin));
     }
 
+    // Redefinição gerada pelo sistema e enviada por e-mail (#463).
     @Test
-    void deveDefinirSenhaComHashELiberarBloqueioDeTentativas() {
+    void deveRedefinirSenhaGerandoHashNovoEnviandoPorEmailELiberandoOBloqueio() {
         UUID id = UUID.randomUUID();
         Usuario usuario = usuarioComId(id, "Nutri@IFPE.edu.br", Perfil.NUTRICIONISTA, true);
         usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
+        usuario.setSenhaHash("hash-antigo");
         Usuario admin = usuarioComId(UUID.randomUUID(), "admin@ifpe.edu.br", Perfil.ADMIN, true);
         when(usuarioRepository.findById(id)).thenReturn(Optional.of(usuario));
-        when(passwordEncoder.encode("senha-nova-1234")).thenReturn("hash-bcrypt");
+        when(geradorSenha.gerar()).thenReturn("SenhaNova2345678");
+        when(passwordEncoder.encode("SenhaNova2345678")).thenReturn("hash-bcrypt");
 
-        usuarioService.definirSenha(id, new DefinirSenhaRequestDTO("senha-nova-1234"), admin);
+        usuarioService.redefinirSenha(id, admin);
 
         assertThat(usuario.getSenhaHash()).isEqualTo("hash-bcrypt");
-        verify(usuarioRepository).save(usuario);
-        verify(tentativasLoginService).limpar("nutri@ifpe.edu.br");
+        var ordem = inOrder(usuarioRepository, conviteService, tentativasLoginService);
+        ordem.verify(usuarioRepository).save(usuario);
+        ordem.verify(conviteService).enviarSenhaRedefinida(usuario, "SenhaNova2345678");
+        ordem.verify(tentativasLoginService).limpar("nutri@ifpe.edu.br");
+    }
+
+    @Test
+    void redefinicaoDeveDeixarAFalhaDeEmailSubirSemLiberarOBloqueio() {
+        UUID id = UUID.randomUUID();
+        Usuario usuario = usuarioComId(id, "nutri@ifpe.edu.br", Perfil.NUTRICIONISTA, true);
+        usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
+        Usuario admin = usuarioComId(UUID.randomUUID(), "admin@ifpe.edu.br", Perfil.ADMIN, true);
+        when(usuarioRepository.findById(id)).thenReturn(Optional.of(usuario));
+        when(geradorSenha.gerar()).thenReturn("SenhaNova2345678");
+        doThrow(new EnvioEmailException(new RuntimeException("smtp fora")))
+                .when(conviteService).enviarSenhaRedefinida(any(), any());
+
+        assertThrows(EnvioEmailException.class, () -> usuarioService.redefinirSenha(id, admin));
+
+        verifyNoInteractions(tentativasLoginService);
     }
 
     @Test
@@ -319,11 +339,11 @@ class UsuarioServiceImplTest {
         when(usuarioRepository.findById(id)).thenReturn(Optional.empty());
 
         assertThrows(UsuarioNaoEncontradoPorIdException.class,
-                () -> usuarioService.definirSenha(id, new DefinirSenhaRequestDTO("senha-nova-1234"), admin));
+                () -> usuarioService.redefinirSenha(id, admin));
         assertThrows(UsuarioNaoEncontradoPorIdException.class, () -> usuarioService.removerSenha(id, admin));
 
         verify(usuarioRepository, never()).save(any());
-        verifyNoInteractions(passwordEncoder, tentativasLoginService);
+        verifyNoInteractions(passwordEncoder, tentativasLoginService, geradorSenha, conviteService);
     }
 
     @Test
@@ -334,12 +354,12 @@ class UsuarioServiceImplTest {
         when(usuarioRepository.findById(id)).thenReturn(Optional.of(contaGoogle));
 
         assertThrows(SenhaLocalNaoPermitidaException.class,
-                () -> usuarioService.definirSenha(id, new DefinirSenhaRequestDTO("senha-nova-1234"), admin));
+                () -> usuarioService.redefinirSenha(id, admin));
         assertThrows(SenhaLocalNaoPermitidaException.class, () -> usuarioService.removerSenha(id, admin));
 
         assertThat(contaGoogle.getSenhaHash()).isNull();
         verify(usuarioRepository, never()).save(any());
-        verifyNoInteractions(passwordEncoder, tentativasLoginService);
+        verifyNoInteractions(passwordEncoder, tentativasLoginService, geradorSenha, conviteService);
     }
 
     @Test

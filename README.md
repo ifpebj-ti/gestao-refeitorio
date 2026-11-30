@@ -44,7 +44,8 @@ Além do Google, a aplicação aceita login com **e-mail e senha** em todos os a
 1. Um **ADMIN local** (e-mail e senha, sem Google) é criado na subida da aplicação a partir das variáveis `ADMIN_LOCAL_EMAIL`, `ADMIN_LOCAL_NOME` e `ADMIN_LOCAL_SENHA`, definidas só no `.env` do servidor.
 2. O ADMIN cadastra os usuários de teste como **contas locais** (`POST /api/usuarios` com `"provedorAutenticacao": "LOCAL"`). O sistema gera a senha inicial e a envia só para o e-mail da conta: nem o ADMIN a conhece, e ela nunca aparece na resposta da API. Se o e-mail falhar, a resposta traz `conviteEnviado: false` e o ADMIN usa `POST /api/usuarios/{id}/convite`, que gera e envia uma senha nova. Cada conta entra por um provedor só: conta local entra só com senha, e conta do Google (o padrão quando o campo não vem) não pode ter senha (409).
 3. O professor recebe a senha no e-mail da conta de teste.
-4. Ao fim dos testes, o ADMIN revoga o acesso desativando a conta ou com `DELETE /api/usuarios/{id}/senha`. Sem senha, a conta local fica sem nenhum acesso até ganhar uma senha nova.
+4. Se o professor perder a senha, o ADMIN usa `PUT /api/usuarios/{id}/senha`, sem corpo: o sistema gera uma senha nova, envia ao e-mail da conta e a anterior deixa de funcionar.
+5. Ao fim dos testes, o ADMIN revoga o acesso desativando a conta ou com `DELETE /api/usuarios/{id}/senha`. Sem senha, a conta local fica sem nenhum acesso até ganhar uma senha nova.
 
 ### Como obter o token
 
@@ -108,7 +109,7 @@ A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpo
 | `/api/notas/**` | `NUTRICIONISTA` |
 | `/api/remetentes/**` | `NUTRICIONISTA` |
 | `/api/relatorios/**` (mensal, PDF, Excel e consumo) | `NUTRICIONISTA` |
-| `PUT /api/usuarios/{id}/senha`, `DELETE /api/usuarios/{id}/senha` (definir e remover a senha local) | `ADMIN` |
+| `PUT /api/usuarios/{id}/senha` (gera uma senha nova e envia por e-mail), `DELETE /api/usuarios/{id}/senha` (remove a senha local); só para conta local | `ADMIN` |
 | `PATCH /api/usuarios/{id}/desativar`, `PATCH /api/usuarios/{id}/reativar` | `ADMIN` (o ADMIN não pode desativar a própria conta) |
 | `/api/usuarios/**` | `ADMIN` |
 

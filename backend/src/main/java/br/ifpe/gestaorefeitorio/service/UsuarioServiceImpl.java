@@ -1,6 +1,5 @@
 package br.ifpe.gestaorefeitorio.service;
 
-import br.ifpe.gestaorefeitorio.dto.DefinirSenhaRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioEdicaoDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
@@ -36,14 +35,20 @@ public class UsuarioServiceImpl implements UsuarioService {
     private final GeradorSenha geradorSenha;
 
     @Override
-    public void definirSenha(UUID id, DefinirSenhaRequestDTO request, Usuario adminAutenticado) {
+    @Transactional
+    public void redefinirSenha(UUID id, Usuario adminAutenticado) {
         Usuario usuario = buscarEntidade(id);
         exigirContaLocal(usuario, adminAutenticado);
-        usuario.setSenhaHash(passwordEncoder.encode(request.senha()));
+        String senhaNova = gerarNovaSenha(usuario);
         usuarioRepository.save(usuario);
+
+        // Se o e-mail falhar, a EnvioEmailException desfaz a transação: a conta fica com a senha anterior,
+        // e não com uma que ninguém recebeu.
+        conviteService.enviarSenhaRedefinida(usuario, senhaNova);
         // Senha nova libera o login na hora, mesmo que o e-mail estivesse bloqueado por tentativas erradas.
         tentativasLoginService.limpar(chaveDeLogin(usuario));
-        log.info("Senha local definida para {} (por {})", usuario.getEmail(), adminAutenticado.getEmail());
+        log.info("Senha local redefinida e enviada por e-mail para {} (por {})",
+                usuario.getEmail(), adminAutenticado.getEmail());
     }
 
     @Override
