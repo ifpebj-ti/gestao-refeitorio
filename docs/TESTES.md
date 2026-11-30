@@ -32,19 +32,19 @@ DTOs, entidades, exceptions e controllers **continuam medidos**.
 
 ## Cobertura atual
 
-Medição de **30/11/2026**, após a #472 (654 testes, 0 falhas):
+Medição de **30/11/2026**, após a #477 (658 testes, 0 falhas):
 
 | Pacote | Linhas cobertas | Cobertura |
 |---|---|---|
 | controller | 144 / 148 | 97,3% |
-| service | 1222 / 1254 | 97,4% |
+| service | 1227 / 1259 | 97,5% |
 | security | 180 / 192 | 93,8% |
 | exception | 111 / 119 | 93,3% |
 | job | 36 / 40 | 90,0% |
 | dto | 57 / 58 | 98,3% |
 | repository | 82 / 82 | 100% |
 | model e model.enums | 51 / 52 | 98,1% |
-| **Total** | **1883 / 1945** | **96,8%** |
+| **Total** | **1888 / 1950** | **96,8%** |
 
 Evolução:
 
@@ -72,6 +72,7 @@ Evolução:
 | Após a revogação de sessões JWT no logout e na troca de senha, perfil ou status (#460) | 96,8% |
 | Após o bloqueio de login por e-mail e IP, com limite por conta e aviso ao ADMIN (#507) | 96,8% |
 | Após a unicidade de produtos por nome normalizado (#472), com o teste da migration V35 | 96,8% |
+| Após os limites de grandeza do cardápio e a projeção com escala fixa (#477) | 96,8% |
 
 Na #361, o fluxo de alertas de estoque baixo e de validade (`AlertaEstoqueBaixoJob`, `AlertaValidadeJob` e `NotificacaoEmailServiceImpl`), que não tinha teste nenhum, passou a ter 100% de cobertura de linhas.
 
