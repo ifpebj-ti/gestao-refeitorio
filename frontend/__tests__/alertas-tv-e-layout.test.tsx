@@ -54,6 +54,10 @@ vi.mock("next/navigation", () => ({
   usePathname: () => mockPathname,
 }));
 
+vi.mock("next/headers", () => ({
+  headers: vi.fn(async () => new Headers({ "x-nonce": "nonce-ssr-teste" })),
+}));
+
 vi.mock("@/app/context/AuthContext", () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   useAuth: () => mockAuthState,
@@ -224,18 +228,14 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
 
     mockPathname = "/tv";
     const tvLayout = render(
-      <RootLayout>
-        <span>Conteúdo TV</span>
-      </RootLayout>
+      await RootLayout({ children: <span>Conteúdo TV</span> })
     );
     expect(screen.getByText("Conteúdo TV")).toBeInTheDocument();
     tvLayout.unmount();
 
     mockPathname = "/consumo";
     const appLayout = render(
-      <RootLayout>
-        <span>Conteúdo Interno</span>
-      </RootLayout>
+      await RootLayout({ children: <span>Conteúdo Interno</span> })
     );
     expect(screen.getByText("Conteúdo Interno")).toBeInTheDocument();
     const btnSair = screen.queryByRole("button", { name: /Sair/i });
@@ -246,9 +246,7 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
 
     mockPathname = "/";
     const authLayout = render(
-      <RootLayout>
-        <span>Conteúdo Login</span>
-      </RootLayout>
+      await RootLayout({ children: <span>Conteúdo Login</span> })
     );
     expect(screen.getByText("Conteúdo Login")).toBeInTheDocument();
     authLayout.unmount();

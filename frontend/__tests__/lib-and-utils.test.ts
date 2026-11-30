@@ -26,7 +26,12 @@ import {
   STORAGE_PERFIL_KEY,
   EVENTO_SESSAO_EXPIRADA,
 } from "@/lib/authSession";
-import { middleware, isRotaProtegida } from "@/middleware";
+import {
+  middleware,
+  isRotaProtegida,
+  gerarNonce,
+  construirCspHeader,
+} from "@/middleware";
 import { NextRequest } from "next/server";
 import { calcularTotalAlertas } from "@/lib/alertasCount";
 import {
@@ -485,6 +490,27 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     const reqPublica = new NextRequest("https://gestao-refeitorio-ifpe.duckdns.org/tv/refeitorio");
     const resPublica = middleware(reqPublica);
     expect(resPublica.status).toBe(200);
+
+    // 4. CSP com nonce dinâmico por requisição e sem unsafe-inline (#506)
+    const n1 = gerarNonce();
+    const n2 = gerarNonce();
+    expect(n1).not.toBe(n2);
+    const cspProd = construirCspHeader(n1, false);
+    const scriptSrcProd = cspProd
+      .split(";")
+      .map((s) => s.trim())
+      .find((s) => s.startsWith("script-src "));
+    expect(scriptSrcProd).toContain(`'nonce-${n1}'`);
+    expect(scriptSrcProd).toContain("'strict-dynamic'");
+    expect(scriptSrcProd).not.toContain("'unsafe-inline'");
+    expect(scriptSrcProd).not.toContain("'unsafe-eval'");
+
+    const cspReq1 = resComCookie.headers.get("Content-Security-Policy");
+    const cspReq2 = resPublica.headers.get("Content-Security-Policy");
+    expect(cspReq1).toBeTruthy();
+    expect(cspReq2).toBeTruthy();
+    expect(cspReq1).not.toBe(cspReq2);
+    expect(resAnonima.headers.get("Content-Security-Policy")).toBeTruthy();
   });
 
   it("valida intervalo máximo de 12 meses (366 dias) e ordem de datas nos Relatórios (#451 / B-07)", async () => {
