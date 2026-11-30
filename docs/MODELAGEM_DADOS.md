@@ -205,6 +205,7 @@ Armazena as identidades autorizadas a utilizar o sistema.
 | `primeiro_acesso_em` | `TIMESTAMPTZ` | Opcional | Data e hora do primeiro login. Nulo enquanto o usuário nunca entrou; usado para decidir o reenvio do convite (V19). |
 | `senha_hash` | `VARCHAR(100)` | Opcional; sempre nulo em conta `GOOGLE` (`ck_usuarios_senha_so_local`, V32) | Hash BCrypt da senha local (V25). |
 | `provedor_autenticacao` | `VARCHAR(10)` | `NOT NULL`, padrão `GOOGLE`, `CHECK` (`GOOGLE` ou `LOCAL`) | Por onde a conta entra: `GOOGLE` só pelo Google, `LOCAL` só com e-mail e senha (V32). |
+| `versao_sessao` | `INTEGER` | `NOT NULL`, padrão `0` | Contador de sessão gravado em cada token. Sobe quando a senha é redefinida ou removida, a conta é desativada ou o perfil muda, e então todos os tokens anteriores do usuário param de valer (V34). |
 
 Valores válidos na aplicação para `perfil`: `ADMIN`, `NUTRICIONISTA` e `COZINHA`.
 
@@ -436,6 +437,18 @@ Guarda a grade do cardápio da semana vigente (V33), usada pelas telas de cardá
 
 A grade é um documento (dia, refeição e campos), por isso fica em `JSONB`. O formato e os limites de tamanho são validados pela aplicação antes de gravar, e o que vai para o banco é sempre o conteúdo já validado. As TVs leem uma versão reduzida, sem quantidades, pessoas estimadas, insumos planejados nem o texto livre.
 
+### 4.16. `tokens_revogados`
+
+Guarda as sessões encerradas pelo logout (V34). Cada linha é o identificador (`jti`) de um token que deixou de valer antes de expirar.
+
+| Coluna | Tipo | Restrições | Descrição |
+|---|---|---|---|
+| `jti` | `UUID` | PK | Identificador do token encerrado. |
+| `expira_em` | `TIMESTAMPTZ` | `NOT NULL`, índice `idx_tokens_revogados_expira_em` | Quando o token deixaria de valer sozinho. |
+| `revogado_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()` | Momento do logout. |
+
+Um job diário, às 03:00, apaga as linhas cujo `expira_em` já passou, porque esses tokens já são recusados pela própria expiração. Por isso a tabela continua pequena. Tokens emitidos antes da V34 não têm `jti` e não entram aqui: valem até expirar.
+
 ## 5. Relacionamentos e cardinalidades
 
 | Origem | Destino | Cardinalidade | Chave estrangeira |
@@ -505,7 +518,7 @@ O saldo não é uma coluna: é sempre a soma das entradas menos as saídas do pr
 
 ## 8. Evolução do banco de dados
 
-O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V33`.
+O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V34`.
 
 Migrations que alteraram a estrutura do banco:
 
@@ -524,6 +537,7 @@ Migrations que alteraram a estrutura do banco:
 | `V31` | Cardápios repetidos removidos (fica o mais recente) e itens repetidos somados; índice único `uk_cardapios_data_refeicao` e restrição `uk_itens_cardapio_produto`. |
 | `V32` | `usuarios.provedor_autenticacao` (contas com senha viram `LOCAL`, as demais `GOOGLE`) e `CHECK` que impede conta `GOOGLE` com senha. |
 | `V33` | Tabela `cardapio_semanal` (grade da semana vigente em `JSONB`, linha única). |
+| `V34` | `usuarios.versao_sessao` e tabela `tokens_revogados`, para encerrar sessões antes de o token expirar. |
 
 As demais migrations só mexem em dados: carga e revisão do catálogo de produtos (`V8`, `V13` a `V17` e `V20`), usuários iniciais de homologação (`V18`), remoção dos que ficaram sem vínculo (`V24`) e restauração dos locais de armazenamento padrão (`V29`).
 
@@ -539,7 +553,7 @@ Para evoluir o modelo:
 Exemplo:
 
 ```text
-V34__adicionar_indice_movimentacao_local.sql
+V35__adicionar_indice_movimentacao_local.sql
 ```
 
 ## 9. Considerações de segurança e privacidade

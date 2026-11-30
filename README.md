@@ -266,6 +266,10 @@ Os valores ficam no `.env`, que não é versionado. O modelo é o [.env.example]
   - Uma requisição que altera dados e se autentica só pelo cookie precisa enviar o cabeçalho `X-XSRF-TOKEN` com o valor do cookie `XSRF-TOKEN`. Sem ele, ou com outro valor, a resposta é 403. Chamadas com `Authorization: Bearer` não são afetadas.
   - O `XSRF-TOKEN` é o único cookie sem `HttpOnly`, porque o frontend precisa lê-lo. Ele não autentica ninguém sozinho, é trocado a cada login e só é emitido para quem está autenticado ou acabou de fazer login.
   - Em produção, os cookies são `SameSite=Lax` e `Secure`.
+- Duração e encerramento da sessão:
+  - A sessão da COZINHA dura 12 horas, e a dos demais perfis, 24 horas. O cookie `token` dura o mesmo que o token.
+  - O logout encerra só a sessão do aparelho que saiu. Outros aparelhos logados na mesma conta continuam.
+  - Redefinir ou remover a senha, desativar a conta ou mudar o perfil encerra todas as sessões do usuário, em todos os aparelhos.
 - Segredos só por variáveis de ambiente. Tokens, senhas e `id_token` nunca vão para os logs.
 - Em produção, o Swagger fica desligado e as portas do backend e do frontend ficam restritas à própria VM, atrás do Nginx com TLS.
 - A política de segurança e o canal de reporte de vulnerabilidades estão em [SECURITY.md](SECURITY.md). A modelagem de ameaças está na [Wiki](https://github.com/ifpebj-ti/gestao-refeitorio/wiki).
