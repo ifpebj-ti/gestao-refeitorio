@@ -24,7 +24,7 @@ O modelo está dividido nos seguintes domínios:
 | Acesso | `usuarios` | Identidade, perfil, situação e senha local opcional dos usuários. |
 | Estoque | `produtos`, `locais_armazenamento`, `movimentacoes`, `movimentacao_fotos` | Catálogo, saldos, entradas, saídas, armazenamento e evidências. |
 | Produção interna | `setores_produtivos`, `producoes_internas` | Origem interna de produtos recebidos pelo refeitório. |
-| Cardápio | `cardapios`, `itens_cardapio` | Planejamento das refeições e projeção de consumo. |
+| Cardápio | `cardapios`, `itens_cardapio`, `cardapio_semanal` | Planejamento das refeições, projeção de consumo e grade da semana exibida nas telas e TVs. |
 | Notas | `notas`, `remetentes`, `nota_movimentacoes` | Registro e validação de notas de recebimento, vinculadas às entradas que comprovam. |
 
 ## 3. Diagrama entidade-relacionamento
@@ -423,6 +423,19 @@ Guarda o último número de nota local emitido em cada ano (V28).
 
 A linha do ano é criada na primeira emissão do ano e travada (`SELECT ... FOR UPDATE`) durante cada emissão. O incremento acontece na mesma transação da nota: se a emissão falhar, o número volta, sem deixar buraco; emissões simultâneas são atendidas uma depois da outra, sem repetir número. A sequência recomeça em `0001` a cada ano.
 
+### 4.15. `cardapio_semanal`
+
+Guarda a grade do cardápio da semana vigente (V33), usada pelas telas de cardápio e consumo e pelas TVs. Antes, ficava num arquivo JSON da rota local do frontend.
+
+| Coluna | Tipo | Restrições | Descrição |
+|---|---|---|---|
+| `id` | `SMALLINT` | PK, `CHECK (id = 1)` | Sempre `1`: existe uma grade só, a da semana vigente. |
+| `conteudo` | `JSONB` | `NOT NULL` | Grade de segunda a sexta, com café, almoço e jantar de cada dia. |
+| `atualizado_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()` | Último salvamento. |
+| `atualizado_por` | `UUID` | FK para `usuarios`, `NOT NULL` | Quem salvou por último. |
+
+A grade é um documento (dia, refeição e campos), por isso fica em `JSONB`. O formato e os limites de tamanho são validados pela aplicação antes de gravar, e o que vai para o banco é sempre o conteúdo já validado. As TVs leem uma versão reduzida, sem quantidades, pessoas estimadas, insumos planejados nem o texto livre.
+
 ## 5. Relacionamentos e cardinalidades
 
 | Origem | Destino | Cardinalidade | Chave estrangeira |
@@ -492,7 +505,7 @@ O saldo não é uma coluna: é sempre a soma das entradas menos as saídas do pr
 
 ## 8. Evolução do banco de dados
 
-O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V32`.
+O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V33`.
 
 Migrations que alteraram a estrutura do banco:
 
@@ -510,6 +523,7 @@ Migrations que alteraram a estrutura do banco:
 | `V30` | E-mails de `usuarios` normalizados (minúsculas, sem espaços nas pontas), duplicados desativados e índice único `uk_usuarios_email_lower`. |
 | `V31` | Cardápios repetidos removidos (fica o mais recente) e itens repetidos somados; índice único `uk_cardapios_data_refeicao` e restrição `uk_itens_cardapio_produto`. |
 | `V32` | `usuarios.provedor_autenticacao` (contas com senha viram `LOCAL`, as demais `GOOGLE`) e `CHECK` que impede conta `GOOGLE` com senha. |
+| `V33` | Tabela `cardapio_semanal` (grade da semana vigente em `JSONB`, linha única). |
 
 As demais migrations só mexem em dados: carga e revisão do catálogo de produtos (`V8`, `V13` a `V17` e `V20`), usuários iniciais de homologação (`V18`), remoção dos que ficaram sem vínculo (`V24`) e restauração dos locais de armazenamento padrão (`V29`).
 
@@ -525,7 +539,7 @@ Para evoluir o modelo:
 Exemplo:
 
 ```text
-V33__adicionar_indice_movimentacao_local.sql
+V34__adicionar_indice_movimentacao_local.sql
 ```
 
 ## 9. Considerações de segurança e privacidade
