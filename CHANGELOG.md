@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.22.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.21.0...gestao-refeitorio-v0.22.0) (2026-11-30)
+
+
+### Features
+
+* garante unicidade de produtos por nome sem diferenciar maiúsculas, acentos e espaços [#472](https://github.com/ifpebj-ti/gestao-refeitorio/issues/472) ([febb0b2](https://github.com/ifpebj-ti/gestao-refeitorio/commit/febb0b2008404aabc35caded899cba33bfa8c253))
+* revoga sessões JWT no logout e na troca de senha, perfil ou status ([95fb3f5](https://github.com/ifpebj-ti/gestao-refeitorio/commit/95fb3f5470d6ceed8ae2eab4afc70239232762c7))
+* revoga sessões JWT no logout e na troca de senha, perfil ou status e reduz a sessão da cozinha para 12 horas [#460](https://github.com/ifpebj-ti/gestao-refeitorio/issues/460) ([c563dcc](https://github.com/ifpebj-ti/gestao-refeitorio/commit/c563dcc375cfa18a01fdc9ac3eef9691f3b60973))
+
+
+### Bug Fixes
+
+* bloqueia login por e-mail e IP com limite por conta e aviso ao ADMIN ([de26302](https://github.com/ifpebj-ti/gestao-refeitorio/commit/de2630216d78d88e17d4d307ec4f5da71f5113d5))
+* bloqueia login por e-mail e IP com limite por conta e aviso ao ADMIN [#507](https://github.com/ifpebj-ti/gestao-refeitorio/issues/507) ([f5104d6](https://github.com/ifpebj-ti/gestao-refeitorio/commit/f5104d6dbef0ad9fe3ddc177b263706f3d18142b))
+
 ## [0.21.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.20.0...gestao-refeitorio-v0.21.0) (2026-11-30)
 
 
