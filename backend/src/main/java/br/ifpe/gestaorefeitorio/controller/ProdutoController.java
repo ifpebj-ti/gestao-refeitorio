@@ -1,5 +1,7 @@
 package br.ifpe.gestaorefeitorio.controller;
 
+import org.springframework.data.domain.Sort;
+import java.util.Map;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoHistoricoDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoControleValidadeDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoQuantidadeMinimaDTO;
@@ -30,8 +32,17 @@ public class ProdutoController {
 
     // Ambos os perfis podem consultar o estoque.
     // categoria opcional filtra a listagem (US06/#80); sem parâmetro, retorna todos.
+    // Sem page/size, a lista inteira, como antes: consumo e alertas precisam de todos os produtos (#487).
     @GetMapping
-    public List<ProdutoResponseDTO> listar(@RequestParam(required = false) String categoria) {
+    public Object listar(@RequestParam(required = false) String categoria,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sort) {
+        var paginacao = Paginacao.ler(page, size, sort, Map.of("nome", "nome", "categoria", "categoria"),
+                Sort.by("nome"));
+        if (paginacao.isPresent()) {
+            return produtoService.listar(categoria, paginacao.get());
+        }
         if (categoria == null || categoria.isBlank()) {
             return produtoService.listarTodos();
         }

@@ -1,9 +1,12 @@
 package br.ifpe.gestaorefeitorio.service;
 
+import br.ifpe.gestaorefeitorio.dto.PaginaDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioEdicaoDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
 import br.ifpe.gestaorefeitorio.model.Usuario;
+
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.UUID;
@@ -12,6 +15,9 @@ public interface UsuarioService {
     UsuarioResponseDTO cadastrar(UsuarioRequestDTO request);
 
     List<UsuarioResponseDTO> listarTodos();
+
+    /** Listagem paginada no banco (#487). */
+    PaginaDTO<UsuarioResponseDTO> listar(Pageable paginacao);
 
     UsuarioResponseDTO buscarPorId(UUID id);
 

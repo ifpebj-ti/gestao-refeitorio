@@ -1,5 +1,7 @@
 package br.ifpe.gestaorefeitorio.controller;
 
+import org.springframework.data.domain.Sort;
+import java.util.Map;
 import br.ifpe.gestaorefeitorio.dto.UsuarioEdicaoDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
@@ -29,9 +31,17 @@ public class UsuarioController {
         return ResponseEntity.status(HttpStatus.CREATED).body(usuarioService.cadastrar(request));
     }
 
+    private static final Map<String, String> ORDENACAO_USUARIOS =
+            Map.of("nome", "nome", "email", "email", "perfil", "perfil", "criadoEm", "criadoEm");
+
+    // Sem page/size, a lista inteira, como antes; com eles, a página no envelope PaginaDTO (#487).
     @GetMapping
-    public List<UsuarioResponseDTO> listar() {
-        return usuarioService.listarTodos();
+    public Object listar(@RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sort) {
+        return Paginacao.ler(page, size, sort, ORDENACAO_USUARIOS, Sort.by("nome"))
+                .<Object>map(usuarioService::listar)
+                .orElseGet(usuarioService::listarTodos);
     }
 
     @GetMapping("/{id}")

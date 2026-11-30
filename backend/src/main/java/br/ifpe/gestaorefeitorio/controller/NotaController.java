@@ -1,5 +1,7 @@
 package br.ifpe.gestaorefeitorio.controller;
 
+import org.springframework.data.domain.Sort;
+import java.util.Map;
 import br.ifpe.gestaorefeitorio.dto.NotaCancelamentoRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.NotaDocumentoResponseDTO;
 import br.ifpe.gestaorefeitorio.dto.NotaEntradaDTO;
@@ -111,13 +113,19 @@ public class NotaController {
     // Acompanhamento das notas, sobretudo as PENDENTES (US30/#292); filtros opcionais, combinados com E.
     @GetMapping
     @PreAuthorize("hasRole('NUTRICIONISTA')")
-    public List<NotaResumoDTO> listar(
+    public Object listar(
             @RequestParam(required = false) StatusNota status,
             @RequestParam(required = false) TipoNota tipo,
             @RequestParam(required = false) UUID remetenteId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim) {
-        return notaService.listar(status, tipo, remetenteId, dataInicio, dataFim);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sort) {
+        return Paginacao.ler(page, size, sort, Map.of("data", "data", "numero", "numero", "status", "status"),
+                        Sort.by("data"))
+                .<Object>map(paginacao -> notaService.listar(status, tipo, remetenteId, dataInicio, dataFim, paginacao))
+                .orElseGet(() -> notaService.listar(status, tipo, remetenteId, dataInicio, dataFim));
     }
 
     @GetMapping("/{id}")

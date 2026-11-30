@@ -12,9 +12,14 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -34,6 +39,26 @@ public class NotaRepositoryCustomImpl implements NotaRepositoryCustom {
     @Override
     public List<NotaResumoDTO> listarResumos(StatusNota status, TipoNota tipo, UUID remetenteId,
                                              LocalDate dataInicio, LocalDate dataFim) {
+        Filtros filtros = new Filtros(status, tipo, remetenteId, dataInicio, dataFim);
+        return entityManager.createQuery(consultaDeResumos(filtros, Sort.unsorted())).getResultList();
+    }
+
+    @Override
+    public Page<NotaResumoDTO> listarResumos(StatusNota status, TipoNota tipo, UUID remetenteId,
+                                             LocalDate dataInicio, LocalDate dataFim, Pageable paginacao) {
+        Filtros filtros = new Filtros(status, tipo, remetenteId, dataInicio, dataFim);
+        List<NotaResumoDTO> pagina = entityManager.createQuery(consultaDeResumos(filtros, paginacao.getSort()))
+                .setFirstResult((int) paginacao.getOffset())
+                .setMaxResults(paginacao.getPageSize())
+                .getResultList();
+        return new PageImpl<>(pagina, paginacao, contar(filtros));
+    }
+
+    private record Filtros(StatusNota status, TipoNota tipo, UUID remetenteId,
+                           LocalDate dataInicio, LocalDate dataFim) {
+    }
+
+    private CriteriaQuery<NotaResumoDTO> consultaDeResumos(Filtros filtros, Sort ordem) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<NotaResumoDTO> query = cb.createQuery(NotaResumoDTO.class);
         Root<Nota> nota = query.from(Nota.class);
@@ -58,27 +83,54 @@ public class NotaRepositoryCustomImpl implements NotaRepositoryCustom {
                 nota.get("status"),
                 quantidadeEntradas,
                 cb.<Boolean>selectCase().when(cb.exists(documento), true).otherwise(false)));
+        query.where(predicados(cb, nota, remetente, filtros));
+        query.orderBy(ordenacao(cb, nota, ordem));
+        return query;
+    }
 
-        List<Predicate> filtros = new ArrayList<>();
-        if (status != null) {
-            filtros.add(cb.equal(nota.get("status"), status));
-        }
-        if (tipo != null) {
-            filtros.add(cb.equal(nota.get("tipo"), tipo));
-        }
-        if (remetenteId != null) {
-            filtros.add(cb.equal(remetente.get("id"), remetenteId));
-        }
-        if (dataInicio != null) {
-            filtros.add(cb.greaterThanOrEqualTo(nota.get("data"), dataInicio));
-        }
-        if (dataFim != null) {
-            filtros.add(cb.lessThanOrEqualTo(nota.get("data"), dataFim));
-        }
-        query.where(filtros.toArray(Predicate[]::new));
-        // criadoEm desempata notas da mesma data, para a ordem ser sempre a mesma.
-        query.orderBy(cb.asc(nota.get("data")), cb.asc(nota.get("criadoEm")));
+    private long contar(Filtros filtros) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Long> query = cb.createQuery(Long.class);
+        Root<Nota> nota = query.from(Nota.class);
+        Join<Nota, Remetente> remetente = nota.join("remetente");
+        query.select(cb.count(nota)).where(predicados(cb, nota, remetente, filtros));
+        return entityManager.createQuery(query).getSingleResult();
+    }
 
-        return entityManager.createQuery(query).getResultList();
+    private static Predicate[] predicados(CriteriaBuilder cb, Root<Nota> nota, Join<Nota, Remetente> remetente,
+                                          Filtros filtros) {
+        List<Predicate> predicados = new ArrayList<>();
+        if (filtros.status() != null) {
+            predicados.add(cb.equal(nota.get("status"), filtros.status()));
+        }
+        if (filtros.tipo() != null) {
+            predicados.add(cb.equal(nota.get("tipo"), filtros.tipo()));
+        }
+        if (filtros.remetenteId() != null) {
+            predicados.add(cb.equal(remetente.get("id"), filtros.remetenteId()));
+        }
+        if (filtros.dataInicio() != null) {
+            predicados.add(cb.greaterThanOrEqualTo(nota.get("data"), filtros.dataInicio()));
+        }
+        if (filtros.dataFim() != null) {
+            predicados.add(cb.lessThanOrEqualTo(nota.get("data"), filtros.dataFim()));
+        }
+        return predicados.toArray(Predicate[]::new);
+    }
+
+    // Sem ordenação pedida, data da nota mais antiga primeiro. criadoEm sempre desempata, para a ordem (e as
+    // páginas) serem estáveis entre uma requisição e outra.
+    private static List<Order> ordenacao(CriteriaBuilder cb, Root<Nota> nota, Sort ordem) {
+        List<Order> ordens = new ArrayList<>();
+        if (ordem.isUnsorted()) {
+            ordens.add(cb.asc(nota.get("data")));
+        }
+        for (Sort.Order criterio : ordem) {
+            ordens.add(criterio.isAscending()
+                    ? cb.asc(nota.get(criterio.getProperty()))
+                    : cb.desc(nota.get(criterio.getProperty())));
+        }
+        ordens.add(cb.asc(nota.get("criadoEm")));
+        return ordens;
     }
 }

@@ -1,5 +1,7 @@
 package br.ifpe.gestaorefeitorio.service;
 
+import br.ifpe.gestaorefeitorio.dto.PaginaDTO;
+import org.springframework.data.domain.Pageable;
 import br.ifpe.gestaorefeitorio.dto.NotaCancelamentoRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.NotaEntradaDTO;
 import br.ifpe.gestaorefeitorio.dto.NotaLocalRequestDTO;
@@ -168,6 +170,14 @@ public class NotaServiceImpl implements NotaService {
                 status, tipo, remetenteId, dataInicio, dataFim);
         validarPeriodo(dataInicio, dataFim);
         return notaRepository.listarResumos(status, tipo, remetenteId, dataInicio, dataFim);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PaginaDTO<NotaResumoDTO> listar(StatusNota status, TipoNota tipo, UUID remetenteId,
+                                           LocalDate dataInicio, LocalDate dataFim, Pageable paginacao) {
+        validarPeriodo(dataInicio, dataFim);
+        return PaginaDTO.de(notaRepository.listarResumos(status, tipo, remetenteId, dataInicio, dataFim, paginacao));
     }
 
     @Override

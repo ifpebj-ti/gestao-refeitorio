@@ -1,5 +1,7 @@
 package br.ifpe.gestaorefeitorio.controller;
 
+import org.springframework.data.domain.Sort;
+import java.util.Map;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoFotoResponseDTO;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoResponseDTO;
@@ -79,8 +81,15 @@ public class MovimentacaoController {
     // a partir das entradas, que são registradas pela NUTRICIONISTA. O ADMIN não opera estoque.
     @GetMapping
     @PreAuthorize("hasAnyRole('COZINHA', 'NUTRICIONISTA')")
-    public ResponseEntity<List<MovimentacaoResponseDTO>> listarHistorico() {
-        return ResponseEntity.ok(movimentacaoService.listarHistorico());
+    // Sem page/size, o histórico inteiro, como antes: a validade dos lotes usa todas as entradas (#487).
+    public ResponseEntity<Object> listarHistorico(@RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sort) {
+        return ResponseEntity.ok(Paginacao.ler(page, size, sort,
+                        Map.of("data", "data", "tipo", "tipo", "quantidade", "quantidade"),
+                        Sort.by(Sort.Direction.DESC, "data", "criadoEm"))
+                .<Object>map(movimentacaoService::listarHistorico)
+                .orElseGet(movimentacaoService::listarHistorico));
     }
 
 
