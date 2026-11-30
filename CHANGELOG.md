@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.22.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.21.0...gestao-refeitorio-v0.22.0) (2026-11-30)
+
+
+### Features
+
+* revoga sessões JWT no logout e na troca de senha, perfil ou status ([95fb3f5](https://github.com/ifpebj-ti/gestao-refeitorio/commit/95fb3f5470d6ceed8ae2eab4afc70239232762c7))
+* revoga sessões JWT no logout e na troca de senha, perfil ou status e reduz a sessão da cozinha para 12 horas [#460](https://github.com/ifpebj-ti/gestao-refeitorio/issues/460) ([c563dcc](https://github.com/ifpebj-ti/gestao-refeitorio/commit/c563dcc375cfa18a01fdc9ac3eef9691f3b60973))
+
 ## [0.21.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.20.0...gestao-refeitorio-v0.21.0) (2026-11-30)
 
 
