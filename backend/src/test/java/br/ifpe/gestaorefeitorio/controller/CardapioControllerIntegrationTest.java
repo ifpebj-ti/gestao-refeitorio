@@ -76,7 +76,7 @@ class CardapioControllerIntegrationTest {
 
     private Produto criarProduto() {
         Produto produto = new Produto();
-        produto.setNome("Arroz");
+        produto.setNome("Arroz " + UUID.randomUUID());
         produto.setCategoria("Secos");
         produto.setUnidadeMedida("kg");
         return produtoRepository.save(produto);

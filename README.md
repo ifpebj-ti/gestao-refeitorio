@@ -131,7 +131,7 @@ A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpo
 
 ## Funcionalidades
 
-- Cadastro de produtos com categoria, unidade de medida, valor de referência, quantidade mínima e controle de validade.
+- Cadastro de produtos com categoria, unidade de medida, valor de referência, quantidade mínima e controle de validade. Um produto por nome: "Açúcar Cristal", "acucar cristal" e " AÇÚCAR  CRISTAL " são o mesmo insumo, e o segundo cadastro devolve 409.
 - Entradas, conferidas pela nutricionista, com origem (externa, agroindústria ou interna), lote, validade e foto opcional.
 - Saídas por consumo, perda, descarte ou outro motivo.
 - Saldo calculado por produto **e** por local de armazenamento, sem permitir saldo negativo, nem com duas saídas registradas ao mesmo tempo.
