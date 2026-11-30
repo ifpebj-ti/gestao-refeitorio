@@ -12,7 +12,14 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked \
     exit 1
 COPY src ./src
 RUN --mount=type=cache,target=/root/.m2,sharing=locked \
-    mvn -B -ntp package -DskipTests
+    for delay in 0 30 60 120 240; do \
+        if [ "$delay" -gt 0 ]; then \
+            echo "Nova tentativa de build em ${delay}s."; \
+            sleep "$delay"; \
+        fi; \
+        if mvn -B -ntp package -DskipTests; then exit 0; fi; \
+    done; \
+    exit 1
 
 # Agente OpenTelemetry (#314): versão e checksum fixos; só é carregado se JAVA_TOOL_OPTIONS o ativar.
 FROM maven:3.9-eclipse-temurin-26-alpine@sha256:4c85d516dd8c7e50d49a403d604e565e0dbb09a790186fe3245725d313ae7cb9 AS otel-agent
