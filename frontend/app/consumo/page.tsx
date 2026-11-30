@@ -21,6 +21,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { produtoService, Produto } from "@/lib/produtos";
+import { buscarCardapioSemanal } from "@/lib/cardapio";
 import { registrarSaidaApi, listarHistoricoApi, MovimentacaoResponse } from "@/lib/movimentacoes";
 import {
   listarLocaisArmazenamento,
@@ -652,14 +653,11 @@ export default function ConsumoDiarioPage() {
       setCarregando(true);
       setErroEnvio(null);
 
-      // Sincroniza cardápio central se disponível
+      // Sincroniza cardápio central do backend se disponível (#504)
       try {
-        const resCardapio = await fetch("/api/cardapio-semanal", { cache: "no-store" });
-        if (resCardapio.ok) {
-          const dadosCardapio = await resCardapio.json();
-          if (dadosCardapio && typeof dadosCardapio === "object") {
-            localStorage.setItem("@gestao_refeitorio:cardapio_semanal", JSON.stringify(dadosCardapio));
-          }
+        const dadosCardapio = await buscarCardapioSemanal();
+        if (dadosCardapio && typeof dadosCardapio === "object") {
+          localStorage.setItem("@gestao_refeitorio:cardapio_semanal", JSON.stringify(dadosCardapio));
         }
       } catch {}
 

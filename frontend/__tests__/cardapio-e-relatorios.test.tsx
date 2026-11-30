@@ -10,6 +10,8 @@ import CardapioSemanalPage, {
 } from "@/app/cardapio/page";
 import RelatoriosPage from "@/app/(nutri)/relatorios/page";
 import * as relatoriosApi from "@/lib/relatorios";
+import * as cardapioApi from "@/lib/cardapio";
+import { produtoService } from "@/lib/produtos";
 
 const mockPush = vi.fn();
 let mockAuthState = {
@@ -181,6 +183,121 @@ describe("Telas de Cardápio Semanal e Relatórios (#505)", () => {
     fireEvent.click(screen.getByTitle("Exportar relatório em Excel"));
     await waitFor(() => {
       expect(relatoriosApi.exportarRelatorioExcel).toHaveBeenCalled();
+    });
+  });
+
+  it("lista, cadastra, edita e exclui cardápios cadastrados na aba Cardápios Cadastrados (#452)", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(
+      new Response(null, { status: 204 })
+    );
+    vi.spyOn(produtoService, "listar").mockResolvedValue([
+      {
+        id: "prod-1",
+        nome: "Arroz Parboilizado",
+        categoria: "Grãos",
+        unidadeMedida: "Kg",
+        saldoTotal: 40,
+      },
+    ]);
+    vi.spyOn(cardapioApi, "listarCardapios").mockResolvedValue([
+      {
+        id: "card-1",
+        refeicao: "Almoço",
+        data: "2026-11-30",
+        pessoasEstimadas: 300,
+        itens: [
+          {
+            id: "ic-1",
+            produtoId: "prod-1",
+            produtoNome: "Arroz Parboilizado",
+            quantidadePorPessoa: 0.1,
+            projecaoConsumo: 30,
+          },
+        ],
+      },
+    ]);
+    vi.spyOn(cardapioApi, "cadastrarCardapio").mockResolvedValue({
+      id: "card-2",
+      refeicao: "Jantar",
+      data: "2026-11-30",
+      pessoasEstimadas: 150,
+      itens: [
+        {
+          id: "ic-2",
+          produtoId: "prod-1",
+          produtoNome: "Arroz Parboilizado",
+          quantidadePorPessoa: 0.1,
+          projecaoConsumo: 15,
+        },
+      ],
+    });
+    vi.spyOn(cardapioApi, "editarCardapio").mockResolvedValue({
+      id: "card-1",
+      refeicao: "Almoço Especial",
+      data: "2026-11-30",
+      pessoasEstimadas: 350,
+      itens: [
+        {
+          id: "ic-1",
+          produtoId: "prod-1",
+          produtoNome: "Arroz Parboilizado",
+          quantidadePorPessoa: 0.1,
+          projecaoConsumo: 35,
+        },
+      ],
+    });
+    vi.spyOn(cardapioApi, "excluirCardapio").mockResolvedValue();
+
+    render(<CardapioSemanalPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Cardápios Cadastrados/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Almoço")).toBeInTheDocument();
+      expect(screen.getByText("Arroz Parboilizado")).toBeInTheDocument();
+    });
+
+    // Cadastrar novo cardápio (adicionando e removendo linha de insumo)
+    fireEvent.click(screen.getByRole("button", { name: /Novo Cardápio/i }));
+    fireEvent.click(screen.getByRole("button", { name: /\+ Adicionar Insumo/i }));
+    const botoesRemoverInsumo = screen.getAllByTitle("Remover insumo");
+    fireEvent.click(botoesRemoverInsumo[1]);
+    fireEvent.change(screen.getByPlaceholderText("Ex: Almoço"), {
+      target: { value: "Jantar" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Salvar Cardápio/i }));
+
+    await waitFor(() => {
+      expect(cardapioApi.cadastrarCardapio).toHaveBeenCalled();
+      expect(screen.getByText("Jantar")).toBeInTheDocument();
+    });
+
+    // Editar cardápio existente
+    const botoesEditar = screen.getAllByTitle("Editar cardápio");
+    fireEvent.click(botoesEditar[1]);
+    fireEvent.change(screen.getByPlaceholderText("Ex: Almoço"), {
+      target: { value: "Almoço Especial" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Salvar Cardápio/i }));
+
+    await waitFor(() => {
+      expect(cardapioApi.editarCardapio).toHaveBeenCalledWith(
+        "card-1",
+        expect.objectContaining({ refeicao: "Almoço Especial" })
+      );
+      expect(screen.getByText("Almoço Especial")).toBeInTheDocument();
+    });
+
+    // Excluir cardápio
+    const botoesExcluir = screen.getAllByTitle("Excluir cardápio");
+    fireEvent.click(botoesExcluir[0]);
+    expect(
+      screen.getByRole("heading", { name: "Confirmar Exclusão" })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar Exclusão/i }));
+
+    await waitFor(() => {
+      expect(cardapioApi.excluirCardapio).toHaveBeenCalledWith("card-2");
     });
   });
 });
