@@ -7,6 +7,7 @@ import br.ifpe.gestaorefeitorio.dto.ProdutoRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoResponseDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoUnidadeMedidaDTO;
 import br.ifpe.gestaorefeitorio.dto.SaldoPorLocalDTO;
+import br.ifpe.gestaorefeitorio.exception.ProdutoJaCadastradoException;
 import br.ifpe.gestaorefeitorio.exception.ProdutoNaoEncontradoException;
 import br.ifpe.gestaorefeitorio.model.LocalArmazenamento;
 import br.ifpe.gestaorefeitorio.model.Movimentacao;
@@ -85,6 +86,41 @@ class ProdutoServiceImplTest {
         assertThat(resposta.unidadeMedida()).isEqualTo("kg");
         assertThat(resposta.valorReferencia()).isEqualByComparingTo("8.90");
         assertThat(resposta.saldoTotal()).isEqualByComparingTo("0");
+    }
+
+    // Um produto por nome (#472).
+    @Test
+    void deveRecusarCadastroQuandoJaExisteProdutoComAMesmaChaveSemGravar() {
+        Produto existente = produtoComId(UUID.randomUUID(), "Açúcar Cristal", "Secos", "kg");
+        when(produtoRepository.findByNomeNormalizado("acucar cristal")).thenReturn(Optional.of(existente));
+
+        ProdutoJaCadastradoException erro = assertThrows(ProdutoJaCadastradoException.class,
+                () -> produtoService.cadastrar(new ProdutoRequestDTO(" ACUCAR  cristal ", "Secos", "kg", null)));
+
+        assertThat(erro.getMessage()).isEqualTo("Já existe um produto com este nome: Açúcar Cristal");
+        org.mockito.Mockito.verify(produtoRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void deveGravarONomeSemEspacosSobrando() {
+        when(produtoRepository.findByNomeNormalizado("farinha de rosca")).thenReturn(Optional.empty());
+        when(produtoRepository.save(any(Produto.class))).thenAnswer(chamada -> chamada.getArgument(0));
+        when(movimentacaoRepository.calcularSaldoTotal(any())).thenReturn(BigDecimal.ZERO);
+
+        ProdutoResponseDTO resposta = produtoService.cadastrar(
+                new ProdutoRequestDTO("  Farinha   de Rosca ", "Secos", "kg", null));
+
+        assertThat(resposta.nome()).isEqualTo("Farinha de Rosca");
+    }
+
+    @Test
+    void deveTraduzirViolacaoDoIndiceUnicoEm409() {
+        when(produtoRepository.findByNomeNormalizado("fuba")).thenReturn(Optional.empty());
+        when(produtoRepository.save(any(Produto.class)))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("uk_produtos_nome_normalizado"));
+
+        assertThrows(ProdutoJaCadastradoException.class,
+                () -> produtoService.cadastrar(new ProdutoRequestDTO("Fubá", "Secos", "kg", null)));
     }
 
     @Test
