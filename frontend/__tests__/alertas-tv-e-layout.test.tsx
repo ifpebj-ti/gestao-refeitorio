@@ -1,14 +1,21 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { NextRequest } from "next/server";
 import CentralAlertasPage from "@/app/alertas/page";
 import CardapioTvPage from "@/app/cardapio-tv/page";
 import TvMuralPage from "@/app/tv/page";
 import TvRefeitorioPage from "@/app/tv/refeitorio/page";
 import LoginPageRedirect from "@/app/(auth)/login/page";
 import RootLayout from "@/app/layout";
-import { GET as getCardapioApi, POST as postCardapioApi } from "@/app/api/cardapio-semanal/route";
+import {
+  buscarCardapioSemanal,
+  salvarCardapioSemanal,
+  buscarCardapioMural,
+  listarCardapios,
+  cadastrarCardapio,
+  editarCardapio,
+  excluirCardapio,
+} from "@/lib/cardapio";
 import { produtoService } from "@/lib/produtos";
 import * as movApi from "@/lib/movimentacoes";
 
@@ -211,7 +218,7 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
     tv2.unmount();
   });
 
-  it("renderiza LoginPageRedirect (/login), RootLayout e rota /api/cardapio-semanal", async () => {
+  it("renderiza LoginPageRedirect (/login), RootLayout e serviço @/lib/cardapio (#504, #452)", async () => {
     render(<LoginPageRedirect />);
     expect(mockReplace).toHaveBeenCalledWith("/");
 
@@ -246,23 +253,59 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
     expect(screen.getByText("Conteúdo Login")).toBeInTheDocument();
     authLayout.unmount();
 
-    // Rota /api/cardapio-semanal: 401 sem autenticação e 200 autenticado
-    const reqSemAuth = new NextRequest("http://localhost:3000/api/cardapio-semanal", {
-      method: "POST",
-      body: JSON.stringify({ Segunda: {} }),
-    });
-    const res401 = await postCardapioApi(reqSemAuth);
-    expect(res401.status).toBe(401);
+    // Serviço @/lib/cardapio: semanal, mural e CRUD /api/cardapios
+    const fetchMock = vi.spyOn(global, "fetch");
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(buscarCardapioSemanal()).resolves.toBeNull();
 
-    const reqComAuth = new NextRequest("http://localhost:3000/api/cardapio-semanal", {
-      method: "POST",
-      headers: { authorization: "Bearer token-valido" },
-      body: JSON.stringify({ Segunda: { cafe: { texto: "- Pão" } } }),
-    });
-    const res200 = await postCardapioApi(reqComAuth);
-    expect(res200.status).toBe(200);
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ Segunda: {} }), { status: 200 })
+    );
+    await expect(salvarCardapioSemanal({ Segunda: {} })).resolves.toEqual({ Segunda: {} });
 
-    const resGet = await getCardapioApi();
-    expect(resGet.status).toBe(200);
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ Segunda: { almoco: { itens: [] } } }), { status: 200 })
+    );
+    await expect(buscarCardapioMural()).resolves.toEqual({
+      Segunda: { almoco: { itens: [] } },
+    });
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+    await expect(listarCardapios()).resolves.toEqual([]);
+
+    const payload = {
+      refeicao: "Almoço",
+      data: "2026-11-30",
+      pessoasEstimadas: 300,
+      itens: [{ produtoId: "p1", quantidadePorPessoa: 0.1 }],
+    };
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "c1", ...payload, itens: [] }), { status: 201 })
+    );
+    await expect(cadastrarCardapio(payload)).resolves.toMatchObject({ id: "c1" });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "c1", ...payload, itens: [] }), { status: 200 })
+    );
+    await expect(editarCardapio("c1", payload)).resolves.toMatchObject({ id: "c1" });
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(excluirCardapio("c1")).resolves.toBeUndefined();
+
+    // Caminhos de erro HTTP em @/lib/cardapio
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await expect(buscarCardapioSemanal()).rejects.toThrow();
+    fetchMock.mockResolvedValueOnce(new Response("invalido", { status: 400 }));
+    await expect(salvarCardapioSemanal({ Segunda: {} })).rejects.toThrow();
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await expect(buscarCardapioMural()).rejects.toThrow();
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await expect(listarCardapios()).rejects.toThrow();
+    fetchMock.mockResolvedValueOnce(new Response("invalido", { status: 400 }));
+    await expect(cadastrarCardapio(payload)).rejects.toThrow();
+    fetchMock.mockResolvedValueOnce(new Response("invalido", { status: 400 }));
+    await expect(editarCardapio("c1", payload)).rejects.toThrow();
+    fetchMock.mockResolvedValueOnce(new Response("invalido", { status: 400 }));
+    await expect(excluirCardapio("c1")).rejects.toThrow();
   });
 });

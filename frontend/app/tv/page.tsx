@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Image from "next/image";
 import { Utensils, Maximize2, Minimize2, Clock, Users } from "lucide-react";
 import { extrairTextoRefeicao } from "@/app/cardapio/page";
+import { buscarCardapioMural } from "@/lib/cardapio";
 
 type DiaSemana = "Segunda" | "Terça" | "Quarta" | "Quinta" | "Sexta";
 type TipoRefeicaoChave = "cafe" | "almoco" | "jantar";
@@ -121,18 +122,15 @@ export default function TvMuralPage() {
 
       let dadosRef: any = null;
 
-      // 1. Prioridade: Servidor compartilhado (permite Smart TVs e múltiplos perfis de navegador sincronizarem em tempo real)
+      // 1. Prioridade: Backend público (/api/cardapio-semanal/mural) para Smart TVs sem login (#504)
       try {
-        const res = await fetch("/api/cardapio-semanal", { cache: "no-store" });
-        if (res.ok) {
-          const dadosServidor = await res.json();
-          if (dadosServidor && typeof dadosServidor === "object") {
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(dadosServidor));
-            } catch {}
-            if (dadosServidor[diaDetectado] && dadosServidor[diaDetectado][refChave]) {
-              dadosRef = dadosServidor[diaDetectado][refChave];
-            }
+        const dadosServidor = await buscarCardapioMural<Record<string, Record<string, any>>>();
+        if (dadosServidor && typeof dadosServidor === "object") {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(dadosServidor));
+          } catch {}
+          if (dadosServidor[diaDetectado] && dadosServidor[diaDetectado][refChave]) {
+            dadosRef = dadosServidor[diaDetectado][refChave];
           }
         }
       } catch {

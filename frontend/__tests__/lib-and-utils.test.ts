@@ -36,6 +36,7 @@ import {
   desativarUsuario,
   definirSenhaUsuario,
   removerSenhaUsuario,
+  reenviarConviteUsuario,
 } from "@/lib/usuarios";
 import {
   registrarEntradaApi,
@@ -271,10 +272,13 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     expect(editado.perfil).toBe("NUTRICIONISTA");
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
-    await expect(definirSenhaUsuario("2", "SenhaForte12345")).resolves.toBeUndefined();
+    await expect(definirSenhaUsuario("2")).resolves.toBeUndefined();
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(removerSenhaUsuario("2")).resolves.toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(reenviarConviteUsuario("2")).resolves.toBeUndefined();
 
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ id: "2", nome: "Novo", email: "n@ifpe.edu.br", perfil: "COZINHA", ativo: false }), { status: 200 })
@@ -294,12 +298,13 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     await expect(cadastrarUsuario({ nome: "A", email: "a@b.com", perfil: "ADMIN" })).rejects.toThrow("Falha de validação");
     await expect(editarUsuario("1", { nome: "A", perfil: "ADMIN" })).rejects.toThrow("Falha de validação");
     await expect(desativarUsuario("1")).rejects.toThrow("Falha de validação");
-    await expect(definirSenhaUsuario("1", "123456789012")).rejects.toThrow("Falha de validação");
+    await expect(definirSenhaUsuario("1")).rejects.toThrow("Falha de validação");
     await expect(removerSenhaUsuario("1")).rejects.toThrow("Falha de validação");
+    await expect(reenviarConviteUsuario("1")).rejects.toThrow("Falha de validação");
 
     // Testa erro 403 em definirSenhaUsuario e falta de token
     vi.spyOn(global, "fetch").mockResolvedValueOnce(new Response(null, { status: 403 }));
-    await expect(definirSenhaUsuario("1", "123456789012")).rejects.toThrow(
+    await expect(definirSenhaUsuario("1")).rejects.toThrow(
       "Erro ao definir senha do usuário (403)"
     );
 
