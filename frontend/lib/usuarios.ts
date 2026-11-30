@@ -1,3 +1,5 @@
+export type ProvedorAutenticacao = "GOOGLE" | "LOCAL";
+
 export interface UsuarioDTO {
   id: string;
   nome: string;
@@ -8,12 +10,15 @@ export interface UsuarioDTO {
   atualizadoEm?: string;
   primeiroAcessoEm?: string | null;
   possuiSenhaLocal?: boolean;
+  provedorAutenticacao?: ProvedorAutenticacao;
+  conviteEnviado?: boolean;
 }
 
 export interface UsuarioRequestDTO {
   nome: string;
   email: string;
   perfil: PerfilUsuario;
+  provedorAutenticacao?: ProvedorAutenticacao;
 }
 
 export type PerfilUsuario = "ADMIN" | "NUTRICIONISTA" | "COZINHA";
@@ -126,15 +131,12 @@ export async function desativarUsuario(id: string): Promise<UsuarioDTO> {
   return res.json();
 }
 
-export async function definirSenhaUsuario(
-  id: string,
-  senha: string
-): Promise<void> {
+// Redefine a senha local sem corpo (#426): a nova senha é gerada pelo backend e enviada por e-mail.
+export async function definirSenhaUsuario(id: string): Promise<void> {
   const res = await fetch(`${BASE_URL}/usuarios/${id}/senha`, {
     method: "PUT",
-    headers: obterHeaders({ "Content-Type": "application/json" }),
+    headers: obterHeaders(),
     credentials: "include",
-    body: JSON.stringify({ senha }),
   });
 
   if (!res.ok) {
@@ -144,6 +146,26 @@ export async function definirSenhaUsuario(
       errorData?.mensagem ||
         errorData?.message ||
         `Erro ao definir senha do usuário (${res.status})`
+    );
+  }
+}
+
+export const redefinirSenhaUsuario = definirSenhaUsuario;
+
+export async function reenviarConviteUsuario(id: string): Promise<void> {
+  const res = await fetch(`${BASE_URL}/usuarios/${id}/convite`, {
+    method: "POST",
+    headers: obterHeaders(),
+    credentials: "include",
+  });
+
+  if (!res.ok) {
+    tratarSessaoExpiradaSe401(res.status);
+    const errorData = await res.json().catch(() => null);
+    throw new Error(
+      errorData?.mensagem ||
+        errorData?.message ||
+        `Erro ao reenviar convite (${res.status})`
     );
   }
 }
