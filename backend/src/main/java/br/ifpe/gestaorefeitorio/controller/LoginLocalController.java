@@ -26,7 +26,7 @@ public class LoginLocalController {
     public ResponseEntity<AuthResponseDTO> loginLocal(@Valid @RequestBody LoginLocalRequestDTO request,
                                                       HttpServletResponse response) {
         AuthResponseDTO auth = loginLocalService.autenticar(request);
-        cookieAutenticacao.gravar(response, auth.token());
+        cookieAutenticacao.gravar(response, auth.token(), auth.perfil());
         return ResponseEntity.ok(auth);
     }
 }

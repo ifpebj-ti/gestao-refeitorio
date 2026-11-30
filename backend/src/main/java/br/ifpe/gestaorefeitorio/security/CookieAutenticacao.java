@@ -1,5 +1,6 @@
 package br.ifpe.gestaorefeitorio.security;
 
+import br.ifpe.gestaorefeitorio.model.enums.Perfil;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -13,13 +14,16 @@ import java.time.Duration;
 public class CookieAutenticacao {
 
     private final boolean cookieSeguro;
+    private final JwtService jwtService;
 
-    public CookieAutenticacao(@Value("${app.cookie-seguro:false}") boolean cookieSeguro) {
+    public CookieAutenticacao(@Value("${app.cookie-seguro:false}") boolean cookieSeguro, JwtService jwtService) {
         this.cookieSeguro = cookieSeguro;
+        this.jwtService = jwtService;
     }
 
-    public void gravar(HttpServletResponse response, String jwt) {
-        adicionar(response, jwt, Duration.ofHours(8));
+    // Mesma duração do token do perfil (#460): antes era 8h fixas, e o JWT da cozinha valia 72h.
+    public void gravar(HttpServletResponse response, String jwt, Perfil perfil) {
+        adicionar(response, jwt, jwtService.validadePara(perfil.name()));
     }
 
     public void remover(HttpServletResponse response) {

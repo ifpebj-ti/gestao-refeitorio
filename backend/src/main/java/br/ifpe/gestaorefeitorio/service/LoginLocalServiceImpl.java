@@ -69,7 +69,7 @@ public class LoginLocalServiceImpl implements LoginLocalService {
             log.info("Primeiro acesso registrado: {}", email);
         }
 
-        String token = jwtService.gerarToken(usuario.getEmail(), usuario.getPerfil().name());
+        String token = jwtService.gerarToken(usuario);
         log.info("Login local realizado: {}", email);
         return new AuthResponseDTO(token, usuario.getNome(), usuario.getEmail(), usuario.getPerfil());
     }

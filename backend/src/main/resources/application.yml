@@ -40,7 +40,7 @@ security:
   jwt:
     secret: ${JWT_SECRET:troque-este-segredo-em-producao-min-32-chars}
     expiration-ms: 86400000 # 24h para nutricionista e admin
-    expiration-cozinha-ms: 259200000 # 72h (3 dias) para perfil COZINHA
+    expiration-cozinha-ms: 43200000 # 12h para perfil COZINHA: um dia de trabalho com um login só (#460)
 
 app:
   # Origem(ns) do frontend aceitas no CORS, separadas por vírgula.
