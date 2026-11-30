@@ -29,6 +29,7 @@ class LoginLocalServiceImplTest {
 
     private static final String EMAIL = "nutri@ifpe.edu.br";
     private static final String SENHA = "senha-correta-123";
+    private static final String IP = "200.10.0.1";
 
     @Mock
     private UsuarioRepository usuarioRepository;
@@ -39,6 +40,9 @@ class LoginLocalServiceImplTest {
     @Mock
     private TentativasLoginService tentativasLoginService;
 
+    @Mock
+    private AlertaSegurancaService alertaSegurancaService;
+
     // BCrypt real com custo mínimo: o teste confere o hash de verdade sem ficar lento.
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
 
@@ -46,7 +50,10 @@ class LoginLocalServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new LoginLocalServiceImpl(usuarioRepository, jwtService, passwordEncoder, tentativasLoginService);
+        service = new LoginLocalServiceImpl(usuarioRepository, jwtService, passwordEncoder, tentativasLoginService,
+                alertaSegurancaService);
+        lenient().when(tentativasLoginService.registrarFalha(any(), any()))
+                .thenReturn(TentativasLoginService.ResultadoFalha.CONTADA);
     }
 
     private Usuario usuario(String senha, boolean ativo) {
@@ -68,9 +75,9 @@ class LoginLocalServiceImplTest {
         when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(contaGoogle));
 
         assertThrows(CredenciaisInvalidasException.class,
-                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, SENHA)));
+                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, SENHA), IP));
 
-        verify(tentativasLoginService).registrarFalha(EMAIL);
+        verify(tentativasLoginService).registrarFalha(EMAIL, IP);
         verifyNoInteractions(jwtService);
     }
 
@@ -80,12 +87,12 @@ class LoginLocalServiceImplTest {
         when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(usuario));
         when(jwtService.gerarToken(usuario)).thenReturn("jwt");
 
-        AuthResponseDTO resposta = service.autenticar(new LoginLocalRequestDTO(" NUTRI@ifpe.edu.br ", SENHA));
+        AuthResponseDTO resposta = service.autenticar(new LoginLocalRequestDTO(" NUTRI@ifpe.edu.br ", SENHA), IP);
 
         assertThat(resposta.token()).isEqualTo("jwt");
         assertThat(resposta.perfil()).isEqualTo(Perfil.NUTRICIONISTA);
         assertThat(usuario.getPrimeiroAcessoEm()).isNotNull();
-        verify(tentativasLoginService).registrarSucesso(EMAIL);
+        verify(tentativasLoginService).registrarSucesso(EMAIL, IP);
         verify(usuarioRepository).save(usuario);
     }
 
@@ -94,8 +101,8 @@ class LoginLocalServiceImplTest {
         when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
 
         assertThrows(CredenciaisInvalidasException.class,
-                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, SENHA)));
-        verify(tentativasLoginService).registrarFalha(EMAIL);
+                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, SENHA), IP));
+        verify(tentativasLoginService).registrarFalha(EMAIL, IP);
     }
 
     @Test
@@ -103,8 +110,8 @@ class LoginLocalServiceImplTest {
         when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(usuario(SENHA, true)));
 
         assertThrows(CredenciaisInvalidasException.class,
-                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, "senha-errada-123")));
-        verify(tentativasLoginService).registrarFalha(EMAIL);
+                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, "senha-errada-123"), IP));
+        verify(tentativasLoginService).registrarFalha(EMAIL, IP);
         verify(jwtService, never()).gerarToken(any(br.ifpe.gestaorefeitorio.model.Usuario.class));
     }
 
@@ -113,8 +120,8 @@ class LoginLocalServiceImplTest {
         when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(usuario(null, true)));
 
         assertThrows(CredenciaisInvalidasException.class,
-                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, SENHA)));
-        verify(tentativasLoginService).registrarFalha(EMAIL);
+                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, SENHA), IP));
+        verify(tentativasLoginService).registrarFalha(EMAIL, IP);
     }
 
     @Test
@@ -122,8 +129,8 @@ class LoginLocalServiceImplTest {
         when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(usuario(SENHA, false)));
 
         assertThrows(CredenciaisInvalidasException.class,
-                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, SENHA)));
-        verify(tentativasLoginService).registrarFalha(EMAIL);
+                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, SENHA), IP));
+        verify(tentativasLoginService).registrarFalha(EMAIL, IP);
         verify(jwtService, never()).gerarToken(any(br.ifpe.gestaorefeitorio.model.Usuario.class));
     }
 
@@ -133,16 +140,41 @@ class LoginLocalServiceImplTest {
         when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(usuario(SENHA, true)));
 
         assertThrows(CredenciaisInvalidasException.class,
-                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, senhaLonga)));
-        verify(tentativasLoginService).registrarFalha(EMAIL);
+                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, senhaLonga), IP));
+        verify(tentativasLoginService).registrarFalha(EMAIL, IP);
+    }
+
+    // Aviso ao ADMIN só quando a conta inteira é bloqueada (#507), não a cada IP bloqueado.
+    @Test
+    void deveAvisarOAdminQuandoAContaInteiraEBloqueada() {
+        when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
+        when(tentativasLoginService.registrarFalha(EMAIL, IP))
+                .thenReturn(TentativasLoginService.ResultadoFalha.BLOQUEOU_CONTA);
+
+        assertThrows(CredenciaisInvalidasException.class,
+                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, "senha-errada-123"), IP));
+
+        verify(alertaSegurancaService).avisarContaBloqueada(EMAIL);
+    }
+
+    @Test
+    void naoDeveAvisarOAdminQuandoSoUmIpEBloqueado() {
+        when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
+        when(tentativasLoginService.registrarFalha(EMAIL, IP))
+                .thenReturn(TentativasLoginService.ResultadoFalha.BLOQUEOU_IP);
+
+        assertThrows(CredenciaisInvalidasException.class,
+                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, "senha-errada-123"), IP));
+
+        verifyNoInteractions(alertaSegurancaService);
     }
 
     @Test
     void deveRecusarComBloqueioAntesDeConsultarOUsuario() {
-        doThrow(new LoginBloqueadoException(900)).when(tentativasLoginService).verificarBloqueio(EMAIL);
+        doThrow(new LoginBloqueadoException(900)).when(tentativasLoginService).verificarBloqueio(EMAIL, IP);
 
         assertThrows(LoginBloqueadoException.class,
-                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, SENHA)));
+                () -> service.autenticar(new LoginLocalRequestDTO(EMAIL, SENHA), IP));
         verifyNoInteractions(usuarioRepository, jwtService);
     }
 }
