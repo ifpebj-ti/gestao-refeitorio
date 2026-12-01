@@ -32,20 +32,20 @@ DTOs, entidades, exceptions e controllers **continuam medidos**.
 
 ## Cobertura atual
 
-Medição de **01/12/2026**, após a #486 (686 testes, 0 falhas):
+Medição de **01/12/2026**, após a #461 (689 testes, 0 falhas):
 
 | Pacote | Linhas cobertas | Cobertura |
 |---|---|---|
 | controller | 151 / 154 | 98,1% |
 | service | 1291 / 1316 | 98,1% |
-| security | 215 / 229 | 93,9% |
+| security | 214 / 228 | 93,9% |
 | exception | 115 / 123 | 93,5% |
 | job | 36 / 40 | 90,0% |
 | dto | 58 / 58 | 100% |
 | repository | 82 / 82 | 100% |
 | model e model.enums | 51 / 52 | 98,1% |
 | pacote raiz (`FlywayValidateMain`) | 0 / 28 | 0% |
-| **Total** | **1999 / 2082** | **96,0%** |
+| **Total** | **1998 / 2081** | **96,0%** |
 
 Evolução:
 
@@ -77,6 +77,7 @@ Evolução:
 | Após o limite de período nas consultas (#478). A queda vem do `FlywayValidateMain` (#538), um ponto de entrada executável ainda sem teste | 95,5% |
 | Após os cabeçalhos seguros nos downloads (#492) | 95,5% |
 | Após os limites de entrada alinhados às colunas do banco (#486) | 96,0% |
+| Após o cookie de sessão `SameSite=Strict` e a remoção do cookie legado `jwt_token` (#461) | 96,0% |
 
 Na #361, o fluxo de alertas de estoque baixo e de validade (`AlertaEstoqueBaixoJob`, `AlertaValidadeJob` e `NotificacaoEmailServiceImpl`), que não tinha teste nenhum, passou a ter 100% de cobertura de linhas.
 
