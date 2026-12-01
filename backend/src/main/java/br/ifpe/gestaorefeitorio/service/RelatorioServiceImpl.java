@@ -3,7 +3,6 @@ package br.ifpe.gestaorefeitorio.service;
 import br.ifpe.gestaorefeitorio.dto.ConsumoDiarioDTO;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoAgregadaDTO;
 import br.ifpe.gestaorefeitorio.dto.RelatorioMensalItemDTO;
-import br.ifpe.gestaorefeitorio.exception.PeriodoInvalidoException;
 import br.ifpe.gestaorefeitorio.exception.ProdutoNaoEncontradoException;
 import br.ifpe.gestaorefeitorio.repository.MovimentacaoRepository;
 import br.ifpe.gestaorefeitorio.repository.ProdutoRepository;
@@ -39,9 +38,7 @@ public class RelatorioServiceImpl implements RelatorioService {
     @Override
     @Transactional(readOnly = true)
     public List<RelatorioMensalItemDTO> gerarRelatorioMensal(LocalDate dataInicio, LocalDate dataFim) {
-        if (dataFim.isBefore(dataInicio)) {
-            throw new PeriodoInvalidoException();
-        }
+        Periodos.validarConsulta(dataInicio, dataFim);
 
         List<MovimentacaoAgregadaDTO> agregados = movimentacaoRepository.agregarPorProdutoNoPeriodo(dataInicio, dataFim);
 
@@ -177,9 +174,7 @@ public class RelatorioServiceImpl implements RelatorioService {
     @Override
     @Transactional(readOnly = true)
     public List<ConsumoDiarioDTO> gerarGraficoConsumo(LocalDate dataInicio, LocalDate dataFim, UUID produtoId) {
-        if (dataFim.isBefore(dataInicio)) {
-            throw new PeriodoInvalidoException();
-        }
+        Periodos.validarConsulta(dataInicio, dataFim);
 
         if (produtoId != null) {
             if (!produtoRepository.existsById(produtoId)) {

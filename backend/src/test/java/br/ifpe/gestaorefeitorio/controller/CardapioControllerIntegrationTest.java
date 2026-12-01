@@ -257,6 +257,17 @@ class CardapioControllerIntegrationTest {
                 .andExpect(jsonPath("$").isEmpty());
     }
 
+    // Mesmo limite de período dos relatórios (#478).
+    @Test
+    void deveRecusarProjecaoComPeriodoAcimaDe366Dias() throws Exception {
+        mockMvc.perform(get("/api/cardapios/projecao-consumo")
+                        .param("dataInicio", "2025-01-01")
+                        .param("dataFim", "2026-01-02")
+                        .header("Authorization", "Bearer " + tokenPara(Perfil.NUTRICIONISTA)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("O período pode ter no máximo 366 dias"));
+    }
+
     @Test
     void deveRetornar400QuandoDataFimAnteriorADataInicioNaProjecao() throws Exception {
         String token = tokenPara(Perfil.NUTRICIONISTA);
