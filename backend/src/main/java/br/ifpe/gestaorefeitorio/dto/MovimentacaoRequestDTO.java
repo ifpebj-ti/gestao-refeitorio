@@ -1,6 +1,7 @@
 package br.ifpe.gestaorefeitorio.dto;
 
 import br.ifpe.gestaorefeitorio.model.enums.OrigemMovimentacao;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -18,6 +19,7 @@ public record MovimentacaoRequestDTO(
 
         @NotNull(message = "quantidade é obrigatória")
         @Positive(message = "quantidade deve ser positiva")
+        @DecimalMax(value = "999999999.999", message = "quantidade pode ser no máximo 999999999,999")
         BigDecimal quantidade,
 
         @NotNull(message = "data é obrigatória")
@@ -28,12 +30,14 @@ public record MovimentacaoRequestDTO(
 
         @NotNull(message = "valor é obrigatório")
         @Positive(message = "valor deve ser positivo")
+        @DecimalMax(value = "9999999999.99", message = "valor pode ser no máximo 9999999999,99")
         BigDecimal valor,
 
-        // Opcional — nem todo produto tem controle de validade (CLAUDE.md, Produto.controlaValidade).
+        // Opcional — nem todo produto tem controle de validade (Produto.controlaValidade).
         LocalDate dataValidade,
 
         // Opcional — nome do fornecedor/cooperativa informado no recebimento
+        @Size(max = 150, message = "fornecedor deve ter no máximo 150 caracteres")
         String fornecedor,
 
         // Opcional — número do lote informado no recebimento (#247)

@@ -3,6 +3,7 @@ package br.ifpe.gestaorefeitorio.exception;
 import br.ifpe.gestaorefeitorio.model.Usuario;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -107,6 +108,16 @@ public class GlobalExceptionHandler {
         log.info("Alteração concorrente rejeitada: {}", ex.getPersistentClassName());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(corpo(
                 "O registro foi alterado por outra operação ao mesmo tempo. Recarregue e tente novamente."));
+    }
+
+    // Rede de segurança (#486): os DTOs já limitam os campos às colunas, e os services traduzem os nomes
+    // duplicados para 409. O que ainda escapar (texto ou número além da coluna, constraint) é dado inválido,
+    // não erro do servidor. A mensagem do banco cita tabela, constraint e valores, então não vai ao cliente nem ao log.
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleIntegridadeDados(DataIntegrityViolationException ex) {
+        log.warn("Dados recusados pelo banco: {}", ex.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(corpo(
+                "Dados inválidos: confira o tamanho e o formato dos campos"));
     }
 
     @ExceptionHandler({ ArquivoInvalidoException.class, MaxUploadSizeExceededException.class })
