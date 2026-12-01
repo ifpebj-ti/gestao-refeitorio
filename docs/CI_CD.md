@@ -189,6 +189,8 @@ existem somente durante o job, o JWT é gerado aleatoriamente e nenhum secret de
 As imagens de backend e frontend são construídas uma única vez no job `Security / Images`, verificadas
 pelo Trivy e transferidas por artifact para o DAST, que as carrega e inicia com `--no-build`. Isso evita
 downloads duplicados de dependências e garante que o ZAP examine exatamente as imagens aprovadas.
+O PostgreSQL descartável usa credenciais locais exclusivas do job para migration e runtime e desabilita
+TLS somente nessa rede efêmera; produção continua exigindo credenciais separadas e `sslmode=require`.
 Os `HEALTHCHECK` das imagens e `docker compose up --wait` garantem que o ZAP só comece depois que os
 três serviços estiverem saudáveis.
 

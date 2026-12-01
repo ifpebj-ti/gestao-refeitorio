@@ -280,6 +280,11 @@ jobs:
             echo 'DB_NAME=gestao_refeitorio_dast'
             echo 'DB_USER=dast'
             echo 'DB_PASSWORD=dast-local-only'
+            echo 'DB_MIGRATION_USER=dast'
+            echo 'DB_MIGRATION_PASSWORD=dast-local-only'
+            echo 'DB_RUNTIME_USER=dast'
+            echo 'DB_RUNTIME_PASSWORD=dast-local-only'
+            echo 'DB_SSLMODE=disable'
             echo "JWT_SECRET=$jwt_secret"
             echo 'GOOGLE_CLIENT_ID=411051502805-kktsu5dn98f504upsj8jlh1qmroq9k48.apps.googleusercontent.com'
             echo 'GOOGLE_CLIENT_SECRET='
