@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.24.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.23.1...gestao-refeitorio-v0.24.0) (2026-12-01)
+
+
+### Features
+
+* **devsecops:** adiciona DAST efêmero obrigatório ([#511](https://github.com/ifpebj-ti/gestao-refeitorio/issues/511)) ([68163c4](https://github.com/ifpebj-ti/gestao-refeitorio/commit/68163c4a855f29c6ae20b8363505fb07ec2362a3))
+* reforçar controles DevSecOps da auditoria ([c826b21](https://github.com/ifpebj-ti/gestao-refeitorio/commit/c826b210d011c2a7702282dd36827628a05b336a))
+* reforçar controles DevSecOps da auditoria ([b8fc422](https://github.com/ifpebj-ti/gestao-refeitorio/commit/b8fc4228be88507a84f75afd3d047ab03181c566))
+
+
+### Bug Fixes
+
+* alinhar teste aos gates de DAST ([2b9208b](https://github.com/ifpebj-ti/gestao-refeitorio/commit/2b9208bfbfb99bea54f0ac1e5cd8ed170a8948b7))
+* **ci:** prevenção de canos quebrados em testes de cobertura de crachás ([78ca092](https://github.com/ifpebj-ti/gestao-refeitorio/commit/78ca092a9d9fdab6ef21e9cc6cbbd2446714258e))
+* **ci:** prevenção de canos quebrados em testes de cobertura de crachás ([99d0de8](https://github.com/ifpebj-ti/gestao-refeitorio/commit/99d0de8ba4e63a4d2cd10eefed91692493fe39f2))
+* configurar banco efêmero do DAST ([1b96657](https://github.com/ifpebj-ti/gestao-refeitorio/commit/1b96657abd10b38ec8154e3b2e05f0bf3bf78384))
+* parametrizar banco na configuração de roles ([52d760b](https://github.com/ifpebj-ti/gestao-refeitorio/commit/52d760b56c56efb3141b02ac37e9fc16c188fbf1))
+* reutilizar imagens aprovadas no DAST ([df30bc7](https://github.com/ifpebj-ti/gestao-refeitorio/commit/df30bc72ef28b793d609c93b80a65e515cde66cf))
+* revalidar governança ao editar PR ([382d679](https://github.com/ifpebj-ti/gestao-refeitorio/commit/382d679f71857317e4192f7654dc6b5e56c71381))
+* **security:** remediação de vulnerabilidade crítica de cross-spawn ([ab01e3c](https://github.com/ifpebj-ti/gestao-refeitorio/commit/ab01e3c16ac89ae27eb60e722ceda6a71578358b))
+* **security:** remediação de vulnerabilidade crítica de cross-spawn ([0beb8b9](https://github.com/ifpebj-ti/gestao-refeitorio/commit/0beb8b9b08c29529266a990aef8df50668ae1a32))
+
 ## [0.23.1](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.23.0...gestao-refeitorio-v0.23.1) (2026-12-01)
 
 
