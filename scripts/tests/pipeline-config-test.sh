@@ -47,6 +47,7 @@ assert_file_contains "$cd" "name: CD / Release"
 assert_file_contains "$ci" "name: CI / Required"
 assert_file_contains "$security" "name: Security / Required"
 assert_file_contains "$security" "name: Security / Governança do PR"
+assert_file_contains "$security" "types: [opened, synchronize, reopened, edited]"
 assert_file_contains "$security" 'cron: "0 6 * * *"'
 assert_file_contains "$project_dir/backend/src/main/resources/application.yml" "validate-on-migrate: true"
 assert_file_contains "$project_dir/scripts/deploy-remote.sh" "FlywayValidateMain"
