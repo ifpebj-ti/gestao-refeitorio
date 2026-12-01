@@ -139,7 +139,7 @@ A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpo
 - Alertas de estoque baixo e de validade próxima, por job diário e, opcionalmente, por e-mail.
 - Cardápio com projeção de consumo (quantidade por pessoa × pessoas estimadas) e tela para TV.
 - Notas de recebimento vinculadas às entradas, com cadastro de remetentes.
-- Relatório mensal consolidado, exportação em PDF e Excel e gráfico de consumo por período.
+- Relatório mensal consolidado, exportação em PDF e Excel e gráfico de consumo por período. Relatórios e projeção de consumo aceitam até 366 dias por consulta, e qualquer consulta por data aceita de 01/01/2020 até o fim do ano seguinte (fora disso, 400).
 - Gestão de usuários pelo ADMIN, com convite por e-mail, controle do primeiro acesso, desativação e reativação. O ADMIN não consegue desativar a própria conta nem tirar de si o perfil de administrador, para o sistema não ficar sem ADMIN.
 
 ## Perfis de acesso
