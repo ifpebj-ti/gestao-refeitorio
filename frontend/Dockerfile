@@ -26,4 +26,6 @@ COPY --chown=node:node --from=build /app/.next/static ./.next/static
 COPY --chown=node:node --from=build /app/public ./public
 USER node
 EXPOSE 3000
+HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=6 \
+    CMD wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1
 CMD ["node", "server.js"]
