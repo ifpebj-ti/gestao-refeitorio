@@ -53,6 +53,8 @@ assert_file_contains "$security" "types: [opened, synchronize, reopened, edited]
 assert_file_contains "$security" 'cron: "0 6 * * *"'
 assert_file_contains "$project_dir/backend/src/main/resources/application.yml" "validate-on-migrate: true"
 assert_file_contains "$project_dir/scripts/deploy-remote.sh" "FlywayValidateMain"
+assert_file_contains "$project_dir/scripts/configure-postgres-roles.sh" '-v db_name=\"\$POSTGRES_DB\"'
+assert_file_contains "$project_dir/scripts/configure-postgres-roles.sh" 'GRANT CONNECT ON DATABASE :\"db_name\"'
 assert_file_contains "$project_dir/backend/src/main/resources/application-prod.yml" 'username: ${DB_RUNTIME_USER}'
 assert_file_contains "$project_dir/backend/src/main/resources/application-prod.yml" 'user: ${DB_MIGRATION_USER}'
 assert_file_contains "$project_dir/docker-compose.prod.yml" "ssl=on"
