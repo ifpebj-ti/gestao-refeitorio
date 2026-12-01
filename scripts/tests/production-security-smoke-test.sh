@@ -53,7 +53,7 @@ assert_single_header() {
   local name="$1"
   local expected="$2"
   local count
-  count="$(grep -Eic "^${name}:" "$headers")"
+  count="$(grep -Eic "^${name}:" "$headers" || true)"
   [[ "$count" -eq 1 ]] || fail "$name apareceu $count vezes"
   grep -Eiq "^${name}:[[:space:]]*${expected}" "$headers" \
     || fail "$name não possui a política esperada"
@@ -103,8 +103,53 @@ assert_edge_headers() {
   assert_single_header X-Frame-Options 'DENY'
   assert_single_header Referrer-Policy 'strict-origin-when-cross-origin'
   assert_single_header Permissions-Policy 'camera=\(\), microphone=\(\), geolocation=\(\)'
-  assert_single_header Content-Security-Policy "default-src 'self'"
   assert_no_fingerprint
+}
+
+assert_frontend_csp() {
+  assert_single_header Content-Security-Policy '.+'
+
+  local csp
+  local script_src
+
+  csp="$(grep -i '^Content-Security-Policy:' "$headers")"
+
+  script_src="$(printf '%s\n' "$csp" \
+    | tr ';' '\n' \
+    | sed 's/^[[:space:]]*//' \
+    | grep -Ei '^script-src[[:space:]]' || true)"
+
+  [[ -n "$script_src" ]] \
+    || fail "diretiva script-src ausente"
+
+  grep -Eq "'nonce-[A-Za-z0-9+/_=-]+'" <<<"$script_src" \
+    || fail "nonce ausente na CSP do frontend"
+
+  grep -Fq "'strict-dynamic'" <<<"$script_src" \
+    || fail "strict-dynamic ausente na CSP do frontend"
+
+  if grep -Fq "'unsafe-inline'" <<<"$script_src"; then
+    fail "script-src do frontend contém unsafe-inline"
+  fi
+
+  if grep -Fq "'unsafe-eval'" <<<"$script_src"; then
+    fail "script-src do frontend contém unsafe-eval"
+  fi
+}
+
+assert_restrictive_csp() {
+  assert_single_header Content-Security-Policy "default-src 'none'"
+
+  local csp
+  csp="$(grep -i '^Content-Security-Policy:' "$headers")"
+
+  for directive in \
+    "frame-ancestors 'none'" \
+    "base-uri 'none'" \
+    "form-action 'none'"; do
+    grep -Fq "$directive" <<<"$csp" \
+      || fail "CSP restritiva sem a diretiva $directive"
+  done
 }
 
 echo "Smoke test de segurança: $base"
@@ -114,13 +159,39 @@ echo "Smoke test de segurança: $base"
 # asserções estritas abaixo para que duplicações persistentes continuem falhando.
 wait_for_edge_headers
 
-assert_status '^(200|204|30[1278])$' "$base/"
+assert_status '^200$' "$base/"
 assert_edge_headers
-pass "HTTPS e headers do frontend"
+assert_frontend_csp
+pass "HTTPS e CSP dinâmica do frontend"
+
+extract_nonce() {
+  grep -i '^Content-Security-Policy:' "$headers" \
+    | tr ';' '\n' \
+    | sed 's/^[[:space:]]*//' \
+    | grep -Ei '^script-src[[:space:]]' \
+    | grep -oE "'nonce-[A-Za-z0-9+/_=-]+'"
+}
+
+assert_status '^200$' "$base/"
+assert_frontend_csp
+nonce_first="$(extract_nonce)"
+
+assert_status '^200$' "$base/"
+assert_frontend_csp
+nonce_second="$(extract_nonce)"
+
+[[ -n "$nonce_first" && -n "$nonce_second" ]] \
+  || fail "não foi possível extrair os nonces"
+
+[[ "$nonce_first" != "$nonce_second" ]] \
+  || fail "nonce foi reutilizado entre requisições"
+
+pass "Nonce da CSP é diferente a cada requisição"
 
 assert_status '^(401|403|404)$' "$base/api/usuarios"
 assert_edge_headers
-pass "API não autenticada usa resposta segura"
+assert_restrictive_csp
+pass "API não autenticada usa resposta segura e CSP restritiva"
 
 for path in /api/swagger-ui/index.html /api/v3/api-docs /api/actuator/info; do
   status="$(request "$base$path")"
@@ -169,6 +240,7 @@ pass "portas internas 3000 e 8080 não estão expostas"
 
 assert_status '^403$' --path-as-is "$base/healthz?arquivo=%252e%252e%252fetc/passwd"
 assert_status '^403$' -H 'X-XSRF-TOKEN: <script>alert(1)</script>' "$base/healthz"
+assert_restrictive_csp
 assert_status '^200$' -H 'X-XSRF-TOKEN: csrf-smoke-legitimo' "$base/healthz"
 pass "WAF bloqueia query/header maliciosos sem afetar requisição legítima"
 

@@ -9,6 +9,7 @@ readonly legacy_pipeline="${project_dir}/.github/workflows/pipeline.yml"
 readonly dependabot="${project_dir}/.github/dependabot.yml"
 readonly compose_prod="${project_dir}/docker-compose.prod.yml"
 readonly compose_dev="${project_dir}/docker-compose.dev.yml"
+readonly compose_dast="${project_dir}/docker-compose.dast.yml"
 readonly backend_pom="${project_dir}/backend/pom.xml"
 readonly backend_dockerfile="${project_dir}/backend/Dockerfile"
 readonly frontend_package="${project_dir}/frontend/package.json"
@@ -21,8 +22,11 @@ readonly badge_generator="${project_dir}/scripts/generate-coverage-badges.mjs"
 readonly badge_publisher="${project_dir}/scripts/publish-coverage-badges.sh"
 readonly workflow_waiter="${project_dir}/scripts/wait-for-workflow.sh"
 readonly deploy_script="${project_dir}/scripts/deploy-remote.sh"
+readonly pr_validator="${project_dir}/scripts/validate-pr-metadata.sh"
+readonly deploy_proxy_script="${project_dir}/scripts/deploy-proxy.sh"
 readonly readme="${project_dir}/README.md"
 readonly zap_rules="${project_dir}/.zap/rules.tsv"
+readonly zap_ephemeral_rules="${project_dir}/.zap/rules-ephemeral.tsv"
 readonly codeowners="${project_dir}/.github/CODEOWNERS"
 readonly contributing="${project_dir}/CONTRIBUTING.md"
 readonly trivy_ignore="${project_dir}/.trivyignore.yaml"
@@ -44,6 +48,22 @@ assert_file_contains "$security" "name: Security"
 assert_file_contains "$cd" "name: CD / Release"
 assert_file_contains "$ci" "name: CI / Required"
 assert_file_contains "$security" "name: Security / Required"
+assert_file_contains "$security" "name: Security / Governança do PR"
+assert_file_contains "$security" "types: [opened, synchronize, reopened, edited]"
+assert_file_contains "$security" 'cron: "0 6 * * *"'
+assert_file_contains "$project_dir/backend/src/main/resources/application.yml" "validate-on-migrate: true"
+assert_file_contains "$project_dir/scripts/deploy-remote.sh" "FlywayValidateMain"
+assert_file_contains "$project_dir/scripts/configure-postgres-roles.sh" '-v db_name=\"\$POSTGRES_DB\"'
+assert_file_contains "$project_dir/scripts/configure-postgres-roles.sh" 'GRANT CONNECT ON DATABASE :\"db_name\"'
+assert_file_contains "$project_dir/backend/src/main/resources/application-prod.yml" 'username: ${DB_RUNTIME_USER}'
+assert_file_contains "$project_dir/backend/src/main/resources/application-prod.yml" 'user: ${DB_MIGRATION_USER}'
+assert_file_contains "$project_dir/docker-compose.prod.yml" "ssl=on"
+assert_file_contains "$project_dir/docs/OBSERVABILIDADE.md" "SECURITY_READ_ANOMALY"
+assert_file_contains "$security" "scripts/validate-pr-metadata.sh"
+assert_file_contains "$security" "needs: [governance, application, images, dast-ephemeral]"
+assert_file_contains "$pr_validator" "Closes #n, Fixes #n ou Refs #n"
+assert_file_contains "$pr_validator" "release-please--branches--"
+assert_file_contains "$contributing" '| `feat/` |'
 assert_file_contains "$security" 'gh workflow run cd.yml --ref main -f source_sha="$GITHUB_SHA"'
 assert_file_contains "$security" '--repo "$GITHUB_REPOSITORY"'
 assert_file_contains "$cd" 'gh workflow run security.yml --ref main -f run_dast=true'
@@ -86,6 +106,7 @@ assert_file_contains "$readme" "actions/workflows/security.yml"
 assert_file_contains "$readme" "actions/workflows/cd.yml"
 
 assert_file_contains "$security" "scripts/tests/deploy-remote-test.sh"
+assert_file_contains "$security" "scripts/tests/deploy-proxy-test.sh"
 assert_file_contains "$security" "scripts/tests/coverage-badges-test.sh"
 assert_file_contains "$security" "scripts/tests/workflow-wait-test.sh"
 assert_file_contains "$security" "scripts/tests/nginx-config-test.sh"
@@ -93,13 +114,30 @@ assert_file_contains "$security" "scripts/tests/nginx-security-test.sh"
 assert_file_contains "$security" "actions/dependency-review-action"
 assert_file_contains "$security" "semgrep/semgrep:1.158.0"
 assert_file_contains "$security" "Trivy / repository and images"
-assert_file_contains "$security" "name: Security / OWASP ZAP baseline"
+assert_file_contains "$security" "name: Security / DAST efêmero obrigatório"
+assert_file_contains "$security" "name: Security / Monitor OWASP ZAP em produção"
+assert_file_contains "$security" "needs: [application, images]"
+assert_file_contains "$security" "DAST_RESULT: \${{ needs['dast-ephemeral'].result }}"
+assert_file_contains "$security" "docker-compose.dast.yml"
+assert_file_contains "$security" "Package approved images for ephemeral DAST"
+assert_file_contains "$security" "Download images approved by Trivy"
+assert_file_contains "$security" "zstd -d --stdout dast-security-images.tar.zst | docker load"
+assert_file_contains "$security" "DB_MIGRATION_USER=dast"
+assert_file_contains "$security" "DB_RUNTIME_USER=dast"
+assert_file_contains "$security" "DB_SSLMODE=disable"
+assert_file_contains "$security" "up -d --no-build --wait --wait-timeout 300"
+assert_file_contains "$security" "rules_file_name: .zap/rules-ephemeral.tsv"
 assert_file_contains "$security" "fail_action: true"
+assert_file_contains "$security" "fail_action: false"
 assert_file_contains "$security" "allow_issue_writing: false"
-assert_file_contains "$security" "artifact_name: zap-baseline-report"
+assert_file_contains "$security" "artifact_name: zap-baseline-ephemeral-report"
+assert_file_contains "$security" "artifact_name: zap-baseline-production-report"
 assert_file_contains "$security" "zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25"
 assert_file_contains "$security" "ghcr.io/zaproxy/zaproxy:stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af"
 assert_file_contains "$zap_rules" $'10038\tFAIL'
+assert_file_contains "$zap_ephemeral_rules" $'10020\tFAIL'
+assert_file_contains "$zap_ephemeral_rules" $'10038\tFAIL'
+assert_file_contains "$compose_dast" 'SPRING_PROFILES_ACTIVE: prod'
 
 frontend_build_count="$(grep -Fc "context: ./frontend" "$security")"
 backend_build_count="$(grep -Fc "context: ./backend" "$security")"
@@ -123,8 +161,12 @@ assert_file_contains "$cd" "cd.yml@refs/heads/main"
 assert_file_contains "$deploy_script" ".github/workflows/cd.yml@refs/heads/main"
 if grep -Fq 'tag=sha-' "$cd"; then fail "deploy ainda possui fallback para imagem sha-*"; fi
 assert_file_contains "$cd" "scripts/deploy-remote.sh"
+assert_file_contains "$cd" "scripts/deploy-proxy.sh"
 assert_file_contains "$cd" "infra/nginx"
 assert_file_contains "$cd" 'bash /opt/gestao-refeitorio/deploy-remote.sh'
+assert_file_contains "$cd" 'sudo -n bash /opt/gestao-refeitorio/deploy-proxy.sh'
+assert_file_contains "$deploy_proxy_script" 'up -d --force-recreate proxy'
+assert_file_contains "$deploy_proxy_script" 'Configuração anterior do proxy restaurada.'
 assert_file_contains "$cd" "environment:"
 assert_file_contains "$cd" "name: production"
 assert_file_contains "$cd" "Run production security smoke tests"
@@ -153,6 +195,8 @@ if grep -Eq 'Strict-Transport-Security|Content-Security-Policy|X-Frame-Options' 
 fi
 assert_file_contains "$frontend_dockerfile" "ARG SECURITY_REFRESH=local"
 assert_file_contains "$backend_dockerfile" "ARG SECURITY_REFRESH=local"
+assert_file_contains "$frontend_dockerfile" "HEALTHCHECK"
+assert_file_contains "$backend_dockerfile" "HEALTHCHECK"
 assert_file_contains "$backend_dockerfile" "--mount=type=cache,target=/root/.m2,sharing=locked"
 assert_file_contains "$backend_dockerfile" "for delay in 0 30 60 120 240"
 assert_file_contains "$backend_dockerfile" "mvn -B -ntp dependency:go-offline"

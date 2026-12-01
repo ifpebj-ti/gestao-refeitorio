@@ -1,0 +1,10 @@
+# O ambiente efêmero valida controles pertencentes à aplicação. Headers de
+# transporte e cookies são validados na borda pelo smoke test de produção.
+10010	INFO	(Cookie sem flag HttpOnly: validado no smoke da borda)
+10011	INFO	(Cookie sem flag Secure: validado no smoke da borda)
+10020	FAIL	(Proteção anti-clickjacking ausente)
+10021	INFO	(X-Content-Type-Options pertence à borda)
+10035	INFO	(HSTS exige TLS e pertence à borda)
+10038	FAIL	(Content-Security-Policy ausente)
+10040	FAIL	(Conteúdo misto)
+10054	INFO	(SameSite do cookie é validado no smoke da borda)

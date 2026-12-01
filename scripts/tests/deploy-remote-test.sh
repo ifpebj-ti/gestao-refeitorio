@@ -31,6 +31,16 @@ assert_up_count() {
   [[ "$actual" == "$expected" ]] || fail "esperava ${expected} compose up, recebeu ${actual}"
 }
 
+assert_preflight_count() {
+  local file="$1"
+  local expected="$2"
+  local actual=0
+  if [[ -f "$file" ]]; then
+    actual="$(grep -c '^flyway-preflight$' "$file" || true)"
+  fi
+  [[ "$actual" == "$expected" ]] || fail "esperava ${expected} preflight Flyway, recebeu ${actual}"
+}
+
 create_mocks() {
   local bin_dir="$1"
   mkdir -p "$bin_dir"
@@ -79,6 +89,14 @@ case "${1:-}" in
   pull)
     if [[ "${TEST_SCENARIO}" == "pull-failure" ]]; then
       exit 1
+    fi
+    ;;
+  run)
+    if [[ "$*" == *"FlywayValidateMain"* ]]; then
+      printf 'flyway-preflight\n' >> "${MOCK_DOCKER_LOG}"
+      if [[ "${TEST_SCENARIO}" == "flyway-validation-failure" ]]; then
+        exit 1
+      fi
     fi
     ;;
   exec)
@@ -140,6 +158,7 @@ run_success_scenario() {
   [[ "$(<"${app_dir}/.image-tag-docker-compose.prod")" == "0.14.2" ]] \
     || fail "deploy bem-sucedido não atualizou o arquivo de estado"
   assert_up_count "$docker_log" 1
+  assert_preflight_count "$docker_log" 1
   assert_contains "$output" "Serviço frontend confirmado com a imagem ghcr.io/ifpebj-ti/gestao-refeitorio-frontend:0.14.2."
   assert_contains "$output" "Serviço backend confirmado com a imagem ghcr.io/ifpebj-ti/gestao-refeitorio-backend:0.14.2."
   assert_contains "$output" "Deploy concluído com a tag 0.14.2."
@@ -179,17 +198,26 @@ run_scenario() {
   case "$scenario" in
     signature-failure|pull-failure)
       assert_up_count "$docker_log" 0
+      assert_preflight_count "$docker_log" 0
       assert_contains "$output" "Deploy falhou antes da troca dos containers; rollback não será executado."
       assert_contains "$output" "Os containers em produção permanecem inalterados."
       ;;
+    flyway-validation-failure)
+      assert_up_count "$docker_log" 0
+      assert_preflight_count "$docker_log" 1
+      assert_contains "$output" "Validando histórico e checksums Flyway antes de trocar os containers."
+      assert_contains "$output" "Deploy falhou antes da troca dos containers; rollback não será executado."
+      ;;
     health-without-migration)
       assert_up_count "$docker_log" 2
+      assert_preflight_count "$docker_log" 1
       assert_contains "$docker_log" "up|sha-candidate"
       assert_contains "$docker_log" "up|0.12.0"
       assert_contains "$output" "Deploy falhou; restaurando 0.12.0."
       ;;
     health-with-migration)
       assert_up_count "$docker_log" 1
+      assert_preflight_count "$docker_log" 1
       assert_contains "$docker_log" "up|sha-candidate"
       assert_contains "$output" "O banco foi migrado de V24 para V25"
       assert_contains "$output" "Rollback de imagem cancelado"
@@ -201,6 +229,7 @@ run_scenario() {
 
 run_scenario signature-failure
 run_scenario pull-failure
+run_scenario flyway-validation-failure
 run_scenario health-without-migration
 run_scenario health-with-migration
 run_success_scenario
