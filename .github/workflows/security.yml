@@ -8,10 +8,11 @@ run-name: >-
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
   schedule:
-    - cron: "0 6 * * 1"
+    - cron: "0 6 * * *"
   workflow_dispatch:
     inputs:
       run_dast:
@@ -30,6 +31,25 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
+  governance:
+    name: Security / Governança do PR
+    if: >-
+      !(github.event_name == 'workflow_dispatch' && inputs.run_dast)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Validate PR title, branch and issue link
+        if: github.event_name == 'pull_request'
+        env:
+          PR_ACTOR: ${{ github.actor }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BRANCH: ${{ github.head_ref }}
+        run: bash scripts/validate-pr-metadata.sh
+
   application:
     name: Security / Application
     if: >-
@@ -169,6 +189,21 @@ jobs:
             gestao-refeitorio-backend:security
           exit "$scan_status"
 
+      - name: Package approved images for ephemeral DAST
+        run: >-
+          docker save
+          gestao-refeitorio-frontend:security
+          gestao-refeitorio-backend:security |
+          zstd -T0 -3 -o dast-security-images.tar.zst
+
+      - name: Upload approved images for ephemeral DAST
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4.6.2
+        with:
+          name: dast-security-images
+          path: dast-security-images.tar.zst
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Wait for CI approval of this revision
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -220,7 +255,7 @@ jobs:
     name: Security / DAST efêmero obrigatório
     if: >-
       !(github.event_name == 'workflow_dispatch' && inputs.run_dast)
-    needs: application
+    needs: [application, images]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -245,6 +280,11 @@ jobs:
             echo 'DB_NAME=gestao_refeitorio_dast'
             echo 'DB_USER=dast'
             echo 'DB_PASSWORD=dast-local-only'
+            echo 'DB_MIGRATION_USER=dast'
+            echo 'DB_MIGRATION_PASSWORD=dast-local-only'
+            echo 'DB_RUNTIME_USER=dast'
+            echo 'DB_RUNTIME_PASSWORD=dast-local-only'
+            echo 'DB_SSLMODE=disable'
             echo "JWT_SECRET=$jwt_secret"
             echo 'GOOGLE_CLIENT_ID=411051502805-kktsu5dn98f504upsj8jlh1qmroq9k48.apps.googleusercontent.com'
             echo 'GOOGLE_CLIENT_SECRET='
@@ -254,12 +294,20 @@ jobs:
           } > .env
           echo "url=http://${dast_host}:3000" >> "$GITHUB_OUTPUT"
 
+      - name: Download images approved by Trivy
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dast-security-images
+
+      - name: Load images approved by Trivy
+        run: zstd -d --stdout dast-security-images.tar.zst | docker load
+
       - name: Build and start ephemeral application
         run: >-
           docker compose -p gestao-dast
           -f docker-compose.yml
           -f docker-compose.dast.yml
-          up -d --build --wait --wait-timeout 300
+          up -d --no-build --wait --wait-timeout 300
 
       - name: OWASP ZAP baseline against ephemeral application
         uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
@@ -302,7 +350,7 @@ jobs:
     if: >-
       always() &&
       !(github.event_name == 'workflow_dispatch' && inputs.run_dast)
-    needs: [application, images, dast-ephemeral]
+    needs: [governance, application, images, dast-ephemeral]
     runs-on: ubuntu-24.04
     permissions:
       actions: write
@@ -312,10 +360,11 @@ jobs:
         env:
           APPLICATION_RESULT: ${{ needs.application.result }}
           IMAGES_RESULT: ${{ needs.images.result }}
+          GOVERNANCE_RESULT: ${{ needs.governance.result }}
           DAST_RESULT: ${{ needs['dast-ephemeral'].result }}
         run: |
-          [[ "$APPLICATION_RESULT" == success && "$IMAGES_RESULT" == success && "$DAST_RESULT" == success ]] || {
-            echo "Gates de segurança falharam: application=$APPLICATION_RESULT images=$IMAGES_RESULT dast=$DAST_RESULT" >&2
+          [[ "$GOVERNANCE_RESULT" == success && "$APPLICATION_RESULT" == success && "$IMAGES_RESULT" == success && "$DAST_RESULT" == success ]] || {
+            echo "Gates de segurança falharam: governance=$GOVERNANCE_RESULT application=$APPLICATION_RESULT images=$IMAGES_RESULT dast=$DAST_RESULT" >&2
             exit 1
           }
 

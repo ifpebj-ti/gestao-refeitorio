@@ -258,10 +258,13 @@ jobs:
             docker-compose.prod.yml \
             docker-compose.observabilidade.yml \
             scripts/backup-postgres.sh \
+            scripts/configure-postgres-roles.sh \
             scripts/deploy-proxy.sh \
             scripts/deploy-remote.sh \
             "$USER@$HOST:/opt/gestao-refeitorio/"
           scp -r -i ~/.ssh/deploy_key infra/nginx \
+            "$USER@$HOST:/opt/gestao-refeitorio/"
+          scp -r -i ~/.ssh/deploy_key infra/postgres \
             "$USER@$HOST:/opt/gestao-refeitorio/"
 
       - name: Deploy with health check and rollback

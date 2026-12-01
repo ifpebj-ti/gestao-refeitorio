@@ -7,6 +7,7 @@ em minúsculas e com hífens:
 
 | Prefixo | Uso | Exemplo |
 |---|---|---|
+| `feat/` | funcionalidade (padrão preferencial) | `feat/consulta-cardapio` |
 | `feature/` | funcionalidade | `feature/consulta-cardapio` |
 | `fix/` | correção funcional ou técnica | `fix/validacao-nota` |
 | `chore/` | dependências e manutenção | `chore/atualizar-dependencias` |
@@ -19,8 +20,11 @@ Branches devem nascer da `main` atualizada e ser removidas depois do merge.
 
 ## Commits e Pull Requests
 
-Use Conventional Commits (`feat:`, `fix:`, `chore:`, `ci:`, `docs:` e `test:`). Não inclua
-credenciais, arquivos `.env`, artefatos de build ou dados reais nos commits.
+Use Conventional Commits (`feat:`, `fix:`, `chore:`, `ci:`, `docs:` e `test:`). O título do PR
+também deve seguir esse padrão. PRs humanos precisam usar uma branch com prefixo documentado e
+informar `Closes #n`, `Fixes #n` ou `Refs #n` na descrição. Dependabot e Release Please são
+dispensados dessa validação. Não inclua credenciais, arquivos `.env`, artefatos de build ou dados
+reais nos commits.
 
 Antes de abrir o PR:
 

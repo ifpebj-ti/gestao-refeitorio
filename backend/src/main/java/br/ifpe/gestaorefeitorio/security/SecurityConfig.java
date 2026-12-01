@@ -1,6 +1,7 @@
 package br.ifpe.gestaorefeitorio.security;
 
 import br.ifpe.gestaorefeitorio.service.LimiteRequisicoesService;
+import br.ifpe.gestaorefeitorio.service.MonitoramentoLeituraService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -49,7 +50,8 @@ public class SecurityConfig {
     private boolean cookieSeguro;
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, LimiteRequisicoesService limiteRequisicoesService)
+    public SecurityFilterChain filterChain(HttpSecurity http, LimiteRequisicoesService limiteRequisicoesService,
+            MonitoramentoLeituraService monitoramentoLeituraService)
             throws Exception {
         CookieCsrfTokenRepository repositorioCsrf = repositorioCsrf();
         http
@@ -85,10 +87,13 @@ public class SecurityConfig {
                     matcherRegistry.anyRequest().authenticated();
                 })
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new CorrelationIdFilter(), JwtAuthFilter.class)
                 // Depois do JwtAuthFilter, para o /me só emitir o XSRF-TOKEN a quem já está autenticado.
                 .addFilterBefore(new CsrfCookieFilter(repositorioCsrf), AuthorizationFilter.class)
                 // Também depois do JwtAuthFilter: o limite é por usuário autenticado (#487).
                 .addFilterBefore(new LimiteRequisicoesFilter(limiteRequisicoesService, respostaErroJson),
+                        AuthorizationFilter.class)
+                .addFilterBefore(new MonitoramentoLeituraFilter(monitoramentoLeituraService),
                         AuthorizationFilter.class);
 
         return http.build();

@@ -24,7 +24,7 @@ Antes desta revisão, as automações tinham cinco problemas bloqueantes:
 ## Fluxo proposto
 
 ```text
-feature/* | fix/* | chore/*
+feat/* | feature/* | fix/* | chore/*
              |
              v
 pull request -> CI + Security -> checks obrigatórios -> main
@@ -186,6 +186,11 @@ quando o teste falha e fica retido por 30 dias.
 O job `Security / DAST efêmero obrigatório` depende dos testes de segurança da aplicação e sobe
 PostgreSQL, backend e frontend com `docker-compose.yml` e `docker-compose.dast.yml`. As credenciais
 existem somente durante o job, o JWT é gerado aleatoriamente e nenhum secret de produção é utilizado.
+As imagens de backend e frontend são construídas uma única vez no job `Security / Images`, verificadas
+pelo Trivy e transferidas por artifact para o DAST, que as carrega e inicia com `--no-build`. Isso evita
+downloads duplicados de dependências e garante que o ZAP examine exatamente as imagens aprovadas.
+O PostgreSQL descartável usa credenciais locais exclusivas do job para migration e runtime e desabilita
+TLS somente nessa rede efêmera; produção continua exigindo credenciais separadas e `sslmode=require`.
 Os `HEALTHCHECK` das imagens e `docker compose up --wait` garantem que o ZAP só comece depois que os
 três serviços estiverem saudáveis.
 
@@ -308,3 +313,21 @@ versionada está em `.github/CODEOWNERS` e as convenções estão em `CONTRIBUTI
 4. monitorar a renovação do TLS (o backup/restore do PostgreSQL já está em [BACKUP_POSTGRES.md](BACKUP_POSTGRES.md));
 5. adotar migração expand/contract para permitir rollback de aplicação após mudanças de schema
    (remover coluna/tabela só numa release posterior àquela que deixou de usá-la).
+# Governança, migrations e monitoramento contínuo
+
+Todo PR humano é bloqueado quando não possui título Conventional Commits, branch documentada ou vínculo
+`Closes #`, `Fixes #` ou `Refs #`. Dependabot e a branch do Release Please são exceções explícitas. Como a
+regra vale para cada novo PR, a rastreabilidade esperada da sprint é 100% (acima da meta de 90%).
+
+O Trivy de imagens roda em PR/push e diariamente às 06:00 UTC; o scan pós-deploy permanece como
+monitoramento. A investigação das falhas recentes em `main` encontrou dois eventos históricos já
+tratados: indisponibilidade/HTTP 429 do Maven Central durante o build (Dockerfile possui retentativas) e
+corridas na publicação de badges/espera entre workflows (scripts atuais usam repositório explícito e
+permissões delimitadas). Os pushes mais recentes consultados estavam verdes.
+
+A CI executa Flyway em PostgreSQL descartável e contém cenários de migration válida, checksum divergente
+e SQL inválido. No deploy, `FlywayValidateMain` roda na imagem recém-publicada antes de
+`compose up`; qualquer drift falha com mensagem clara e não troca containers. Flyway não desfaz migration
+aplicada: nunca altere uma migration existente; crie uma nova migration corretiva. Se uma migration já
+foi aplicada e o health check falhar, o deploy cancela rollback de imagem incompatível e preserva o
+diagnóstico para correção roll-forward.

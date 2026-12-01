@@ -80,3 +80,31 @@ O Dependabot não acompanha o jar baixado por URL. Para atualizar:
 2. Troque `OTEL_AGENT_VERSION` e `OTEL_AGENT_SHA256` no `backend/Dockerfile`. O build falha se o
    checksum não bater.
 3. Se o Trivy apontar CVE crítica dentro do agente, essa atualização costuma ser a correção.
+
+## Leituras anômalas e possível exfiltração (#443)
+
+O backend mantém um baseline por identidade, origem e rota para `GET` em `/api/usuarios`,
+`/api/produtos`, `/api/relatorios`, `/api/movimentacoes` e `/api/notas`. Identificadores de recurso são
+reduzidos a hash; tokens, parâmetros, corpos e documentos não entram no evento. Cada resposta recebe
+`X-Correlation-ID`, também presente no MDC dos logs.
+
+O padrão inicial é 60 leituras ou 20 recursos distintos em 60 segundos. Ajuste
+`MONITORAMENTO_LEITURA_LIMITE`, `MONITORAMENTO_ENUMERACAO_LIMITE` e
+`MONITORAMENTO_LEITURA_JANELA_SEGUNDOS` após observar sete dias de tráfego normal. Os alertas são
+`HIGH` para volume e `CRITICAL` para enumeração; o responsável padrão é `DevSecOps`, configurável por
+`MONITORAMENTO_ALERTA_RESPONSAVEL`.
+
+Consultas sugeridas no Loki:
+
+```logql
+{service_name="gestao-refeitorio"} |= "SECURITY_READ_ANOMALY"
+sum by (severity, reason, route) (count_over_time({service_name="gestao-refeitorio"} |= "SECURITY_READ_ANOMALY" [5m]))
+```
+
+O painel deve exibir `security.sensitive.reads` por rota/resultado e `security.read.anomalies` por
+severidade/motivo. Configure alerta imediato para `CRITICAL` e em até cinco minutos para `HIGH`.
+Na triagem, use o `correlation_id` para conferir trace, identidade, origem, rota e resultado; revogue a
+sessão se o abuso for confirmado e preserve as evidências. Escalone `CRITICAL` ao responsável de
+segurança e à gestão do sistema. Restrinja o Grafana e retenha esses eventos por 90 dias, ou pelo prazo
+institucional vigente. O teste `MonitoramentoLeituraServiceImplTest` simula enumeração em massa e
+comprova a emissão dos dois alertas sem registrar o identificador original.
