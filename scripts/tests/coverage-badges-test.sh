@@ -40,6 +40,12 @@ cat > "$test_dir/bin/gh" <<'BASH'
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+# Consome o stdin quando a chamada simulada recebe
+# um payload JSON, evitando falhas de Broken pipe.
+if [[ " $* " == *" --input - "* ]]; then
+  cat >/dev/null
+fi
+
 printf '%s\n' "$*" >> "$GH_CALL_LOG"
 case "$*" in
   *"git/ref/heads/coverage-badges"*)
