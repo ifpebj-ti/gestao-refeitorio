@@ -1,6 +1,7 @@
 # Overlay exclusivo do DAST efêmero da pipeline. Não deve ser usado em produção.
 services:
   backend:
+    image: gestao-refeitorio-backend:security
     ports:
       - "8080:8080"
     environment:
@@ -8,6 +9,7 @@ services:
       APP_VERSION: dast-efemero
 
   frontend:
+    image: gestao-refeitorio-frontend:security
     ports:
       - "3000:3000"
     build:

@@ -186,6 +186,9 @@ quando o teste falha e fica retido por 30 dias.
 O job `Security / DAST efêmero obrigatório` depende dos testes de segurança da aplicação e sobe
 PostgreSQL, backend e frontend com `docker-compose.yml` e `docker-compose.dast.yml`. As credenciais
 existem somente durante o job, o JWT é gerado aleatoriamente e nenhum secret de produção é utilizado.
+As imagens de backend e frontend são construídas uma única vez no job `Security / Images`, verificadas
+pelo Trivy e transferidas por artifact para o DAST, que as carrega e inicia com `--no-build`. Isso evita
+downloads duplicados de dependências e garante que o ZAP examine exatamente as imagens aprovadas.
 Os `HEALTHCHECK` das imagens e `docker compose up --wait` garantem que o ZAP só comece depois que os
 três serviços estiverem saudáveis.
 
