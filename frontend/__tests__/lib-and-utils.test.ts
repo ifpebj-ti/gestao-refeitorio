@@ -26,22 +26,37 @@ import {
   STORAGE_PERFIL_KEY,
   EVENTO_SESSAO_EXPIRADA,
 } from "@/lib/authSession";
-import { middleware, isRotaProtegida } from "@/middleware";
+import {
+  middleware,
+  isRotaProtegida,
+  gerarNonce,
+  construirCspHeader,
+} from "@/middleware";
 import { NextRequest } from "next/server";
 import { calcularTotalAlertas } from "@/lib/alertasCount";
 import {
   listarUsuarios,
+  listarUsuariosPaginado,
   cadastrarUsuario,
   editarUsuario,
   desativarUsuario,
   definirSenhaUsuario,
   removerSenhaUsuario,
+  reenviarConviteUsuario,
 } from "@/lib/usuarios";
 import {
   registrarEntradaApi,
   registrarSaidaApi,
   listarHistoricoApi,
+  listarHistoricoPaginado,
 } from "@/lib/movimentacoes";
+import {
+  montarQueryPaginacao,
+  normalizarPagina,
+  isPaginaDTO,
+} from "@/lib/paginacao";
+import { listarNotasPaginado } from "@/lib/notas";
+import { listarRemetentesPaginado } from "@/lib/remetentes";
 import {
   buscarRelatorioMensal,
   exportarRelatorioPdf,
@@ -50,6 +65,10 @@ import {
   validarPeriodoRelatorio,
 } from "@/lib/relatorios";
 import { produtoService, validarDadosProduto } from "@/lib/produtos";
+import {
+  listarLocaisArmazenamento,
+  resolverLocalIdPorCategoria,
+} from "@/lib/locais";
 import { validarCardapioSemanal } from "@/app/cardapio/page";
 import { api } from "@/lib/api";
 import nextConfig from "../next.config.js";
@@ -169,6 +188,7 @@ describe("Sessão e JWT (authSession)", () => {
 
     expect(localStorage.getItem(STORAGE_TOKEN_KEY)).toBeNull();
     expect(sessionStorage.getItem(SESSION_TOKEN_KEY)).toBeNull();
+    expect(window.name).toBe("");
     expect(getToken()).toBe(tokenValido);
     expect(possuiSessaoAtiva()).toBe(true);
 
@@ -266,10 +286,13 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     expect(editado.perfil).toBe("NUTRICIONISTA");
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
-    await expect(definirSenhaUsuario("2", "SenhaForte12345")).resolves.toBeUndefined();
+    await expect(definirSenhaUsuario("2")).resolves.toBeUndefined();
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(removerSenhaUsuario("2")).resolves.toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(reenviarConviteUsuario("2")).resolves.toBeUndefined();
 
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ id: "2", nome: "Novo", email: "n@ifpe.edu.br", perfil: "COZINHA", ativo: false }), { status: 200 })
@@ -289,12 +312,13 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     await expect(cadastrarUsuario({ nome: "A", email: "a@b.com", perfil: "ADMIN" })).rejects.toThrow("Falha de validação");
     await expect(editarUsuario("1", { nome: "A", perfil: "ADMIN" })).rejects.toThrow("Falha de validação");
     await expect(desativarUsuario("1")).rejects.toThrow("Falha de validação");
-    await expect(definirSenhaUsuario("1", "123456789012")).rejects.toThrow("Falha de validação");
+    await expect(definirSenhaUsuario("1")).rejects.toThrow("Falha de validação");
     await expect(removerSenhaUsuario("1")).rejects.toThrow("Falha de validação");
+    await expect(reenviarConviteUsuario("1")).rejects.toThrow("Falha de validação");
 
     // Testa erro 403 em definirSenhaUsuario e falta de token
     vi.spyOn(global, "fetch").mockResolvedValueOnce(new Response(null, { status: 403 }));
-    await expect(definirSenhaUsuario("1", "123456789012")).rejects.toThrow(
+    await expect(definirSenhaUsuario("1")).rejects.toThrow(
       "Erro ao definir senha do usuário (403)"
     );
 
@@ -466,6 +490,27 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     const reqPublica = new NextRequest("https://gestao-refeitorio-ifpe.duckdns.org/tv/refeitorio");
     const resPublica = middleware(reqPublica);
     expect(resPublica.status).toBe(200);
+
+    // 4. CSP com nonce dinâmico por requisição e sem unsafe-inline (#506)
+    const n1 = gerarNonce();
+    const n2 = gerarNonce();
+    expect(n1).not.toBe(n2);
+    const cspProd = construirCspHeader(n1, false);
+    const scriptSrcProd = cspProd
+      .split(";")
+      .map((s) => s.trim())
+      .find((s) => s.startsWith("script-src "));
+    expect(scriptSrcProd).toContain(`'nonce-${n1}'`);
+    expect(scriptSrcProd).toContain("'strict-dynamic'");
+    expect(scriptSrcProd).not.toContain("'unsafe-inline'");
+    expect(scriptSrcProd).not.toContain("'unsafe-eval'");
+
+    const cspReq1 = resComCookie.headers.get("Content-Security-Policy");
+    const cspReq2 = resPublica.headers.get("Content-Security-Policy");
+    expect(cspReq1).toBeTruthy();
+    expect(cspReq2).toBeTruthy();
+    expect(cspReq1).not.toBe(cspReq2);
+    expect(resAnonima.headers.get("Content-Security-Policy")).toBeTruthy();
   });
 
   it("valida intervalo máximo de 12 meses (366 dias) e ordem de datas nos Relatórios (#451 / B-07)", async () => {
@@ -559,5 +604,79 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     gradeValida.Segunda.almoco.quantidadePessoas = "350";
     gradeValida.Segunda.almoco.texto = "Salada: Alface + Tomate\n- Arroz (25 kg)\n- Feijão (15 kg)";
     expect(validarCardapioSemanal(gradeValida)).toEqual({ valido: true });
+  });
+
+  it("consulta locais de armazenamento via API e resolve ID por categoria sem UUIDs fixos (#421)", async () => {
+    const locaisMock = [
+      { id: "loc-despensa", nome: "Despensa" },
+      { id: "loc-congelados", nome: "Congelados/Refrigerados" },
+    ];
+    const fetchMock = vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify(locaisMock), { status: 200 })
+    );
+
+    const locais = await listarLocaisArmazenamento();
+    expect(locais).toEqual(locaisMock);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/locais-armazenamento"),
+      expect.objectContaining({ credentials: "include" })
+    );
+
+    expect(resolverLocalIdPorCategoria(locais, "Proteínas & Frios")).toBe(
+      "loc-congelados"
+    );
+    expect(resolverLocalIdPorCategoria(locais, "Laticínios")).toBe(
+      "loc-congelados"
+    );
+    expect(resolverLocalIdPorCategoria(locais, "Grãos & Cereais")).toBe(
+      "loc-despensa"
+    );
+    expect(() => resolverLocalIdPorCategoria([], "Grãos & Cereais")).toThrow(
+      "Nenhum local de armazenamento cadastrado no sistema"
+    );
+
+    vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ mensagem: "Falha ao listar" }), { status: 500 })
+    );
+    await expect(listarLocaisArmazenamento()).rejects.toThrow("Falha ao listar");
+  });
+
+  it("executa helpers de paginação e endpoints paginados (#453)", async () => {
+    const query = montarQueryPaginacao({ page: 1, size: 10, sort: "nome,asc" });
+    expect(query.toString()).toBe("page=1&size=10&sort=nome%2Casc");
+
+    const env = {
+      content: [{ id: "1" }],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    };
+    expect(isPaginaDTO(env)).toBe(true);
+    expect(isPaginaDTO([{ id: "1" }])).toBe(false);
+    expect(normalizarPagina(env)).toEqual(env);
+    expect(normalizarPagina([{ id: "a" }, { id: "b" }, { id: "c" }], 1, 2)).toEqual({
+      content: [{ id: "c" }],
+      page: 1,
+      size: 2,
+      totalElements: 3,
+      totalPages: 2,
+    });
+
+    const fetchMock = vi.spyOn(global, "fetch");
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(env), { status: 200 }));
+    expect((await listarUsuariosPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(env), { status: 200 }));
+    expect((await listarHistoricoPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(env), { status: 200 }));
+    expect((await listarNotasPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(env), { status: 200 }));
+    expect((await listarRemetentesPaginado(true, { page: 0, size: 20 })).totalElements).toBe(1);
+
+    vi.spyOn(api, "get").mockResolvedValueOnce({ data: env });
+    expect((await produtoService.listarPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
   });
 });

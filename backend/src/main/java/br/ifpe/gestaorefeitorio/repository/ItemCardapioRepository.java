@@ -1,6 +1,7 @@
 package br.ifpe.gestaorefeitorio.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -15,6 +16,12 @@ public interface ItemCardapioRepository extends JpaRepository<ItemCardapio, UUID
     List<ItemCardapio> findByCardapioId(UUID cardapioId);
 
     boolean existsByProdutoId(UUID produtoId);
+
+    // DELETE direto no banco, e não pelo contexto do Hibernate: na edição, os itens novos são inseridos
+    // logo depois, e o Hibernate executaria os INSERTs antes dos DELETEs, violando uk_itens_cardapio_produto.
+    @Modifying(flushAutomatically = true)
+    @Query("delete from ItemCardapio i where i.cardapio.id = :cardapioId")
+    void removerDoCardapio(@Param("cardapioId") UUID cardapioId);
 
     // Consolida todos os cardápios do período, somando por produto a quantidade estimada
     // (quantidadePorPessoa * pessoasEstimadas de cada cardápio) — US18/#157.

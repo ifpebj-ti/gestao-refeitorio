@@ -1,6 +1,7 @@
 package br.ifpe.gestaorefeitorio.controller;
 
-import br.ifpe.gestaorefeitorio.dto.DefinirSenhaRequestDTO;
+import org.springframework.data.domain.Sort;
+import java.util.Map;
 import br.ifpe.gestaorefeitorio.dto.UsuarioEdicaoDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
@@ -30,9 +31,17 @@ public class UsuarioController {
         return ResponseEntity.status(HttpStatus.CREATED).body(usuarioService.cadastrar(request));
     }
 
+    private static final Map<String, String> ORDENACAO_USUARIOS =
+            Map.of("nome", "nome", "email", "email", "perfil", "perfil", "criadoEm", "criadoEm");
+
+    // Sem page/size, a lista inteira, como antes; com eles, a página no envelope PaginaDTO (#487).
     @GetMapping
-    public List<UsuarioResponseDTO> listar() {
-        return usuarioService.listarTodos();
+    public Object listar(@RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sort) {
+        return Paginacao.ler(page, size, sort, ORDENACAO_USUARIOS, Sort.by("nome"))
+                .<Object>map(usuarioService::listar)
+                .orElseGet(usuarioService::listarTodos);
     }
 
     @GetMapping("/{id}")
@@ -41,8 +50,9 @@ public class UsuarioController {
     }
 
     @PatchMapping("/{id}")
-    public UsuarioResponseDTO editar(@PathVariable UUID id, @Valid @RequestBody UsuarioEdicaoDTO request) {
-        return usuarioService.editar(id, request);
+    public UsuarioResponseDTO editar(@PathVariable UUID id, @Valid @RequestBody UsuarioEdicaoDTO request,
+                                     @AuthenticationPrincipal Usuario adminAutenticado) {
+        return usuarioService.editar(id, request, adminAutenticado);
     }
 
     @PatchMapping("/{id}/desativar")
@@ -50,11 +60,17 @@ public class UsuarioController {
         return usuarioService.desativar(id, adminAutenticado);
     }
 
+    @PatchMapping("/{id}/reativar")
+    public UsuarioResponseDTO reativar(@PathVariable UUID id, @AuthenticationPrincipal Usuario adminAutenticado) {
+        return usuarioService.reativar(id, adminAutenticado);
+    }
+
+    // Sem corpo (#463): a senha nova é gerada pelo sistema e vai só para o e-mail do usuário.
+    // Um corpo enviado por um cliente antigo é ignorado.
     @PutMapping("/{id}/senha")
-    public ResponseEntity<Void> definirSenha(@PathVariable UUID id,
-                                             @Valid @RequestBody DefinirSenhaRequestDTO request,
-                                             @AuthenticationPrincipal Usuario adminAutenticado) {
-        usuarioService.definirSenha(id, request, adminAutenticado);
+    public ResponseEntity<Void> redefinirSenha(@PathVariable UUID id,
+                                               @AuthenticationPrincipal Usuario adminAutenticado) {
+        usuarioService.redefinirSenha(id, adminAutenticado);
         return ResponseEntity.noContent().build();
     }
 

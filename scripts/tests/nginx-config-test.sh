@@ -46,14 +46,41 @@ grep -Fq 'limit_req zone=' "$nginx_config" \
   || fail "rate limiting não foi encontrado"
 grep -Fq 'proxy_read_timeout' "$nginx_config" \
   || fail "timeouts do proxy não foram encontrados"
-grep -Fq 'error_page 400 408 413 414 429 431 500 502 503 504 /__edge_error.json;' "$nginx_config" \
+grep -Fq 'error_page 400 403 404 408 413 414 429 431 500 502 503 504 /__edge_error.json;' "$nginx_config" \
   || fail "página de erro genérica não cobre erros de borda"
 grep -Fq 'proxy_hide_header X-Powered-By;' "$nginx_config" \
   || fail "header de tecnologia do upstream não é ocultado"
-for header in Content-Security-Policy Strict-Transport-Security X-Content-Type-Options X-Frame-Options Referrer-Policy Permissions-Policy; do
+for header in Strict-Transport-Security X-Content-Type-Options X-Frame-Options Referrer-Policy Permissions-Policy; do
   [[ "$(grep -Fc "add_header $header" "$nginx_config")" -eq 1 ]] \
     || fail "header $header deve possuir uma única fonte na borda"
 done
+
+# Valida a separação da CSP entre frontend e API.
+grep -Fq 'map $uri $edge_csp {' "$nginx_config" \
+  || fail "mapeamento de CSP por rota ausente"
+
+[[ "$(grep -Fc 'add_header Content-Security-Policy $edge_csp always;' "$nginx_config")" -eq 1 ]] \
+  || fail "CSP da borda não utiliza a política por rota"
+
+grep -Fq "default-src 'none'" "$nginx_config" \
+  || fail "CSP restritiva da API ausente"
+
+if grep -Fq "'unsafe-inline'" "$nginx_config"; then
+  fail "Nginx não deve definir CSP com unsafe-inline"
+fi
+
+[[ "$(grep -Fc 'proxy_hide_header Content-Security-Policy;' "$nginx_config")" -eq 2 ]] \
+  || fail "CSP deve ser ocultada apenas nos dois blocos da API"
+
+# Verifica que o bloco do frontend não oculta a CSP do Next.js.
+if awk '
+  /location \/ \{/ { bloco=1 }
+  bloco { print }
+  bloco && /^[[:space:]]*}/ { bloco=0 }
+' "$nginx_config" | grep -Fq 'proxy_hide_header Content-Security-Policy;'; then
+  fail "Nginx está ocultando a CSP dinâmica do frontend"
+fi
+
 grep -Fq "id:11001" "$custom_rules" || fail "regra de inspeção de path ausente"
 grep -Fq "id:11002" "$custom_rules" || fail "regra de inspeção de query ausente"
 grep -Fq "id:11003" "$custom_rules" || fail "regra de headers autenticados ausente"

@@ -28,7 +28,13 @@ import {
 } from "lucide-react";
 import { verificarStatusEstoque, CategoriaAlimento } from "@/app/utils/estoqueRules";
 import { produtoService, ProdutoResponse } from "@/lib/produtos";
-import { registrarEntradaApi, listarHistoricoApi } from "@/lib/movimentacoes";
+import { registrarEntradaApi, listarHistoricoPaginado } from "@/lib/movimentacoes";
+import PaginacaoControles from "@/app/components/PaginacaoControles";
+import {
+  listarLocaisArmazenamento,
+  resolverLocalIdPorCategoria,
+  LocalArmazenamentoDTO,
+} from "@/lib/locais";
 import {
   UNIDADES_MEDIDA_SUGERIDAS,
   normalizarUnidadeMedida,
@@ -84,14 +90,21 @@ export default function EstoqueGeralPage() {
   const [busca, setBusca] = useState("");
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>("Todos");
 
-  // Dados do backend
+  // Dados do backend e paginação (#453)
   const [listaEstoque, setListaEstoque] = useState<ProdutoResponse[]>([]);
+  const [locaisArmazenamento, setLocaisArmazenamento] = useState<LocalArmazenamentoDTO[]>([]);
   const [carregandoProdutos, setCarregandoProdutos] = useState<boolean>(true);
   const [erroCarregamento, setErroCarregamento] = useState<string | null>(null);
+  const [paginaProdutos, setPaginaProdutos] = useState(0);
+  const [totalPaginasProdutos, setTotalPaginasProdutos] = useState(1);
+  const [totalProdutos, setTotalProdutos] = useState(0);
 
   // Extrato de auditoria
   const [extrato, setExtrato] = useState<MovimentacaoExtrato[]>([]);
-  const [carregandoExtrato, setCarregandoExtrato] = useState(false); 
+  const [carregandoExtrato, setCarregandoExtrato] = useState(false);
+  const [paginaExtrato, setPaginaExtrato] = useState(0);
+  const [totalPaginasExtrato, setTotalPaginasExtrato] = useState(1);
+  const [totalExtrato, setTotalExtrato] = useState(0);
   const [itemAuditoriaSelecionado, setItemAuditoriaSelecionado] = useState<MovimentacaoExtrato | null>(null);
   
   // Estado para a foto do modal de auditoria
@@ -246,9 +259,14 @@ export default function EstoqueGeralPage() {
             novoInsumoUnidadeEntrada || unidadeFinal,
             unidadeFinal
           );
-          const LOCAL_CONGELADOS = "e10aa4e1-9b74-4791-8b01-1a8efd93af8c";
-          const LOCAL_DESPENSA = "eddeb319-7af8-4d68-bd88-8a739c968c74";
-          const localId = novoInsumoCategoria === "Proteínas & Frios" ? LOCAL_CONGELADOS : LOCAL_DESPENSA;
+          const locaisAtuais =
+            locaisArmazenamento.length > 0
+              ? locaisArmazenamento
+              : await listarLocaisArmazenamento();
+          if (locaisArmazenamento.length === 0) {
+            setLocaisArmazenamento(locaisAtuais);
+          }
+          const localId = resolverLocalIdPorCategoria(locaisAtuais, novoInsumoCategoria);
           const hojeIso = new Date().toISOString().split("T")[0];
           const valorUnitarioParaEntrada = valorNumerico && valorNumerico > 0 ? valorNumerico : 1.0;
           const valorTotalEntrada = Number((qtdConvertida * valorUnitarioParaEntrada).toFixed(2)) || 0.01;
@@ -438,21 +456,28 @@ export default function EstoqueGeralPage() {
     try {
       setCarregandoProdutos(true);
       setErroCarregamento(null);
-      const dados = await produtoService.listar(
-        categoriaFiltro === "Todos" ? undefined : categoriaFiltro
-      );
-      setListaEstoque(dados);
+      const pagina = await produtoService.listarPaginado({
+        page: paginaProdutos,
+        size: 20,
+        categoria: categoriaFiltro === "Todos" ? undefined : categoriaFiltro,
+      });
+      setListaEstoque(pagina.content);
+      setTotalPaginasProdutos(pagina.totalPages);
+      setTotalProdutos(pagina.totalElements);
     } catch (error) {
       console.error("Erro ao carregar catálogo de produtos:", error);
       setErroCarregamento("Não foi possível carregar os produtos do estoque.");
     } finally {
       setCarregandoProdutos(false);
     }
-  }, [categoriaFiltro]);
+  }, [categoriaFiltro, paginaProdutos]);
 
   useEffect(() => {
     if (autenticado) {
       carregarProdutos();
+      listarLocaisArmazenamento()
+        .then(setLocaisArmazenamento)
+        .catch(() => {});
     }
   }, [autenticado, carregarProdutos]);
 
@@ -495,7 +520,10 @@ export default function EstoqueGeralPage() {
   const carregarHistorico = useCallback(async () => {
     try {
       setCarregandoExtrato(true);
-      const dados = await listarHistoricoApi();
+      const pagina = await listarHistoricoPaginado({ page: paginaExtrato, size: 20 });
+      setTotalPaginasExtrato(pagina.totalPages);
+      setTotalExtrato(pagina.totalElements);
+      const dados = pagina.content;
       
       const extratoFormatado: MovimentacaoExtrato[] = dados.map((mov) => {
         let dataFormatada = mov.data;
@@ -590,7 +618,7 @@ export default function EstoqueGeralPage() {
     } finally {
       setCarregandoExtrato(false);
     }
-  }, [listaEstoque, perfil, usuario]);
+  }, [listaEstoque, perfil, usuario, paginaExtrato]);
 
   useEffect(() => {
     if (abaAtiva === "extrato" && autenticado) {
@@ -681,12 +709,17 @@ export default function EstoqueGeralPage() {
       return;
     }
 
-    const LOCAL_CONGELADOS = "e10aa4e1-9b74-4791-8b01-1a8efd93af8c";
-    const LOCAL_DESPENSA = "eddeb319-7af8-4d68-bd88-8a739c968c74";
-    const localId =
-      insumoEntradaSelecionado.categoria === "Proteínas & Frios"
-        ? LOCAL_CONGELADOS
-        : LOCAL_DESPENSA;
+    const locaisAtuais =
+      locaisArmazenamento.length > 0
+        ? locaisArmazenamento
+        : await listarLocaisArmazenamento();
+    if (locaisArmazenamento.length === 0) {
+      setLocaisArmazenamento(locaisAtuais);
+    }
+    const localId = resolverLocalIdPorCategoria(
+      locaisAtuais,
+      insumoEntradaSelecionado.categoria
+    );
 
     const fLower = fornecedorFinal.toLowerCase();
     let origemFinal: "EXTERNA" | "AGROINDUSTRIA" | "AGROPECUARIA" | "INTERNA" = "EXTERNA";
@@ -1018,6 +1051,14 @@ export default function EstoqueGeralPage() {
                 )}
               </tbody>
             </table>
+            <PaginacaoControles
+              page={paginaProdutos}
+              totalPages={totalPaginasProdutos}
+              totalElements={totalProdutos}
+              onPageChange={setPaginaProdutos}
+              carregando={carregandoProdutos}
+              itemLabel="insumos"
+            />
           </div>
         </div>
       )}
@@ -1452,6 +1493,14 @@ export default function EstoqueGeralPage() {
               })
             )}
           </div>
+          <PaginacaoControles
+            page={paginaExtrato}
+            totalPages={totalPaginasExtrato}
+            totalElements={totalExtrato}
+            onPageChange={setPaginaExtrato}
+            carregando={carregandoExtrato}
+            itemLabel="movimentações"
+          />
         </div>
       )}
 

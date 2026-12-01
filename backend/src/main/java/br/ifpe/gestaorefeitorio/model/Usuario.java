@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
+import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 
 @Entity
 @Table(name = "usuarios")
@@ -42,4 +43,20 @@ public class Usuario {
     /** Hash BCrypt da senha local; nulo quando o usuário só entra pelo Google. */
     @Column(name = "senha_hash", length = 100)
     private String senhaHash;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "provedor_autenticacao", nullable = false, length = 10)
+    private ProvedorAutenticacao provedorAutenticacao = ProvedorAutenticacao.GOOGLE;
+
+    /** Vai dentro do JWT; quando sobe, todos os tokens já emitidos para o usuário param de valer (#460). */
+    @Column(name = "versao_sessao", nullable = false)
+    private int versaoSessao = 0;
+
+    public void encerrarTodasAsSessoes() {
+        versaoSessao++;
+    }
+
+    public boolean isContaLocal() {
+        return provedorAutenticacao == ProvedorAutenticacao.LOCAL;
+    }
 }

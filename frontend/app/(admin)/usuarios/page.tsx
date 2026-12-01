@@ -23,7 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  listarUsuarios,
+  listarUsuariosPaginado,
   cadastrarUsuario,
   editarUsuario,
   desativarUsuario,
@@ -31,7 +31,10 @@ import {
   removerSenhaUsuario,
   UsuarioDTO,
   PerfilUsuario,
+  ProvedorAutenticacao,
 } from "@/lib/usuarios";
+
+import PaginacaoControles from "@/app/components/PaginacaoControles";
 
 export default function GestaoUsuariosPage() {
   const router = useRouter();
@@ -42,10 +45,13 @@ export default function GestaoUsuariosPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
 
-  // Filtros
+  // Filtros e paginação (#453)
   const [busca, setBusca] = useState("");
   const [filtroPerfil, setFiltroPerfil] = useState<string>("TODOS");
   const [filtroStatus, setFiltroStatus] = useState<string>("TODOS");
+  const [paginaAtual, setPaginaAtual] = useState(0);
+  const [totalPaginas, setTotalPaginas] = useState(1);
+  const [totalRegistros, setTotalRegistros] = useState(0);
 
   // Modais
   const [modalCadastroAberto, setModalCadastroAberto] = useState(false);
@@ -63,10 +69,7 @@ export default function GestaoUsuariosPage() {
   const [formNome, setFormNome] = useState("");
   const [formEmail, setFormEmail] = useState("");
   const [formPerfil, setFormPerfil] = useState<PerfilUsuario>("NUTRICIONISTA");
-  const [formSenhaCadastro, setFormSenhaCadastro] = useState("");
-  const [formConfirmarSenhaCadastro, setFormConfirmarSenhaCadastro] = useState("");
-  const [novaSenha, setNovaSenha] = useState("");
-  const [confirmarSenha, setConfirmarSenha] = useState("");
+  const [formProvedor, setFormProvedor] = useState<ProvedorAutenticacao>("GOOGLE");
   const [salvando, setSalvando] = useState(false);
   const [erroModal, setErroModal] = useState<string | null>(null);
 
@@ -86,14 +89,16 @@ export default function GestaoUsuariosPage() {
     setCarregandoDados(true);
     setErro(null);
     try {
-      const data = await listarUsuarios();
-      setUsuarios(data);
+      const pagina = await listarUsuariosPaginado({ page: paginaAtual, size: 20 });
+      setUsuarios(pagina.content);
+      setTotalPaginas(pagina.totalPages);
+      setTotalRegistros(pagina.totalElements);
     } catch (e: unknown) {
       setErro(e instanceof Error ? e.message : "Erro ao carregar lista de usuários.");
     } finally {
       setCarregandoDados(false);
     }
-  }, [autenticado, perfilLogado]);
+  }, [autenticado, perfilLogado, paginaAtual]);
 
   useEffect(() => {
     carregarLista();
@@ -127,8 +132,7 @@ export default function GestaoUsuariosPage() {
     setFormNome("");
     setFormEmail("");
     setFormPerfil("NUTRICIONISTA");
-    setFormSenhaCadastro("");
-    setFormConfirmarSenhaCadastro("");
+    setFormProvedor("GOOGLE");
     setErroModal(null);
     setModalCadastroAberto(true);
   };
@@ -149,8 +153,6 @@ export default function GestaoUsuariosPage() {
 
   const abrirModalSenha = (u: UsuarioDTO) => {
     setUsuarioParaSenha(u);
-    setNovaSenha("");
-    setConfirmarSenha("");
     setErroModal(null);
     setModalSenhaAberto(true);
   };
@@ -158,8 +160,6 @@ export default function GestaoUsuariosPage() {
   const fecharModalSenha = () => {
     setModalSenhaAberto(false);
     setUsuarioParaSenha(null);
-    setNovaSenha("");
-    setConfirmarSenha("");
     setErroModal(null);
   };
 
@@ -173,34 +173,21 @@ export default function GestaoUsuariosPage() {
     e.preventDefault();
     if (!usuarioParaSenha) return;
 
-    if (novaSenha.length < 12) {
-      setErroModal("A senha deve ter pelo menos 12 caracteres.");
-      return;
-    }
-
-    const tamanhoBytes = new TextEncoder().encode(novaSenha).length;
-    if (tamanhoBytes > 72) {
-      setErroModal("A senha não pode ultrapassar 72 bytes.");
-      return;
-    }
-
-    if (novaSenha !== confirmarSenha) {
-      setErroModal("A confirmação de senha não confere.");
-      return;
-    }
-
     setSalvando(true);
     setErroModal(null);
     try {
-      await definirSenhaUsuario(usuarioParaSenha.id, novaSenha);
+      await definirSenhaUsuario(usuarioParaSenha.id);
       const nomeUsuario = usuarioParaSenha.nome;
+      const emailUsuario = usuarioParaSenha.email;
       fecharModalSenha();
-      setSucesso(`Senha local definida para "${nomeUsuario}" com sucesso!`);
+      setSucesso(
+        `Nova senha gerada e enviada para o e-mail ${emailUsuario} (${nomeUsuario})!`
+      );
       setTimeout(() => setSucesso(null), 4000);
       await carregarLista();
     } catch (err: unknown) {
       setErroModal(
-        err instanceof Error ? err.message : "Erro ao definir senha do usuário."
+        err instanceof Error ? err.message : "Erro ao redefinir senha do usuário."
       );
     } finally {
       setSalvando(false);
@@ -235,22 +222,6 @@ export default function GestaoUsuariosPage() {
       return;
     }
 
-    if (formSenhaCadastro.length > 0) {
-      if (formSenhaCadastro.length < 12) {
-        setErroModal("A senha opcional deve ter pelo menos 12 caracteres.");
-        return;
-      }
-      const tamanhoBytes = new TextEncoder().encode(formSenhaCadastro).length;
-      if (tamanhoBytes > 72) {
-        setErroModal("A senha não pode ultrapassar 72 bytes.");
-        return;
-      }
-      if (formSenhaCadastro !== formConfirmarSenhaCadastro) {
-        setErroModal("A confirmação de senha não confere.");
-        return;
-      }
-    }
-
     setSalvando(true);
     setErroModal(null);
     try {
@@ -258,21 +229,20 @@ export default function GestaoUsuariosPage() {
         nome: formNome.trim(),
         email: formEmail.trim().toLowerCase(),
         perfil: formPerfil,
+        provedorAutenticacao: formProvedor,
       });
 
-      if (formSenhaCadastro.length > 0) {
-        await definirSenhaUsuario(novoUsuario.id, formSenhaCadastro);
-      }
-
-      setFormSenhaCadastro("");
-      setFormConfirmarSenhaCadastro("");
       setModalCadastroAberto(false);
-      setSucesso(
-        formSenhaCadastro.length > 0
-          ? `Usuário "${formNome}" cadastrado com senha local definida!`
-          : `Usuário "${formNome}" cadastrado com sucesso!`
-      );
-      setTimeout(() => setSucesso(null), 4000);
+      if (formProvedor === "LOCAL") {
+        setSucesso(
+          novoUsuario.conviteEnviado === false
+            ? `Usuário "${formNome}" cadastrado com acesso local, mas não foi possível enviar o e-mail com a senha inicial.`
+            : `Usuário "${formNome}" cadastrado! A senha inicial foi enviada para ${formEmail.trim().toLowerCase()}.`
+        );
+      } else {
+        setSucesso(`Usuário "${formNome}" cadastrado com acesso via Google!`);
+      }
+      setTimeout(() => setSucesso(null), 5000);
       await carregarLista();
     } catch (err: unknown) {
       setErroModal(err instanceof Error ? err.message : "Erro ao cadastrar usuário.");
@@ -598,15 +568,24 @@ export default function GestaoUsuariosPage() {
                       </td>
 
                       <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => abrirModalSenha(u)}
-                          className="w-[118px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg transition-colors cursor-pointer shrink-0"
-                          title={u.possuiSenhaLocal ? "Redefinir ou remover senha local" : "Definir senha local"}
-                        >
-                          <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                          <span>{u.possuiSenhaLocal ? "Redefinir senha" : "Definir senha"}</span>
-                        </button>
+                        {u.provedorAutenticacao === "GOOGLE" ? (
+                          <span
+                            className="inline-flex items-center justify-center px-2.5 py-1 text-[11px] font-medium text-slate-400 bg-slate-50 border border-slate-200/80 rounded-lg"
+                            title="Usuário autenticado exclusivamente via Google"
+                          >
+                            Exclusivo Google
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => abrirModalSenha(u)}
+                            className="w-[118px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg transition-colors cursor-pointer shrink-0"
+                            title={u.possuiSenhaLocal ? "Redefinir ou remover senha local" : "Definir senha local"}
+                          >
+                            <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                            <span>{u.possuiSenhaLocal ? "Redefinir senha" : "Definir senha"}</span>
+                          </button>
+                        )}
                       </td>
 
                       <td className="px-5 py-3.5 text-right whitespace-nowrap">
@@ -641,6 +620,14 @@ export default function GestaoUsuariosPage() {
                 })}
               </tbody>
             </table>
+            <PaginacaoControles
+              page={paginaAtual}
+              totalPages={totalPaginas}
+              totalElements={totalRegistros}
+              onPageChange={setPaginaAtual}
+              carregando={carregandoDados}
+              itemLabel="usuários"
+            />
           </div>
         )}
       </div>
@@ -706,48 +693,52 @@ export default function GestaoUsuariosPage() {
               </div>
 
               <div className="space-y-2">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                      <span>Senha Local</span>
-                      <span className="px-1.5 py-0.5 text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200 rounded-md">
-                        Opcional
-                      </span>
-                    </label>
-                    {formSenhaCadastro.length > 0 && (
-                      <span className="text-[11px] text-slate-400">
-                        {formSenhaCadastro.length}/12 caracteres
-                      </span>
-                    )}
-                  </div>
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="Mínimo de 12 caracteres"
-                    value={formSenhaCadastro}
-                    onChange={(e) => {
-                      setFormSenhaCadastro(e.target.value);
-                      if (!e.target.value) setFormConfirmarSenhaCadastro("");
-                    }}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
-                  />
+                <label className="text-xs font-bold text-slate-700">
+                  Método de Autenticação *
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <label
+                    className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
+                      formProvedor === "GOOGLE"
+                        ? "border-purple-500 bg-purple-50/50"
+                        : "border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="provedorAutenticacao"
+                      value="GOOGLE"
+                      checked={formProvedor === "GOOGLE"}
+                      onChange={() => setFormProvedor("GOOGLE")}
+                      className="text-purple-600 focus:ring-purple-500"
+                    />
+                    <span className="text-xs font-bold text-slate-800">Conta Google</span>
+                  </label>
+                  <label
+                    className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all ${
+                      formProvedor === "LOCAL"
+                        ? "border-purple-500 bg-purple-50/50"
+                        : "border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="provedorAutenticacao"
+                      value="LOCAL"
+                      checked={formProvedor === "LOCAL"}
+                      onChange={() => setFormProvedor("LOCAL")}
+                      className="text-purple-600 focus:ring-purple-500"
+                    />
+                    <span className="text-xs font-bold text-slate-800">Senha Local</span>
+                  </label>
                 </div>
 
-                {formSenhaCadastro.length > 0 && (
-                  <div className="space-y-1 animate-in fade-in duration-150">
-                    <label className="text-xs font-bold text-slate-700">
-                      Confirmar Senha *
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      minLength={12}
-                      autoComplete="new-password"
-                      placeholder="Repita a senha (mínimo de 12 caracteres)"
-                      value={formConfirmarSenhaCadastro}
-                      onChange={(e) => setFormConfirmarSenhaCadastro(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
-                    />
+                {formProvedor === "LOCAL" && (
+                  <div className="p-3 bg-purple-50 border border-purple-200 text-purple-900 rounded-xl text-xs leading-relaxed flex items-start gap-2">
+                    <Mail className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
+                    <span>
+                      A senha inicial será gerada automaticamente pelo sistema e enviada para o e-mail cadastrado.
+                    </span>
                   </div>
                 )}
               </div>
@@ -1074,45 +1065,12 @@ export default function GestaoUsuariosPage() {
             )}
 
             <form onSubmit={handleDefinirSenha} autoComplete="off" className="space-y-4">
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600 leading-relaxed">
-                Defina uma senha para que <strong className="text-slate-800">{usuarioParaSenha.nome}</strong> possa entrar com e-mail e senha. A senha deve ter <strong>no mínimo 12 caracteres</strong>.
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="input-nova-senha" className="text-xs font-bold text-slate-700">
-                  Nova Senha *
-                </label>
-                <input
-                  id="input-nova-senha"
-                  type="password"
-                  required
-                  minLength={12}
-                  autoComplete="new-password"
-                  placeholder="Mínimo de 12 caracteres"
-                  value={novaSenha}
-                  onChange={(e) => setNovaSenha(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
-                />
-                <p className="text-[11px] text-slate-400">
-                  Mínimo de 12 caracteres ({novaSenha.length}/12).
-                </p>
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="input-confirmar-senha" className="text-xs font-bold text-slate-700">
-                  Confirmar Senha *
-                </label>
-                <input
-                  id="input-confirmar-senha"
-                  type="password"
-                  required
-                  minLength={12}
-                  autoComplete="new-password"
-                  placeholder="Repita a senha"
-                  value={confirmarSenha}
-                  onChange={(e) => setConfirmarSenha(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
-                />
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600 leading-relaxed flex items-start gap-2.5">
+                <Mail className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
+                <span>
+                  Uma nova senha será gerada automaticamente pelo sistema e enviada para o e-mail{" "}
+                  <strong className="text-slate-800">{usuarioParaSenha.email}</strong> ({usuarioParaSenha.nome}).
+                </span>
               </div>
 
               <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
@@ -1146,7 +1104,7 @@ export default function GestaoUsuariosPage() {
                     className="flex items-center gap-2 px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
                   >
                     {salvando && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>Salvar Senha</span>
+                    <span>Enviar Nova Senha</span>
                   </button>
                 </div>
               </div>

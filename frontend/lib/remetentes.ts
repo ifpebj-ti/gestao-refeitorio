@@ -2,6 +2,12 @@ import {
   garantirSessaoAtiva,
   tratarSessaoExpiradaSe401,
 } from "./authSession";
+import {
+  PaginaDTO,
+  PaginacaoParams,
+  montarQueryPaginacao,
+  normalizarPagina,
+} from "./paginacao";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api";
 
@@ -46,6 +52,36 @@ export async function listarRemetentes(ativo?: boolean): Promise<RemetenteDTO[]>
   }
 
   return res.json();
+}
+
+export async function listarRemetentesPaginado(
+  ativo?: boolean,
+  params: PaginacaoParams = {}
+): Promise<PaginaDTO<RemetenteDTO>> {
+  const page = params.page ?? 0;
+  const size = params.size ?? 20;
+  const searchParams = montarQueryPaginacao({ page, size, sort: params.sort });
+  if (typeof ativo === "boolean") {
+    searchParams.set("ativo", String(ativo));
+  }
+  const res = await fetch(`${BASE_URL}/remetentes?${searchParams.toString()}`, {
+    headers: obterHeaders(),
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    tratarSessaoExpiradaSe401(res.status);
+    const errorData = await res.json().catch(() => null);
+    throw new Error(
+      errorData?.mensagem ||
+        errorData?.message ||
+        `Erro ao listar remetentes (${res.status})`
+    );
+  }
+
+  const data = await res.json();
+  return normalizarPagina<RemetenteDTO>(data, page, size);
 }
 
 export async function buscarRemetentePorId(id: string): Promise<RemetenteDTO> {

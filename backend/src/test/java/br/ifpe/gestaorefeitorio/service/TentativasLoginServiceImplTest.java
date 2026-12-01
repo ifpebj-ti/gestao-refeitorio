@@ -1,6 +1,7 @@
 package br.ifpe.gestaorefeitorio.service;
 
 import br.ifpe.gestaorefeitorio.exception.LoginBloqueadoException;
+import br.ifpe.gestaorefeitorio.service.TentativasLoginService.ResultadoFalha;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class TentativasLoginServiceImplTest {
 
     private static final String EMAIL = "nutri@ifpe.edu.br";
+    private static final String IP = "200.10.0.1";
+    private static final String OUTRO_IP = "200.10.0.2";
 
     private RelogioAjustavel relogio;
     private TentativasLoginServiceImpl service;
@@ -27,60 +30,100 @@ class TentativasLoginServiceImplTest {
         service = new TentativasLoginServiceImpl(relogio);
     }
 
-    private void falhar(int vezes) {
+    private void falhar(String ip, int vezes) {
         for (int i = 0; i < vezes; i++) {
-            service.registrarFalha(EMAIL);
+            service.registrarFalha(EMAIL, ip);
         }
     }
 
-    @Test
-    void deveBloquearNaQuintaFalhaSeguida() {
-        falhar(4);
-        assertThatCode(() -> service.verificarBloqueio(EMAIL)).doesNotThrowAnyException();
+    private void semBloqueio(String email, String ip) {
+        assertThatCode(() -> service.verificarBloqueio(email, ip)).doesNotThrowAnyException();
+    }
 
-        assertThat(service.registrarFalha(EMAIL)).isTrue();
+    @Test
+    void deveBloquearOIpNaQuintaFalhaSeguida() {
+        falhar(IP, 4);
+        semBloqueio(EMAIL, IP);
+
+        assertThat(service.registrarFalha(EMAIL, IP)).isEqualTo(ResultadoFalha.BLOQUEOU_IP);
 
         LoginBloqueadoException ex = assertThrows(LoginBloqueadoException.class,
-                () -> service.verificarBloqueio(EMAIL));
+                () -> service.verificarBloqueio(EMAIL, IP));
         assertThat(ex.getSegundosRestantes()).isEqualTo(Duration.ofMinutes(15).toSeconds());
+    }
+
+    // O bloqueio direcionado (#507): quem erra de um IP não trava o dono da conta entrando de outro.
+    @Test
+    void bloqueioDeUmIpNaoDeveAfetarOutroIpDaMesmaConta() {
+        falhar(IP, 5);
+
+        semBloqueio(EMAIL, OUTRO_IP);
+        assertThat(service.registrarFalha(EMAIL, OUTRO_IP)).isEqualTo(ResultadoFalha.CONTADA);
+    }
+
+    @Test
+    void falhasEspalhadasEmVariosIpsDevemBloquearAContaParaTodos() {
+        // 4 falhas de cada IP, nunca chegando ao limite por IP.
+        for (int i = 1; i <= 4; i++) {
+            falhar("10.0.0." + i, 4);
+        }
+        assertThat(service.registrarFalha(EMAIL, "10.0.0.5")).isEqualTo(ResultadoFalha.CONTADA);
+        falhar("10.0.0.6", 2);
+        assertThat(service.registrarFalha(EMAIL, "10.0.0.6")).isEqualTo(ResultadoFalha.BLOQUEOU_CONTA);
+
+        assertThrows(LoginBloqueadoException.class, () -> service.verificarBloqueio(EMAIL, "200.0.0.99"));
+        semBloqueio("outro@ifpe.edu.br", "200.0.0.99");
     }
 
     @Test
     void deveLiberarDepoisDeQuinzeMinutos() {
-        falhar(5);
+        falhar(IP, 5);
 
         relogio.avancar(Duration.ofMinutes(15));
 
-        assertThatCode(() -> service.verificarBloqueio(EMAIL)).doesNotThrowAnyException();
-        assertThat(service.registrarFalha(EMAIL)).isFalse();
+        semBloqueio(EMAIL, IP);
+        assertThat(service.registrarFalha(EMAIL, IP)).isEqualTo(ResultadoFalha.CONTADA);
     }
 
     @Test
-    void deveZerarAsFalhasQuandoLoginTemSucesso() {
-        falhar(4);
+    void loginComSucessoDeveZerarSoAsFalhasDaqueleIp() {
+        falhar(IP, 4);
 
-        service.registrarSucesso(EMAIL);
+        service.registrarSucesso(EMAIL, IP);
 
-        assertThat(service.registrarFalha(EMAIL)).isFalse();
-        falhar(3);
-        assertThatCode(() -> service.verificarBloqueio(EMAIL)).doesNotThrowAnyException();
+        assertThat(service.registrarFalha(EMAIL, IP)).isEqualTo(ResultadoFalha.CONTADA);
+        falhar(IP, 3);
+        semBloqueio(EMAIL, IP);
     }
 
     @Test
     void deveDesconsiderarFalhasForaDaJanela() {
-        falhar(4);
+        falhar(IP, 4);
 
         relogio.avancar(Duration.ofMinutes(16));
 
-        assertThat(service.registrarFalha(EMAIL)).isFalse();
-        assertThatCode(() -> service.verificarBloqueio(EMAIL)).doesNotThrowAnyException();
+        assertThat(service.registrarFalha(EMAIL, IP)).isEqualTo(ResultadoFalha.CONTADA);
+        semBloqueio(EMAIL, IP);
     }
 
     @Test
     void deveContarFalhasSeparadamentePorEmail() {
-        falhar(5);
+        falhar(IP, 5);
 
-        assertThatCode(() -> service.verificarBloqueio("outro@ifpe.edu.br")).doesNotThrowAnyException();
+        semBloqueio("outro@ifpe.edu.br", IP);
+    }
+
+    @Test
+    void limparDeveLiberarOEmailEmTodosOsIpsENaContaInteira() {
+        falhar(IP, 5);
+        for (int i = 1; i <= 5; i++) {
+            falhar("10.0.1." + i, 4);
+        }
+
+        service.limpar(EMAIL);
+
+        semBloqueio(EMAIL, IP);
+        semBloqueio(EMAIL, "10.0.1.1");
     }
 
     private static final class RelogioAjustavel extends Clock {

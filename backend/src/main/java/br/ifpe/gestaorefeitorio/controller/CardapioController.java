@@ -10,9 +10,11 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -54,5 +56,20 @@ public class CardapioController {
     @GetMapping("/{id}")
     public CardapioResponseDTO buscar(@PathVariable UUID id) {
         return cardapioService.buscarPorId(id);
+    }
+
+    // Correção do planejamento (#476): sem isso, o único jeito de corrigir era cadastrar de novo,
+    // e a projeção somava o cardápio errado com o certo.
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('NUTRICIONISTA')")
+    public CardapioResponseDTO editar(@PathVariable UUID id, @Valid @RequestBody CardapioRequestDTO request) {
+        return cardapioService.editar(id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('NUTRICIONISTA')")
+    public ResponseEntity<Void> excluir(@PathVariable UUID id) {
+        cardapioService.excluir(id);
+        return ResponseEntity.noContent().build();
     }
 }
