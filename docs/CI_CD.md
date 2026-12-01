@@ -77,8 +77,9 @@ As responsabilidades estão separadas em três workflows:
   cobertura, auditoria de dependências e builds do frontend e backend. Os checks agregadores
   `CI / Required` e `Security / Required` são os gates estáveis exigidos na proteção da branch;
 - **Security** (`security.yml`): roda em pull requests, pushes na `main` e semanalmente; executa
-  Semgrep, Dependency Review, testes de infraestrutura, Trivy, build único das imagens e Cosign.
-  Em pushes, aguarda a CI do mesmo SHA antes de publicar as imagens imutáveis e dispara o CD;
+  Semgrep, Dependency Review, testes de infraestrutura, Trivy, build das imagens, DAST bloqueante
+  em um Compose efêmero e Cosign. Em pushes, aguarda a CI do mesmo SHA antes de publicar as imagens
+  candidatas; o CD só é disparado depois que o DAST também aprova a revisão;
 - **CD / Release** (`cd.yml`): somente pode ser iniciado por `workflow_dispatch`. Valida novamente
   que CI e Security aprovaram o HEAD atual da `main`, promove as imagens já assinadas, executa
   Release Please, gera SBOM/attestation e solicita aprovação do environment `production` antes do
@@ -99,15 +100,21 @@ Os gates preservados são:
    assinadas de forma keyless com Cosign/OIDC e acompanhadas de SBOM SPDX e attestation.
 7. smoke de segurança: após o health check, verifica HTTPS, redirect, headers, cookies, Host/SNI,
    portas internas, endpoints administrativos, WAF e respostas de erro; falha crítica reprova o deploy;
-8. DAST: depois de um deploy bem-sucedido, o OWASP ZAP Baseline verifica a URL HTTPS de produção,
-   armazena os relatórios no artefato `zap-baseline-report` e bloqueia o job para as regras marcadas
-   como `FAIL` em `.zap/rules.tsv`. Alertas não bloqueantes permanecem visíveis no relatório.
+8. DAST pré-release: o OWASP ZAP Baseline verifica uma aplicação efêmera criada pelo próprio
+   workflow com Docker Compose. O resultado integra `Security / Required` e bloqueia o merge e a
+   publicação da release quando uma regra `FAIL` de `.zap/rules-ephemeral.tsv` é encontrada;
+9. monitoramento pós-deploy: depois de um deploy bem-sucedido, o ZAP verifica a URL HTTPS de
+   produção e publica `zap-baseline-production-report`, sem alterar o resultado do deploy já
+   concluído.
 
-Cada imagem é construída uma única vez no workflow Security. O mesmo artefato local é analisado pelo
-Trivy e, somente no push da `main` aprovado pela CI do mesmo SHA, publicado como `sha-<commit>` e
-assinado. O `SECURITY_REFRESH` deriva do identificador da execução e invalida somente a camada que
-executa `apk upgrade`, mantendo em cache as dependências npm/Maven. O download inicial possui
-três tentativas com atualização forçada para tolerar indisponibilidades transitórias do Maven Central.
+As imagens candidatas à release são construídas uma única vez pelo job `Security / Images`. O mesmo
+artefato local é analisado pelo Trivy e, no push da `main` aprovado pela CI do mesmo SHA, publicado
+como `sha-<commit>` e assinado. A promoção dessas imagens para uma release e o deploy só começam
+depois que `Security / Required` confirma também o DAST. O job efêmero possui builds isolados, usados
+exclusivamente pelo ZAP e nunca enviados ao registry. O `SECURITY_REFRESH` deriva do identificador da
+execução e invalida somente a camada que executa `apk upgrade`, mantendo em cache as dependências
+npm/Maven. O download inicial possui retentativas para tolerar indisponibilidades transitórias do
+Maven Central.
 
 O workflow Security também roda toda segunda-feira, capturando vulnerabilidades divulgadas depois
 do merge. O CodeQL permanece habilitado pelo Default Setup do GitHub, sem uma segunda configuração
@@ -174,21 +181,39 @@ quando o teste falha e fica retido por 30 dias.
 
 ## DAST com OWASP ZAP
 
-O job `Security / OWASP ZAP baseline` é disparado pelo CD depois de um deploy de produção concluído.
-Também pode ser iniciado manualmente em **Actions → Security → Run workflow**, com
-`run_dast` habilitado, para analisar a versão que já está implantada. O job não acessa o environment
-protegido `production`, pois analisa somente uma URL pública e não utiliza secrets de deploy. A URL é
-lida exclusivamente da repository variable `PRODUCTION_URL`; assim, a aprovação humana ocorre apenas
-antes do deploy e o DAST começa automaticamente depois de um deploy bem-sucedido.
+### Gate em ambiente efêmero
 
-O scan é passivo e autenticado apenas quando variáveis próprias do ZAP forem configuradas no futuro;
-nenhuma credencial da aplicação é enviada por padrão. As regras de headers, cookies e conteúdo misto
-definidas em `.zap/rules.tsv` bloqueiam a esteira. Os demais alertas são registrados como evidência,
-sem falhar o job, devido à opção `-I`. A action e a imagem do scanner estão fixadas por SHA/digest.
+O job `Security / DAST efêmero obrigatório` depende dos testes de segurança da aplicação e sobe
+PostgreSQL, backend e frontend com `docker-compose.yml` e `docker-compose.dast.yml`. As credenciais
+existem somente durante o job, o JWT é gerado aleatoriamente e nenhum secret de produção é utilizado.
+Os `HEALTHCHECK` das imagens e `docker compose up --wait` garantem que o ZAP só comece depois que os
+três serviços estiverem saudáveis.
 
-Cada execução publica os relatórios HTML, Markdown e JSON no artefato `zap-baseline-report`. Uma
-falha deve ser tratada corrigindo a aplicação ou o proxy. Exceções só podem ser adicionadas ao arquivo
-de regras com justificativa documentada e revisão de segurança.
+O scanner acessa o frontend pela bridge Docker do runner, conforme a orientação oficial para analisar
+uma aplicação executada no host a partir do container do ZAP. As regras em
+`.zap/rules-ephemeral.tsv` bloqueiam regressões pertencentes à aplicação, como ausência de CSP,
+proteção contra clickjacking e conteúdo misto. HSTS, `X-Content-Type-Options` e atributos dos cookies
+permanecem informativos nesse ambiente HTTP, porque sua fonte de verdade é a borda TLS; eles continuam
+obrigatórios no smoke test e no monitoramento de produção.
+
+`Security / Required` depende explicitamente desse job. Portanto, uma falha impede o merge e também
+impede a promoção das imagens para uma release e a execução do CD. Os relatórios do ZAP ficam no
+artefato
+`zap-baseline-ephemeral-report`; os logs do Compose são publicados mesmo em caso de falha. O ambiente,
+a rede e os volumes efêmeros são removidos ao final da execução.
+
+### Monitoramento pós-deploy
+
+O job `Security / Monitor OWASP ZAP em produção` é disparado pelo CD depois de um deploy concluído.
+Também pode ser iniciado manualmente em **Actions → Security → Run workflow**, com `run_dast`
+habilitado. Ele analisa a variável pública `PRODUCTION_URL`, não acessa o environment protegido nem
+utiliza secrets de deploy.
+
+Esse scan mantém as regras completas de `.zap/rules.tsv` e publica os relatórios HTML, Markdown e
+JSON em `zap-baseline-production-report`. Como o bloqueio já ocorreu no ambiente efêmero antes da
+release, o scan posterior é monitoramento contínuo (`fail_action: false`): achados permanecem visíveis
+no relatório e devem gerar correção, mas não tentam reverter nem reprovar um deploy já concluído. A
+action e a imagem do scanner permanecem fixadas por SHA e digest.
 
 ## Deploy e rollback
 
