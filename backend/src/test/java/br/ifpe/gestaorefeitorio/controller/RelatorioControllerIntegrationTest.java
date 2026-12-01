@@ -23,7 +23,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -286,8 +285,11 @@ class RelatorioControllerIntegrationTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF))
-                .andExpect(header().string("Content-Disposition", containsString("attachment")))
-                .andExpect(header().string("Content-Disposition", containsString(".pdf")))
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"relatorio-mensal-2026-01-01-a-2026-01-31.pdf\"; "
+                                + "filename*=UTF-8''relatorio-mensal-2026-01-01-a-2026-01-31.pdf"))
+                .andExpect(header().stringValues("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().stringValues("Cache-Control", "no-store"))
                 .andReturn();
 
         assertThat(resultado.getResponse().getContentAsByteArray()).isNotEmpty();
@@ -307,8 +309,11 @@ class RelatorioControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .andExpect(header().string("Content-Disposition", containsString("attachment")))
-                .andExpect(header().string("Content-Disposition", containsString(".xlsx")))
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"relatorio-mensal-2026-01-01-a-2026-01-31.xlsx\"; "
+                                + "filename*=UTF-8''relatorio-mensal-2026-01-01-a-2026-01-31.xlsx"))
+                .andExpect(header().stringValues("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().stringValues("Cache-Control", "no-store"))
                 .andReturn();
 
         assertThat(resultado.getResponse().getContentAsByteArray()).isNotEmpty();
