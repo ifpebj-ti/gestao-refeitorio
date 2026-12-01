@@ -268,7 +268,8 @@ Os valores ficam no `.env`, que não é versionado. O modelo é o [.env.example]
   - Os dois logins (Google e local) gravam o JWT no cookie `token` (`HttpOnly`) e emitem o cookie `XSRF-TOKEN`. O `GET /api/auth/me` autenticado também emite o `XSRF-TOKEN`, para restaurar a sessão numa aba nova.
   - Uma requisição que altera dados e se autentica só pelo cookie precisa enviar o cabeçalho `X-XSRF-TOKEN` com o valor do cookie `XSRF-TOKEN`. Sem ele, ou com outro valor, a resposta é 403. Chamadas com `Authorization: Bearer` não são afetadas.
   - O `XSRF-TOKEN` é o único cookie sem `HttpOnly`, porque o frontend precisa lê-lo. Ele não autentica ninguém sozinho, é trocado a cada login e só é emitido para quem está autenticado ou acabou de fazer login.
-  - Em produção, os cookies são `SameSite=Lax` e `Secure`.
+  - O cookie `token` é `SameSite=Strict`: o navegador não o envia em requisições vindas de outro site. O `XSRF-TOKEN` continua `SameSite=Lax`. Em produção, os dois são `Secure`.
+  - Só o cookie `token` autentica. O nome antigo `jwt_token` não é mais aceito.
 - Duração e encerramento da sessão:
   - A sessão da COZINHA dura 12 horas, e a dos demais perfis, 24 horas. O cookie `token` dura o mesmo que o token.
   - O logout encerra só a sessão do aparelho que saiu. Outros aparelhos logados na mesma conta continuam.

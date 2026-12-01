@@ -112,6 +112,7 @@ class AuthControllerIntegrationTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(cookie().httpOnly("token", true))
+                .andExpect(cookie().sameSite("token", "Strict"))
                 .andExpect(cookie().secure("token", false))
                 .andExpect(cookie().secure("XSRF-TOKEN", false));
     }

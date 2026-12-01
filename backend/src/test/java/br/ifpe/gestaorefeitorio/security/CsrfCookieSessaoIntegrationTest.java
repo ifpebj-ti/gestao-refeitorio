@@ -64,11 +64,18 @@ class CsrfCookieSessaoIntegrationTest {
     @MockitoBean
     private GoogleTokenValidator googleTokenValidator;
 
+    @Autowired
+    private JwtService jwtService;
+
     private String criarNutricionista() {
+        return criarContaLocal(Perfil.NUTRICIONISTA);
+    }
+
+    private String criarContaLocal(Perfil perfil) {
         Usuario usuario = new Usuario();
-        usuario.setNome("Nutricionista Sessão");
+        usuario.setNome("Conta Sessão " + perfil);
         usuario.setEmail("sessao-" + UUID.randomUUID() + "@ifpe.edu.br");
-        usuario.setPerfil(Perfil.NUTRICIONISTA);
+        usuario.setPerfil(perfil);
         usuario.setAtivo(true);
         usuario.setSenhaHash(passwordEncoder.encode(SENHA));
         usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
@@ -115,7 +122,8 @@ class CsrfCookieSessaoIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isNotEmpty())
                 .andExpect(cookie().httpOnly("token", true))
-                .andExpect(cookie().sameSite("token", "Lax"))
+                .andExpect(cookie().sameSite("token", "Strict"))
+                .andExpect(cookie().maxAge("token", (int) jwtService.validadePara("NUTRICIONISTA").toSeconds()))
                 .andExpect(cookie().exists("XSRF-TOKEN"))
                 .andExpect(cookie().httpOnly("XSRF-TOKEN", false))
                 .andExpect(cookie().sameSite("XSRF-TOKEN", "Lax"))
@@ -136,9 +144,47 @@ class CsrfCookieSessaoIntegrationTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(cookie().httpOnly("token", true))
+                .andExpect(cookie().sameSite("token", "Strict"))
+                .andExpect(cookie().maxAge("token", (int) jwtService.validadePara("NUTRICIONISTA").toSeconds()))
                 .andExpect(cookie().exists("XSRF-TOKEN"))
                 .andExpect(cookie().httpOnly("XSRF-TOKEN", false))
                 .andExpect(cookie().sameSite("XSRF-TOKEN", "Lax"));
+    }
+
+    @Test
+    void cookieDaCozinhaDeveDurarOMesmoQueOTokenDoPerfil() throws Exception {
+        MockHttpServletResponse resposta = loginLocal(criarContaLocal(Perfil.COZINHA));
+
+        Cookie sessao = resposta.getCookie("token");
+        assertThat(sessao).isNotNull();
+        assertThat(sessao.getMaxAge()).isEqualTo((int) jwtService.validadePara("COZINHA").toSeconds());
+        // A sessão da cozinha é mais curta que a dos demais perfis (#460).
+        assertThat(sessao.getMaxAge()).isLessThan((int) jwtService.validadePara("NUTRICIONISTA").toSeconds());
+        assertThat(sessao.getAttribute("SameSite")).isEqualTo("Strict");
+    }
+
+    @Test
+    void logoutDeveApagarOCookieComOsMesmosAtributos() throws Exception {
+        Cookie sessao = loginLocal(criarNutricionista()).getCookie("token");
+
+        mockMvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + sessao.getValue()))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().value("token", ""))
+                .andExpect(cookie().maxAge("token", 0))
+                .andExpect(cookie().httpOnly("token", true))
+                .andExpect(cookie().sameSite("token", "Strict"))
+                .andExpect(cookie().path("token", "/"));
+    }
+
+    @Test
+    void cookieLegadoJwtTokenNaoDeveAutenticar() throws Exception {
+        String token = loginLocal(criarNutricionista()).getCookie("token").getValue();
+
+        // Mesmo JWT válido: só o nome do cookie muda (#461).
+        mockMvc.perform(get("/api/auth/me").cookie(new Cookie("jwt_token", token)))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/auth/me").cookie(new Cookie("token", token)))
+                .andExpect(status().isOk());
     }
 
     @Test
