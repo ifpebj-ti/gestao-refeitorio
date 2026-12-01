@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.24.1](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.24.0...gestao-refeitorio-v0.24.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* adiciona cabeçalhos seguros aos downloads ([ccbcf36](https://github.com/ifpebj-ti/gestao-refeitorio/commit/ccbcf36d35dbe8bd0c1548cab22767f84773c431))
+* adiciona cabeçalhos seguros aos downloads de relatórios, documentos e fotos [#492](https://github.com/ifpebj-ti/gestao-refeitorio/issues/492) ([00d9acd](https://github.com/ifpebj-ti/gestao-refeitorio/commit/00d9acd69eb446f14273c1cb901289e62c28dbde))
+* limita o período das consultas a 366 dias e a datas entre 2020 e o ano seguinte [#478](https://github.com/ifpebj-ti/gestao-refeitorio/issues/478) ([17d9caa](https://github.com/ifpebj-ti/gestao-refeitorio/commit/17d9caa8b367a0acb710876b290cd404ed069571))
+* limita períodos de relatórios e datas aceitas nas consultas ([9ce67c9](https://github.com/ifpebj-ti/gestao-refeitorio/commit/9ce67c9f9a9e8a49cd36e1c5d7146acf04dc67a3))
+
 ## [0.24.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.23.1...gestao-refeitorio-v0.24.0) (2026-12-01)
 
 
