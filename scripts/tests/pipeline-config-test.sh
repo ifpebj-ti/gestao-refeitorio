@@ -21,6 +21,7 @@ readonly badge_generator="${project_dir}/scripts/generate-coverage-badges.mjs"
 readonly badge_publisher="${project_dir}/scripts/publish-coverage-badges.sh"
 readonly workflow_waiter="${project_dir}/scripts/wait-for-workflow.sh"
 readonly deploy_script="${project_dir}/scripts/deploy-remote.sh"
+readonly pr_validator="${project_dir}/scripts/validate-pr-metadata.sh"
 readonly deploy_proxy_script="${project_dir}/scripts/deploy-proxy.sh"
 readonly readme="${project_dir}/README.md"
 readonly zap_rules="${project_dir}/.zap/rules.tsv"
@@ -45,6 +46,19 @@ assert_file_contains "$security" "name: Security"
 assert_file_contains "$cd" "name: CD / Release"
 assert_file_contains "$ci" "name: CI / Required"
 assert_file_contains "$security" "name: Security / Required"
+assert_file_contains "$security" "name: Security / Governança do PR"
+assert_file_contains "$security" 'cron: "0 6 * * *"'
+assert_file_contains "$project_dir/backend/src/main/resources/application.yml" "validate-on-migrate: true"
+assert_file_contains "$project_dir/scripts/deploy-remote.sh" "FlywayValidateMain"
+assert_file_contains "$project_dir/backend/src/main/resources/application-prod.yml" 'username: ${DB_RUNTIME_USER}'
+assert_file_contains "$project_dir/backend/src/main/resources/application-prod.yml" 'user: ${DB_MIGRATION_USER}'
+assert_file_contains "$project_dir/docker-compose.prod.yml" "ssl=on"
+assert_file_contains "$project_dir/docs/OBSERVABILIDADE.md" "SECURITY_READ_ANOMALY"
+assert_file_contains "$security" "scripts/validate-pr-metadata.sh"
+assert_file_contains "$security" "needs: [governance, application, images]"
+assert_file_contains "$pr_validator" "Closes #n, Fixes #n ou Refs #n"
+assert_file_contains "$pr_validator" "release-please--branches--"
+assert_file_contains "$contributing" '| `feat/` |'
 assert_file_contains "$security" 'gh workflow run cd.yml --ref main -f source_sha="$GITHUB_SHA"'
 assert_file_contains "$security" '--repo "$GITHUB_REPOSITORY"'
 assert_file_contains "$cd" 'gh workflow run security.yml --ref main -f run_dast=true'

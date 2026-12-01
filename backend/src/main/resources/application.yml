@@ -2,9 +2,9 @@ spring:
   application:
     name: estoque-cozinha
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:estoque_cozinha}
-    username: ${DB_USER:postgres}
-    password: ${DB_PASSWORD:postgres}
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:estoque_cozinha}?sslmode=${DB_SSLMODE:prefer}
+    username: ${DB_RUNTIME_USER:${DB_USER:postgres}}
+    password: ${DB_RUNTIME_PASSWORD:${DB_PASSWORD:postgres}}
   jpa:
     hibernate:
       ddl-auto: validate # schema é controlado pelo Flyway, não pelo Hibernate
@@ -12,7 +12,10 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
-    validate-on-migrate: false
+    # Drift, checksum divergente ou migration inválida devem impedir a inicialização.
+    validate-on-migrate: true
+    user: ${DB_MIGRATION_USER:${DB_USER:postgres}}
+    password: ${DB_MIGRATION_PASSWORD:${DB_PASSWORD:postgres}}
   servlet:
     multipart:
       # Limite próprio (5MB) validado em MovimentacaoFotoServiceImpl; isso só evita que o
@@ -52,6 +55,11 @@ app:
   # Requisições por minuto de cada usuário autenticado; acima disso, 429 com Retry-After (#487).
   limite-requisicoes:
     por-minuto: ${LIMITE_REQUISICOES_POR_MINUTO:300}
+  monitoramento-leitura:
+    janela-segundos: ${MONITORAMENTO_LEITURA_JANELA_SEGUNDOS:60}
+    limite-leituras: ${MONITORAMENTO_LEITURA_LIMITE:60}
+    limite-recursos-distintos: ${MONITORAMENTO_ENUMERACAO_LIMITE:20}
+    responsavel: ${MONITORAMENTO_ALERTA_RESPONSAVEL:DevSecOps}
 
 google:
   oauth:

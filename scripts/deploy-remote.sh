@@ -142,6 +142,15 @@ export IMAGE_TAG="$new_tag"
 verify_image_signature "ghcr.io/ifpebj-ti/gestao-refeitorio-frontend:${IMAGE_TAG}"
 verify_image_signature "ghcr.io/ifpebj-ti/gestao-refeitorio-backend:${IMAGE_TAG}"
 compose pull backend frontend
+
+echo "Validando histórico e checksums Flyway antes de trocar os containers."
+compose run --rm --no-deps \
+  --entrypoint java \
+  backend \
+  -Dloader.main=br.ifpe.gestaorefeitorio.FlywayValidateMain \
+  -cp app.jar \
+  org.springframework.boot.loader.launch.PropertiesLauncher
+
 schema_before="$(flyway_version)"
 echo "Versão do Flyway antes do deploy: ${schema_before:-desconhecida}."
 containers_switch_started=true

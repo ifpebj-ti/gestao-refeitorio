@@ -11,7 +11,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "0 6 * * 1"
+    - cron: "0 6 * * *"
   workflow_dispatch:
     inputs:
       run_dast:
@@ -30,6 +30,25 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
+  governance:
+    name: Security / Governança do PR
+    if: >-
+      !(github.event_name == 'workflow_dispatch' && inputs.run_dast)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Validate PR title, branch and issue link
+        if: github.event_name == 'pull_request'
+        env:
+          PR_ACTOR: ${{ github.actor }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BRANCH: ${{ github.head_ref }}
+        run: bash scripts/validate-pr-metadata.sh
+
   application:
     name: Security / Application
     if: >-
@@ -221,7 +240,7 @@ jobs:
     if: >-
       always() &&
       !(github.event_name == 'workflow_dispatch' && inputs.run_dast)
-    needs: [application, images]
+    needs: [governance, application, images]
     runs-on: ubuntu-24.04
     permissions:
       actions: write
@@ -231,9 +250,10 @@ jobs:
         env:
           APPLICATION_RESULT: ${{ needs.application.result }}
           IMAGES_RESULT: ${{ needs.images.result }}
+          GOVERNANCE_RESULT: ${{ needs.governance.result }}
         run: |
-          [[ "$APPLICATION_RESULT" == success && "$IMAGES_RESULT" == success ]] || {
-            echo "Gates de segurança falharam: application=$APPLICATION_RESULT images=$IMAGES_RESULT" >&2
+          [[ "$GOVERNANCE_RESULT" == success && "$APPLICATION_RESULT" == success && "$IMAGES_RESULT" == success ]] || {
+            echo "Gates de segurança falharam: governance=$GOVERNANCE_RESULT application=$APPLICATION_RESULT images=$IMAGES_RESULT" >&2
             exit 1
           }
 

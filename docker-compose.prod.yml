@@ -10,8 +10,23 @@ services:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
+      DB_MIGRATION_USER: ${DB_MIGRATION_USER}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD}
+      DB_RUNTIME_USER: ${DB_RUNTIME_USER}
+      DB_RUNTIME_PASSWORD: ${DB_RUNTIME_PASSWORD}
+    entrypoint: ["/bin/sh", "/usr/local/bin/postgres-tls-entrypoint.sh"]
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/var/lib/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/var/lib/postgresql/tls/server.key
     volumes:
       - db_data:/var/lib/postgresql/data
+      - ./postgres/postgres-tls-entrypoint.sh:/usr/local/bin/postgres-tls-entrypoint.sh:ro
+      - ${POSTGRES_TLS_DIR:-/opt/gestao-refeitorio/postgres-tls}:/run/postgres-tls:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER}"]
       interval: 5s
@@ -34,6 +49,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: prod
       APP_VERSION: ${IMAGE_TAG}
+      DB_SSLMODE: ${DB_SSLMODE:-require}
     deploy:
       resources:
         limits:

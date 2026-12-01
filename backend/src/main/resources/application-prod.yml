@@ -28,3 +28,14 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+spring:
+  datasource:
+    # Produção exige TLS e uma credencial sem ownership/DDL.
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}?sslmode=${DB_SSLMODE:require}
+    username: ${DB_RUNTIME_USER}
+    password: ${DB_RUNTIME_PASSWORD}
+  flyway:
+    # Somente esta identidade possui ownership do schema e executa migrations.
+    user: ${DB_MIGRATION_USER}
+    password: ${DB_MIGRATION_PASSWORD}
+    validate-on-migrate: true
