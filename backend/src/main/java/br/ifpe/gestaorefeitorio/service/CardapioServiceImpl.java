@@ -7,7 +7,6 @@ import br.ifpe.gestaorefeitorio.dto.ItemCardapioResponseDTO;
 import br.ifpe.gestaorefeitorio.dto.ProjecaoConsumoDTO;
 import br.ifpe.gestaorefeitorio.exception.CardapioJaCadastradoException;
 import br.ifpe.gestaorefeitorio.exception.CardapioNaoEncontradoException;
-import br.ifpe.gestaorefeitorio.exception.PeriodoInvalidoException;
 import br.ifpe.gestaorefeitorio.exception.ProdutoNaoEncontradoException;
 import br.ifpe.gestaorefeitorio.exception.ProdutoRepetidoNoCardapioException;
 import br.ifpe.gestaorefeitorio.model.Cardapio;
@@ -151,9 +150,7 @@ public class CardapioServiceImpl implements CardapioService {
     @Override
     @Transactional(readOnly = true)
     public List<ProjecaoConsumoDTO> projetarConsumoPorPeriodo(LocalDate dataInicio, LocalDate dataFim) {
-        if (dataFim.isBefore(dataInicio)) {
-            throw new PeriodoInvalidoException();
-        }
+        Periodos.validarConsulta(dataInicio, dataFim);
         return itemCardapioRepository.projetarConsumoPorPeriodo(dataInicio, dataFim).stream()
                 .map(projecao -> new ProjecaoConsumoDTO(projecao.produtoId(), projecao.produtoNome(),
                         comEscalaDeQuantidade(projecao.quantidadeEstimada())))

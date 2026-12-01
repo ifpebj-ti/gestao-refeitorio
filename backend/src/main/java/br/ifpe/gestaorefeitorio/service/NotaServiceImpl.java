@@ -15,7 +15,6 @@ import br.ifpe.gestaorefeitorio.exception.MovimentacoesRepetidasException;
 import br.ifpe.gestaorefeitorio.exception.NotaJaCadastradaException;
 import br.ifpe.gestaorefeitorio.exception.NotaNaoEncontradaException;
 import br.ifpe.gestaorefeitorio.exception.NotaNaoPendenteException;
-import br.ifpe.gestaorefeitorio.exception.PeriodoInvalidoException;
 import br.ifpe.gestaorefeitorio.exception.RemetenteInativoException;
 import br.ifpe.gestaorefeitorio.exception.RemetenteNaoEncontradoException;
 import br.ifpe.gestaorefeitorio.model.Movimentacao;
@@ -186,10 +185,9 @@ public class NotaServiceImpl implements NotaService {
         return paraDTO(notaRepository.findById(id).orElseThrow(() -> new NotaNaoEncontradaException(id)));
     }
 
+    // Filtros opcionais: confere só as datas informadas, sem limite de intervalo (#478).
     private static void validarPeriodo(LocalDate dataInicio, LocalDate dataFim) {
-        if (dataInicio != null && dataFim != null && dataFim.isBefore(dataInicio)) {
-            throw new PeriodoInvalidoException();
-        }
+        Periodos.validarFiltro(dataInicio, dataFim);
     }
 
     private Nota buscarPendente(UUID id, String operacao) {
