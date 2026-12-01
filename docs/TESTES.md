@@ -32,11 +32,11 @@ DTOs, entidades, exceptions e controllers **continuam medidos**.
 
 ## Cobertura atual
 
-Medição de **01/12/2026**, após a #478 (673 testes, 0 falhas):
+Medição de **01/12/2026**, após a #492 (678 testes, 0 falhas):
 
 | Pacote | Linhas cobertas | Cobertura |
 |---|---|---|
-| controller | 144 / 148 | 97,3% |
+| controller | 150 / 154 | 97,4% |
 | service | 1283 / 1316 | 97,5% |
 | security | 215 / 229 | 93,9% |
 | exception | 113 / 121 | 93,4% |
@@ -45,7 +45,7 @@ Medição de **01/12/2026**, após a #478 (673 testes, 0 falhas):
 | repository | 82 / 82 | 100% |
 | model e model.enums | 51 / 52 | 98,1% |
 | pacote raiz (`FlywayValidateMain`) | 0 / 28 | 0% |
-| **Total** | **1981 / 2074** | **95,5%** |
+| **Total** | **1987 / 2080** | **95,5%** |
 
 Evolução:
 
@@ -75,6 +75,7 @@ Evolução:
 | Após a unicidade de produtos por nome normalizado (#472), com o teste da migration V35 | 96,8% |
 | Após os limites de grandeza do cardápio e a projeção com escala fixa (#477) | 96,8% |
 | Após o limite de período nas consultas (#478). A queda vem do `FlywayValidateMain` (#538), um ponto de entrada executável ainda sem teste | 95,5% |
+| Após os cabeçalhos seguros nos downloads (#492) | 95,5% |
 
 Na #361, o fluxo de alertas de estoque baixo e de validade (`AlertaEstoqueBaixoJob`, `AlertaValidadeJob` e `NotificacaoEmailServiceImpl`), que não tinha teste nenhum, passou a ter 100% de cobertura de linhas.
 

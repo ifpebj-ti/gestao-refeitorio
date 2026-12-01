@@ -122,6 +122,10 @@ class NotaDocumentoIntegrationTest {
                         .header("Authorization", "Bearer " + tokenNutricionista))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "application/pdf"))
+                .andExpect(header().string("Content-Disposition", "inline; filename=\"nota-" + nota.getId()
+                        + ".pdf\"; filename*=UTF-8''nota-" + nota.getId() + ".pdf"))
+                .andExpect(header().stringValues("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().stringValues("Cache-Control", "no-store"))
                 .andExpect(content().bytes(PDF));
     }
 

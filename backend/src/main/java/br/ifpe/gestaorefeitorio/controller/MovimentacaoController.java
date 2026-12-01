@@ -70,9 +70,8 @@ public class MovimentacaoController {
     @PreAuthorize("hasAnyRole('COZINHA', 'NUTRICIONISTA')")
     public ResponseEntity<byte[]> buscarFoto(@PathVariable UUID id, @AuthenticationPrincipal Usuario usuario) {
         MovimentacaoFoto foto = movimentacaoFotoService.buscarPorMovimentacao(id, usuario);
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(foto.getContentType()))
-                .body(foto.getConteudo());
+        String nomeArquivo = "movimentacao-" + id + "-foto." + Downloads.extensao(foto.getContentType());
+        return Downloads.inline(foto.getConteudo(), MediaType.parseMediaType(foto.getContentType()), nomeArquivo);
     }
 
 

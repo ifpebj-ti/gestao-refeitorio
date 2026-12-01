@@ -5,7 +5,6 @@ import br.ifpe.gestaorefeitorio.dto.RelatorioMensalItemDTO;
 import br.ifpe.gestaorefeitorio.service.RelatorioService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,7 +34,7 @@ public class RelatorioController {
     }
 
     // Endpoint dedicado por formato (não um único endpoint genérico com parâmetro
-    // "formato") — CLAUDE.md seção 9. Mesmo RBAC do relatório em JSON (US20/#163).
+    // "formato"). Mesmo RBAC do relatório em JSON (US20/#163).
     @GetMapping("/mensal/pdf")
     @PreAuthorize("hasRole('NUTRICIONISTA')")
     public ResponseEntity<byte[]> relatorioMensalPdf(
@@ -43,10 +42,7 @@ public class RelatorioController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim) {
         byte[] pdf = relatorioService.exportarRelatorioMensalPdf(dataInicio, dataFim);
         String nomeArquivo = "relatorio-mensal-" + dataInicio + "-a-" + dataFim + ".pdf";
-        return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + nomeArquivo)
-                .body(pdf);
+        return Downloads.anexo(pdf, MediaType.APPLICATION_PDF, nomeArquivo);
     }
 
     @GetMapping("/mensal/excel")
@@ -56,10 +52,8 @@ public class RelatorioController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim) {
         byte[] excel = relatorioService.exportarRelatorioMensalExcel(dataInicio, dataFim);
         String nomeArquivo = "relatorio-mensal-" + dataInicio + "-a-" + dataFim + ".xlsx";
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + nomeArquivo)
-                .body(excel);
+        return Downloads.anexo(excel,
+                MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), nomeArquivo);
     }
 
     // Dados agregados por dia pro gráfico de consumo (US21/#166) — produtoId opcional filtra

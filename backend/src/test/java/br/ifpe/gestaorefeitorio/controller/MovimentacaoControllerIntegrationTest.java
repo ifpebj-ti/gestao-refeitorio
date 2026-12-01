@@ -529,6 +529,11 @@ class MovimentacaoControllerIntegrationTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "image/jpeg"))
+                .andExpect(header().string("Content-Disposition", "inline; filename=\"movimentacao-"
+                        + movimentacao.getId() + "-foto.jpg\"; filename*=UTF-8''movimentacao-"
+                        + movimentacao.getId() + "-foto.jpg"))
+                .andExpect(header().stringValues("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().stringValues("Cache-Control", "no-store"))
                 .andExpect(content -> assertArrayEquals(bytesOriginais, content.getResponse().getContentAsByteArray()));
     }
 
