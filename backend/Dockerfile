@@ -1,4 +1,4 @@
-FROM maven:3.9-eclipse-temurin-26-alpine@sha256:4c85d516dd8c7e50d49a403d604e565e0dbb09a790186fe3245725d313ae7cb9 AS build
+FROM maven:3.10.0-eclipse-temurin-27-alpine@sha256:54fd3b7b7032df11882c13099c99bbd39fccd65256221d5468fc3d04f6b7d949 AS build
 WORKDIR /app
 COPY pom.xml .
 RUN --mount=type=cache,target=/root/.m2,sharing=locked \
@@ -22,7 +22,7 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked \
     exit 1
 
 # Agente OpenTelemetry (#314): versão e checksum fixos; só é carregado se JAVA_TOOL_OPTIONS o ativar.
-FROM maven:3.9-eclipse-temurin-26-alpine@sha256:4c85d516dd8c7e50d49a403d604e565e0dbb09a790186fe3245725d313ae7cb9 AS otel-agent
+FROM maven:3.10.0-eclipse-temurin-27-alpine@sha256:54fd3b7b7032df11882c13099c99bbd39fccd65256221d5468fc3d04f6b7d949 AS otel-agent
 ARG OTEL_AGENT_VERSION=2.33.1
 ARG OTEL_AGENT_SHA256=e43a270df53c6f423e0ab157be9c27ccc01d5dc3232e162fe54777573db2f149
 RUN wget -q -O /opentelemetry-javaagent.jar \
