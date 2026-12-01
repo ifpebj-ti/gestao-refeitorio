@@ -1,0 +1,18 @@
+# Overlay exclusivo do DAST efêmero da pipeline. Não deve ser usado em produção.
+services:
+  backend:
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      APP_VERSION: dast-efemero
+
+  frontend:
+    ports:
+      - "3000:3000"
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+    environment:
+      NODE_ENV: production
