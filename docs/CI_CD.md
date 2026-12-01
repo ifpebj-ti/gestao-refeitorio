@@ -256,7 +256,9 @@ deploy à branch protegida `main`. Cadastre:
 
 `*_SSH_KNOWN_HOSTS` deve conter a chave do host previamente conferida; não use descoberta por
 `ssh-keyscan` durante o deploy. No servidor, `/opt/gestao-refeitorio/.env` deve existir com os
-segredos da aplicação. Se os pacotes GHCR forem privados, faça `docker login ghcr.io` no host com
+segredos da aplicação. O usuário de deploy precisa executar sem senha somente o comando
+`sudo -n bash /opt/gestao-refeitorio/deploy-proxy.sh`, usado para instalar e, se necessário, restaurar
+a configuração do proxy. Se os pacotes GHCR forem privados, faça `docker login ghcr.io` no host com
 uma credencial somente de leitura.
 
 Sem `RELEASE_PLEASE_TOKEN`, o workflow usa `GITHUB_TOKEN` como fallback, mas o GitHub não dispara

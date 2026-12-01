@@ -21,6 +21,7 @@ readonly badge_generator="${project_dir}/scripts/generate-coverage-badges.mjs"
 readonly badge_publisher="${project_dir}/scripts/publish-coverage-badges.sh"
 readonly workflow_waiter="${project_dir}/scripts/wait-for-workflow.sh"
 readonly deploy_script="${project_dir}/scripts/deploy-remote.sh"
+readonly deploy_proxy_script="${project_dir}/scripts/deploy-proxy.sh"
 readonly readme="${project_dir}/README.md"
 readonly zap_rules="${project_dir}/.zap/rules.tsv"
 readonly codeowners="${project_dir}/.github/CODEOWNERS"
@@ -86,6 +87,7 @@ assert_file_contains "$readme" "actions/workflows/security.yml"
 assert_file_contains "$readme" "actions/workflows/cd.yml"
 
 assert_file_contains "$security" "scripts/tests/deploy-remote-test.sh"
+assert_file_contains "$security" "scripts/tests/deploy-proxy-test.sh"
 assert_file_contains "$security" "scripts/tests/coverage-badges-test.sh"
 assert_file_contains "$security" "scripts/tests/workflow-wait-test.sh"
 assert_file_contains "$security" "scripts/tests/nginx-config-test.sh"
@@ -123,8 +125,12 @@ assert_file_contains "$cd" "cd.yml@refs/heads/main"
 assert_file_contains "$deploy_script" ".github/workflows/cd.yml@refs/heads/main"
 if grep -Fq 'tag=sha-' "$cd"; then fail "deploy ainda possui fallback para imagem sha-*"; fi
 assert_file_contains "$cd" "scripts/deploy-remote.sh"
+assert_file_contains "$cd" "scripts/deploy-proxy.sh"
 assert_file_contains "$cd" "infra/nginx"
 assert_file_contains "$cd" 'bash /opt/gestao-refeitorio/deploy-remote.sh'
+assert_file_contains "$cd" 'sudo -n bash /opt/gestao-refeitorio/deploy-proxy.sh'
+assert_file_contains "$deploy_proxy_script" 'up -d --force-recreate proxy'
+assert_file_contains "$deploy_proxy_script" 'Configuração anterior do proxy restaurada.'
 assert_file_contains "$cd" "environment:"
 assert_file_contains "$cd" "name: production"
 assert_file_contains "$cd" "Run production security smoke tests"
