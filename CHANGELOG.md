@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.1](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.23.0...gestao-refeitorio-v0.23.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **cd:** aplicar configuração do proxy no deploy ([1435f11](https://github.com/ifpebj-ti/gestao-refeitorio/commit/1435f1176de591e5403bacc2d4d1e7e77f175d5a))
+* **cd:** aplicar configuração do proxy no deploy ([1193464](https://github.com/ifpebj-ti/gestao-refeitorio/commit/1193464cc2888b3cf7214b85e1a5e72b23f12fe7))
+
 ## [0.23.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.22.0...gestao-refeitorio-v0.23.0) (2026-11-30)
 
 
