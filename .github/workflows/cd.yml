@@ -258,6 +258,7 @@ jobs:
             docker-compose.prod.yml \
             docker-compose.observabilidade.yml \
             scripts/backup-postgres.sh \
+            scripts/deploy-proxy.sh \
             scripts/deploy-remote.sh \
             "$USER@$HOST:/opt/gestao-refeitorio/"
           scp -r -i ~/.ssh/deploy_key infra/nginx \
@@ -271,6 +272,16 @@ jobs:
         run: >-
           ssh -i ~/.ssh/deploy_key "$USER@$HOST"
           "bash /opt/gestao-refeitorio/deploy-remote.sh '$IMAGE_TAG' docker-compose.prod.yml"
+
+      - name: Apply and validate edge proxy with rollback
+        env:
+          HOST: ${{ secrets.PRODUCTION_HOST }}
+          USER: ${{ secrets.PRODUCTION_USER }}
+        run: >-
+          ssh -i ~/.ssh/deploy_key "$USER@$HOST"
+          "sudo -n bash /opt/gestao-refeitorio/deploy-proxy.sh
+          /opt/gestao-refeitorio/nginx
+          /opt/gestao-refeitorio-proxy"
 
       - name: Run production security smoke tests
         env:

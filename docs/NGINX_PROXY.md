@@ -115,7 +115,8 @@ Antes de aplicar uma mudança, compare cada arquivo próprio com a VM:
 ```bash
 cd /opt/gestao-refeitorio
 sudo diff -u /opt/gestao-refeitorio-proxy/nginx.waf.conf nginx/nginx.waf.conf || true
-sudo diff -u /opt/gestao-refeitorio-proxy/modsec-exclusoes.conf nginx/modsec-exclusions.conf || true
+sudo diff -u /opt/gestao-refeitorio-proxy/modsec-exclusions.conf nginx/modsec-exclusions.conf || true
+sudo diff -u /opt/gestao-refeitorio-proxy/custom-rules.conf nginx/custom-rules.conf || true
 sudo diff -u /opt/gestao-refeitorio-proxy/docker-compose.yml nginx/docker-compose.yml || true
 ```
 
@@ -124,57 +125,36 @@ em inglês do arquivo de exclusões e a explicitação dos parâmetros TLS e de 
 
 ## Aplicação na VM
 
-Execute somente depois de a pipeline e a revisão do PR concluírem com sucesso:
+O CD copia o candidato para `/opt/gestao-refeitorio/nginx` e, depois de atualizar a aplicação,
+executa `scripts/deploy-proxy.sh` com `sudo -n`. O script valida o candidato sem alterar a borda ativa,
+salva os arquivos atuais em `/opt/gestao-refeitorio-proxy-backups/<timestamp>`, instala todos os
+arquivos versionados, recria somente o serviço `proxy` e verifica o Nginx e o `/healthz` HTTPS. Se
+qualquer etapa falhar, a configuração anterior é restaurada automaticamente.
+
+Para repetir manualmente a mesma operação:
 
 ```bash
-# O deploy de uma release disponibiliza estes arquivos sem alterar o proxy ativo.
-source_dir=/opt/gestao-refeitorio/nginx
-target_dir=/opt/gestao-refeitorio-proxy
-
-# Valida o candidato usando os certificados e a rede já existentes na VM.
-cd "$source_dir"
-sudo docker compose config --quiet
-sudo docker compose run --rm --no-deps proxy nginx -t
-
-stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-backup_dir="/opt/gestao-refeitorio-proxy/backups/$stamp"
-sudo install -d -m 750 "$backup_dir"
-
-for file in docker-compose.yml nginx.waf.conf modsec-exclusoes.conf; do
-  if sudo test -f "/opt/gestao-refeitorio-proxy/$file"; then
-    sudo cp -a "/opt/gestao-refeitorio-proxy/$file" "$backup_dir/"
-  fi
-done
-
-sudo install -m 640 "$source_dir/docker-compose.yml" "$target_dir/docker-compose.yml"
-sudo install -m 640 "$source_dir/nginx.waf.conf" "$target_dir/nginx.waf.conf"
-sudo install -m 640 "$source_dir/modsec-exclusions.conf" "$target_dir/modsec-exclusions.conf"
-
-cd "$target_dir"
-sudo docker compose config --quiet
-sudo docker compose run --rm --no-deps proxy nginx -t
-sudo docker compose up -d --force-recreate proxy
-sudo docker compose exec proxy nginx -t
-
-curl -fsS http://127.0.0.1/healthz
-curl -fsSI http://gestao-refeitorio-ifpe.duckdns.org/
-curl -fsSI https://gestao-refeitorio-ifpe.duckdns.org/
-curl -fsSI https://gestao-refeitorio-ifpe.duckdns.org/api/actuator/health
+sudo bash /opt/gestao-refeitorio/deploy-proxy.sh \
+  /opt/gestao-refeitorio/nginx \
+  /opt/gestao-refeitorio-proxy
 ```
 
-O primeiro `curl` deve responder `ok`, HTTP deve redirecionar para HTTPS e as duas rotas HTTPS devem
-responder pelo proxy. Confirme também externamente que apenas as portas 80 e 443 estão públicas.
+Depois dessa etapa, o CD executa o smoke test externo, que exige uma única ocorrência de cada header
+de segurança e confirma também Host/SNI, portas internas, WAF, cookie e rotas administrativas.
 
 ## Rollback
 
-Se a validação posterior falhar, restaure o diretório de backup criado na aplicação:
+Falhas detectadas pelo script restauram o proxy automaticamente. Se uma verificação posterior exigir
+rollback manual, use o backup indicado no log:
 
 ```bash
-backup_dir=/opt/gestao-refeitorio-proxy/backups/<timestamp>
+backup_dir=/opt/gestao-refeitorio-proxy-backups/<timestamp>
 
 sudo install -m 640 "$backup_dir/docker-compose.yml" /opt/gestao-refeitorio-proxy/docker-compose.yml
 sudo install -m 640 "$backup_dir/nginx.waf.conf" /opt/gestao-refeitorio-proxy/nginx.waf.conf
-sudo install -m 640 "$backup_dir/modsec-exclusoes.conf" /opt/gestao-refeitorio-proxy/modsec-exclusoes.conf
+sudo install -m 640 "$backup_dir/modsec-exclusions.conf" /opt/gestao-refeitorio-proxy/modsec-exclusions.conf
+sudo install -m 640 "$backup_dir/custom-rules.conf" /opt/gestao-refeitorio-proxy/custom-rules.conf
+sudo install -m 640 "$backup_dir/errors/generic.json" /opt/gestao-refeitorio-proxy/errors/generic.json
 
 cd /opt/gestao-refeitorio-proxy
 sudo docker compose config --quiet
