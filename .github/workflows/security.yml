@@ -45,6 +45,9 @@ jobs:
       - name: Test deploy rollback safeguards
         run: bash scripts/tests/deploy-remote-test.sh
 
+      - name: Test proxy deployment safeguards
+        run: bash scripts/tests/deploy-proxy-test.sh
+
       - name: Test workflow configuration safeguards
         run: bash scripts/tests/pipeline-config-test.sh
 
