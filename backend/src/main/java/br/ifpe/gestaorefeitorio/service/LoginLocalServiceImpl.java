@@ -4,6 +4,7 @@ import br.ifpe.gestaorefeitorio.dto.AuthResponseDTO;
 import br.ifpe.gestaorefeitorio.dto.LoginLocalRequestDTO;
 import br.ifpe.gestaorefeitorio.exception.CredenciaisInvalidasException;
 import br.ifpe.gestaorefeitorio.model.Usuario;
+import br.ifpe.gestaorefeitorio.model.enums.AcaoAuditoria;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import br.ifpe.gestaorefeitorio.security.JwtService;
 import lombok.extern.slf4j.Slf4j;
@@ -28,17 +29,19 @@ public class LoginLocalServiceImpl implements LoginLocalService {
     private final PasswordEncoder passwordEncoder;
     private final TentativasLoginService tentativasLoginService;
     private final AlertaSegurancaService alertaSegurancaService;
+    private final AuditoriaService auditoriaService;
     // Comparado quando não há hash real, pra o tempo de resposta não revelar quais contas existem.
     private final String hashFicticio;
 
     public LoginLocalServiceImpl(UsuarioRepository usuarioRepository, JwtService jwtService,
                                  PasswordEncoder passwordEncoder, TentativasLoginService tentativasLoginService,
-                                 AlertaSegurancaService alertaSegurancaService) {
+                                 AlertaSegurancaService alertaSegurancaService, AuditoriaService auditoriaService) {
         this.usuarioRepository = usuarioRepository;
         this.jwtService = jwtService;
         this.passwordEncoder = passwordEncoder;
         this.tentativasLoginService = tentativasLoginService;
         this.alertaSegurancaService = alertaSegurancaService;
+        this.auditoriaService = auditoriaService;
         this.hashFicticio = passwordEncoder.encode(SENHA_FICTICIA);
     }
 
@@ -55,7 +58,9 @@ public class LoginLocalServiceImpl implements LoginLocalService {
         boolean senhaConfere = senhaConfere(request.senha(), hash);
 
         if (!senhaConfere || encontrado.isEmpty() || !encontrado.get().isAtivo()) {
-            switch (tentativasLoginService.registrarFalha(email, ip)) {
+            TentativasLoginService.ResultadoFalha resultado = tentativasLoginService.registrarFalha(email, ip);
+            auditarFalha(encontrado, resultado);
+            switch (resultado) {
                 case BLOQUEOU_IP -> log.warn("Login local de {} bloqueado para o IP {} após tentativas erradas",
                         email, ip);
                 case BLOQUEOU_CONTA -> {
@@ -77,8 +82,18 @@ public class LoginLocalServiceImpl implements LoginLocalService {
         }
 
         String token = jwtService.gerarToken(usuario);
+        auditoriaService.registrarLoginRealizado(usuario.getId());
         log.info("Login local realizado: {}", email);
         return new AuthResponseDTO(token, usuario.getNome(), usuario.getEmail(), usuario.getPerfil());
+    }
+
+    // Só para conta que existe (#470): falhas com e-mails inventados ficam no log, sem encher a trilha.
+    private void auditarFalha(Optional<Usuario> encontrado, TentativasLoginService.ResultadoFalha resultado) {
+        encontrado.ifPresent(usuario -> auditoriaService.registrarLoginRecusado(
+                resultado == TentativasLoginService.ResultadoFalha.CONTADA
+                        ? AcaoAuditoria.LOGIN_FALHA
+                        : AcaoAuditoria.LOGIN_BLOQUEADO,
+                usuario.getId()));
     }
 
     // Sempre roda um BCrypt (contra o hash real ou o fictício) para o tempo ser o mesmo em todos os casos.
