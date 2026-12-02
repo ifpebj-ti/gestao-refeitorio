@@ -212,7 +212,7 @@ Valores válidos na aplicação para `perfil`: `ADMIN`, `NUTRICIONISTA` e `COZIN
 
 A V30 normalizou os e-mails já gravados. Onde dois cadastros tinham o mesmo e-mail em combinações diferentes de maiúsculas, ficou com o e-mail a conta ativa que já tinha acessado (ou a mais antiga). As demais foram desativadas e receberam o e-mail marcado com `#duplicado-` seguido do início do `id`, sem apagar o histórico ligado a elas.
 
-A senha local nunca é armazenada em texto: só o hash BCrypt, definido ou removido pelo ADMIN (`PUT`/`DELETE /api/usuarios/{id}/senha`) ou pelo ADMIN local criado a partir das variáveis de ambiente.
+A senha local nunca é armazenada em texto: só o hash BCrypt, definido ou removido pelo ADMIN (`PUT /api/usuarios/{id}/senha` ou `DELETE /api/usuarios/{id}/senha?confirmacao=true`) ou pelo ADMIN local criado a partir das variáveis de ambiente.
 
 ### 4.2. `produtos`
 
