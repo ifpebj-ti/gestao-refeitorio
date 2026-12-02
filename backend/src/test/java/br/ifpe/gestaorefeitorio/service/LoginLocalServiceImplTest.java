@@ -43,6 +43,9 @@ class LoginLocalServiceImplTest {
     @Mock
     private AlertaSegurancaService alertaSegurancaService;
 
+    @Mock
+    private AuditoriaService auditoriaService;
+
     // BCrypt real com custo mínimo: o teste confere o hash de verdade sem ficar lento.
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
 
@@ -51,7 +54,7 @@ class LoginLocalServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new LoginLocalServiceImpl(usuarioRepository, jwtService, passwordEncoder, tentativasLoginService,
-                alertaSegurancaService);
+                alertaSegurancaService, auditoriaService);
         lenient().when(tentativasLoginService.registrarFalha(any(), any()))
                 .thenReturn(TentativasLoginService.ResultadoFalha.CONTADA);
     }

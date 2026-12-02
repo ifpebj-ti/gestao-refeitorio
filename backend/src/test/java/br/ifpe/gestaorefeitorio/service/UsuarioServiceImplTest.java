@@ -3,13 +3,16 @@ package br.ifpe.gestaorefeitorio.service;
 import br.ifpe.gestaorefeitorio.dto.UsuarioEdicaoDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
+import br.ifpe.gestaorefeitorio.exception.AnonimizacaoNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.AutoDesativacaoNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.AutoRebaixamentoNaoPermitidoException;
 import br.ifpe.gestaorefeitorio.exception.EmailJaCadastradoException;
 import br.ifpe.gestaorefeitorio.exception.EnvioEmailException;
 import br.ifpe.gestaorefeitorio.exception.SenhaLocalNaoPermitidaException;
+import br.ifpe.gestaorefeitorio.exception.UsuarioAnonimizadoException;
 import br.ifpe.gestaorefeitorio.exception.UsuarioNaoEncontradoPorIdException;
 import br.ifpe.gestaorefeitorio.model.Usuario;
+import br.ifpe.gestaorefeitorio.model.enums.AcaoAuditoria;
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
 import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
@@ -21,6 +24,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -51,6 +55,9 @@ class UsuarioServiceImplTest {
 
     @Mock
     private GeradorSenha geradorSenha;
+
+    @Mock
+    private AuditoriaService auditoriaService;
 
     @InjectMocks
     private UsuarioServiceImpl usuarioService;
@@ -183,6 +190,55 @@ class UsuarioServiceImplTest {
         UsuarioResponseDTO resposta = usuarioService.desativar(idAlvo, admin);
 
         assertThat(resposta.ativo()).isFalse();
+        verify(auditoriaService).registrar(AcaoAuditoria.USUARIO_DESATIVADO, idAlvo, null);
+    }
+
+    @Test
+    void edicaoDeveRegistrarSoOQueMudouSemONome() {
+        UUID idAlvo = UUID.randomUUID();
+        Usuario alvo = usuarioComId(idAlvo, "cozinha@ifpe.edu.br", Perfil.COZINHA, true);
+        when(usuarioRepository.findById(idAlvo)).thenReturn(Optional.of(alvo));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(chamada -> chamada.getArgument(0));
+
+        usuarioService.editar(idAlvo, new UsuarioEdicaoDTO(alvo.getNome(), Perfil.NUTRICIONISTA), admin);
+
+        verify(auditoriaService).registrar(AcaoAuditoria.USUARIO_EDITADO, idAlvo, "perfil COZINHA para NUTRICIONISTA");
+    }
+
+    @Test
+    void anonimizarContaAtivaOuJaAnonimizadaDeveSerRecusado() {
+        UUID idAtivo = UUID.randomUUID();
+        when(usuarioRepository.findById(idAtivo))
+                .thenReturn(Optional.of(usuarioComId(idAtivo, "ativo@ifpe.edu.br", Perfil.COZINHA, true)));
+        UUID idAnonimizado = UUID.randomUUID();
+        Usuario anonimizado = usuarioComId(idAnonimizado, "x@anonimizado.invalid", Perfil.COZINHA, false);
+        anonimizado.setAnonimizadoEm(Instant.now());
+        when(usuarioRepository.findById(idAnonimizado)).thenReturn(Optional.of(anonimizado));
+
+        assertThrows(AnonimizacaoNaoPermitidaException.class, () -> usuarioService.anonimizar(idAtivo, admin));
+        assertThrows(AnonimizacaoNaoPermitidaException.class, () -> usuarioService.anonimizar(idAnonimizado, admin));
+        assertThrows(UsuarioAnonimizadoException.class, () -> usuarioService.reativar(idAnonimizado, admin));
+        verify(usuarioRepository, never()).save(any());
+        verifyNoInteractions(auditoriaService);
+    }
+
+    @Test
+    void anonimizarDeveTrocarNomeEEmailApagarSenhaEEncerrarSessoes() {
+        UUID id = UUID.randomUUID();
+        Usuario inativo = usuarioComId(id, "pessoa@ifpe.edu.br", Perfil.COZINHA, false);
+        inativo.setSenhaHash("hash");
+        int versaoAntes = inativo.getVersaoSessao();
+        when(usuarioRepository.findById(id)).thenReturn(Optional.of(inativo));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(chamada -> chamada.getArgument(0));
+
+        UsuarioResponseDTO resposta = usuarioService.anonimizar(id, admin);
+
+        assertThat(resposta.nome()).isEqualTo("Usuário anonimizado");
+        assertThat(resposta.email()).isEqualTo("anonimizado-" + id + "@anonimizado.invalid");
+        assertThat(resposta.anonimizadoEm()).isNotNull();
+        assertThat(inativo.getSenhaHash()).isNull();
+        assertThat(inativo.getVersaoSessao()).isGreaterThan(versaoAntes);
+        verify(auditoriaService).registrar(AcaoAuditoria.USUARIO_ANONIMIZADO, id, null);
     }
 
     @Test

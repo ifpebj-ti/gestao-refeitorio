@@ -99,7 +99,8 @@ class AutorizacaoAntesDaValidacaoIntegrationTest {
                 Arguments.of("PATCH", "/api/usuarios/" + ID_INVALIDO + "/reativar", Perfil.NUTRICIONISTA),
                 Arguments.of("PUT", "/api/usuarios/" + ID_INVALIDO + "/senha", Perfil.NUTRICIONISTA),
                 Arguments.of("DELETE", "/api/usuarios/" + ID_INVALIDO + "/senha", Perfil.NUTRICIONISTA),
-                Arguments.of("POST", "/api/usuarios/" + ID_INVALIDO + "/convite", Perfil.COZINHA));
+                Arguments.of("POST", "/api/usuarios/" + ID_INVALIDO + "/convite", Perfil.COZINHA),
+                Arguments.of("POST", "/api/usuarios/" + ID_INVALIDO + "/anonimizar", Perfil.NUTRICIONISTA));
     }
 
     @ParameterizedTest(name = "{2} em {0} {1} recebe 403")
