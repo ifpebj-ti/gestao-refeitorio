@@ -26,6 +26,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -63,7 +64,7 @@ public class MovimentacaoServiceImpl implements MovimentacaoService {
 
         log.info("Entrada registrada: produto {} ({}), local {}, quantidade {}, por {}",
                 produto.getId(), produto.getNome(), local.getNome(), movimentacao.getQuantidade(),
-                responsavel.getEmail());
+                LogSeguro.email(responsavel.getEmail()));
 
         return paraDTO(movimentacao);
     }
@@ -82,7 +83,7 @@ public class MovimentacaoServiceImpl implements MovimentacaoService {
         if (saldoDisponivel.subtract(request.quantidade()).signum() < 0) {
             log.info("Saída bloqueada por saldo insuficiente: produto {} ({}), local {}, disponível {}, solicitado {}, por {}",
                     produto.getId(), produto.getNome(), local.getNome(), saldoDisponivel, request.quantidade(),
-                    responsavel.getEmail());
+                    LogSeguro.email(responsavel.getEmail()));
             throw new SaldoInsuficienteException(saldoDisponivel, request.quantidade());
         }
 
@@ -98,7 +99,7 @@ public class MovimentacaoServiceImpl implements MovimentacaoService {
 
         log.info("Saída registrada: produto {} ({}), local {}, quantidade {}, tipo {}, por {}",
                 produto.getId(), produto.getNome(), local.getNome(), movimentacao.getQuantidade(),
-                movimentacao.getTipoSaida(), responsavel.getEmail());
+                movimentacao.getTipoSaida(), LogSeguro.email(responsavel.getEmail()));
 
         return paraDTO(movimentacao);
     }

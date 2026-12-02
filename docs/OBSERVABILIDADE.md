@@ -55,9 +55,10 @@ docker network connect lgtm_default gestao-refeitorio-backend-1
 
 ## Segurança e operação
 
-- **Dados pessoais:** os logs têm e-mails de usuários (login, convite, cadastro), que passam a ficar
-  no Loki. O Grafana precisa ter acesso restrito e retenção definida. Token, `id_token` e senha nunca
-  são registrados.
+- **Dados pessoais:** os e-mails aparecem nos logs só mascarados, como `m***@ifpe.edu.br` (#509), com a
+  primeira letra e o domínio. Para saber quem fez cada ação, use a trilha de auditoria, que guarda o ID.
+  Logs gravados antes da #509 ainda podem ter o e-mail completo. O Grafana precisa ter acesso restrito e
+  retenção definida. Token, `id_token` e senha nunca são registrados.
 - **Rede:** as portas do LGTM (4318, 9009, 3100) ficam só na rede Docker interna. O envio é HTTP sem
   TLS e sem autenticação; não exponha essas portas para fora da VM.
 - **O que o agente captura:** URL, método e status das requisições e as queries SQL sanitizadas (sem

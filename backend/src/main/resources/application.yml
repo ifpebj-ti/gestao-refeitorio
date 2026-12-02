@@ -4,7 +4,8 @@ spring:
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:estoque_cozinha}?sslmode=${DB_SSLMODE:prefer}
     username: ${DB_RUNTIME_USER:${DB_USER:postgres}}
-    password: ${DB_RUNTIME_PASSWORD:${DB_PASSWORD:postgres}}
+    # Sem senha padrão (#509): sem DB_PASSWORD (ou DB_RUNTIME_PASSWORD) a aplicação não sobe.
+    password: ${DB_RUNTIME_PASSWORD:${DB_PASSWORD}}
   jpa:
     hibernate:
       ddl-auto: validate # schema é controlado pelo Flyway, não pelo Hibernate
@@ -15,7 +16,7 @@ spring:
     # Drift, checksum divergente ou migration inválida devem impedir a inicialização.
     validate-on-migrate: true
     user: ${DB_MIGRATION_USER:${DB_USER:postgres}}
-    password: ${DB_MIGRATION_PASSWORD:${DB_PASSWORD:postgres}}
+    password: ${DB_MIGRATION_PASSWORD:${DB_PASSWORD}}
   servlet:
     multipart:
       # Limite próprio (5MB) validado em MovimentacaoFotoServiceImpl; isso só evita que o
@@ -41,7 +42,8 @@ spring:
 
 security:
   jwt:
-    secret: ${JWT_SECRET:troque-este-segredo-em-producao-min-32-chars}
+    # Sem segredo padrão em nenhum profile (#509): um valor público no repositório assinaria tokens válidos.
+    secret: ${JWT_SECRET}
     expiration-ms: 86400000 # 24h para nutricionista e admin
     expiration-cozinha-ms: 43200000 # 12h para perfil COZINHA: um dia de trabalho com um login só (#460)
 

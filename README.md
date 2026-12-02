@@ -226,7 +226,7 @@ O modelo de dados, com diagrama, dicionário e regras de integridade, está em [
 ## Como rodar localmente
 
 ```bash
-cp .env.example .env      # defina ao menos JWT_SECRET (32+ caracteres)
+cp .env.example .env      # defina ao menos JWT_SECRET (32+ caracteres) e DB_PASSWORD
 docker compose up -d --build
 ```
 
@@ -248,8 +248,8 @@ Os valores ficam no `.env`, que não é versionado. O modelo é o [.env.example]
 
 | Variável | Uso |
 |---|---|
-| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Banco PostgreSQL |
-| `JWT_SECRET` | Assinatura dos tokens (obrigatório, 32+ caracteres) |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Banco PostgreSQL (`DB_PASSWORD` obrigatória: não há senha padrão) |
+| `JWT_SECRET` | Assinatura dos tokens (obrigatório em qualquer profile, 32+ caracteres) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Login com Google |
 | `APP_URL_FRONTEND` | Origens aceitas no CORS (separadas por vírgula) |
 | `APP_URL_LOGIN` | Link da tela de login enviado no convite |
@@ -280,7 +280,7 @@ Os valores ficam no `.env`, que não é versionado. O modelo é o [.env.example]
   - Desativar a conta e remover a senha tiram o acesso de alguém, então exigem `confirmacao=true`. Sem isso, a resposta é 400 e nada muda.
   - O dono da conta recebe um e-mail quando o perfil muda, quando a conta é desativada e quando a senha é removida ou redefinida. Se o e-mail falhar, a alteração continua valendo e a falha fica no log.
 - Trilha de auditoria: as ações do ADMIN sobre contas e os logins (sucesso, falha e bloqueio) ficam numa tabela que o banco não deixa alterar nem apagar, só com IDs, consultável pelo ADMIN em `GET /api/auditoria`. Uma conta encerrada é anonimizada (nome e e-mail trocados), sem perder o histórico de estoque. Detalhes em [docs/POLITICA_DADOS.md](docs/POLITICA_DADOS.md).
-- Segredos só por variáveis de ambiente. Tokens, senhas e `id_token` nunca vão para os logs.
+- Segredos só por variáveis de ambiente, sem valor padrão no código: sem `JWT_SECRET` ou `DB_PASSWORD` o backend não sobe. Tokens, senhas e `id_token` nunca vão para os logs, e os e-mails aparecem mascarados (`m***@ifpe.edu.br`).
 - Em produção, o Swagger fica desligado e as portas do backend e do frontend ficam restritas à própria VM, atrás do Nginx com TLS.
 - A política de segurança e o canal de reporte de vulnerabilidades estão em [SECURITY.md](SECURITY.md). A modelagem de ameaças está na [Wiki](https://github.com/ifpebj-ti/gestao-refeitorio/wiki).
 

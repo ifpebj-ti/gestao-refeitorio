@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Optional;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -49,7 +50,7 @@ public class LoginLocalServiceImpl implements LoginLocalService {
     @Transactional
     public AuthResponseDTO autenticar(LoginLocalRequestDTO request, String ip) {
         String email = EmailNormalizado.de(request.email());
-        log.debug("Tentativa de login local: {} (IP {})", email, ip);
+        log.debug("Tentativa de login local: {} (IP {})", LogSeguro.email(email), ip);
         tentativasLoginService.verificarBloqueio(email, ip);
 
         // Conta do Google não entra por senha (#464), mesmo que um hash tenha sido gravado por fora da aplicação.
@@ -62,13 +63,13 @@ public class LoginLocalServiceImpl implements LoginLocalService {
             auditarFalha(encontrado, resultado);
             switch (resultado) {
                 case BLOQUEOU_IP -> log.warn("Login local de {} bloqueado para o IP {} após tentativas erradas",
-                        email, ip);
+                        LogSeguro.email(email), ip);
                 case BLOQUEOU_CONTA -> {
                     log.warn("Login local de {} bloqueado para todos os IPs: tentativas erradas de vários endereços "
-                            + "(a última do IP {})", email, ip);
+                            + "(a última do IP {})", LogSeguro.email(email), ip);
                     alertaSegurancaService.avisarContaBloqueada(email);
                 }
-                case CONTADA -> log.info("Login local negado: {} (IP {})", email, ip);
+                case CONTADA -> log.info("Login local negado: {} (IP {})", LogSeguro.email(email), ip);
             }
             throw new CredenciaisInvalidasException();
         }
@@ -78,12 +79,12 @@ public class LoginLocalServiceImpl implements LoginLocalService {
         if (usuario.getPrimeiroAcessoEm() == null) {
             usuario.setPrimeiroAcessoEm(Instant.now());
             usuarioRepository.save(usuario);
-            log.info("Primeiro acesso registrado: {}", email);
+            log.info("Primeiro acesso registrado: {}", LogSeguro.email(email));
         }
 
         String token = jwtService.gerarToken(usuario);
         auditoriaService.registrarLoginRealizado(usuario.getId());
-        log.info("Login local realizado: {}", email);
+        log.info("Login local realizado: {}", LogSeguro.email(email));
         return new AuthResponseDTO(token, usuario.getNome(), usuario.getEmail(), usuario.getPerfil());
     }
 

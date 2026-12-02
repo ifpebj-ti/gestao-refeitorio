@@ -7,6 +7,7 @@ import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -22,7 +23,7 @@ public class EmailServiceImpl implements EmailService {
 
     @Override
     public void enviar(String destinatario, String assunto, String corpo) {
-        log.debug("Enviando e-mail para {} com assunto '{}'", destinatario, assunto);
+        log.debug("Enviando e-mail para {} com assunto '{}'", LogSeguro.email(destinatario), assunto);
 
         // Texto puro de propósito: conteúdo com dados digitados por usuários não vira HTML injection.
         SimpleMailMessage mensagem = new SimpleMailMessage();
@@ -34,7 +35,7 @@ public class EmailServiceImpl implements EmailService {
         try {
             mailSender.send(mensagem);
         } catch (MailException e) {
-            log.error("Falha ao enviar e-mail para {}: {}", destinatario, e.getClass().getSimpleName());
+            log.error("Falha ao enviar e-mail para {}: {}", LogSeguro.email(destinatario), e.getClass().getSimpleName());
             throw new EnvioEmailException(e);
         }
     }

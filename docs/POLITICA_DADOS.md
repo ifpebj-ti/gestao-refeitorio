@@ -56,4 +56,4 @@ Regras:
 ## 4. Onde os dados antigos ainda podem estar
 
 - **Backups do banco:** os dumps locais são apagados depois de 7 dias (`BACKUP_RETENCAO_DIAS`), e os do bucket depois de 30 dias (ver [BACKUP_POSTGRES.md](BACKUP_POSTGRES.md)). Depois desses prazos, nenhum backup tem mais o nome e o e-mail originais.
-- **Logs da aplicação:** os logs anteriores à anonimização podem conter o e-mail. Eles seguem a retenção do Loki/Grafana descrita em [OBSERVABILIDADE.md](OBSERVABILIDADE.md).
+- **Logs da aplicação:** desde a #509, o e-mail aparece nos logs só mascarado (`m***@ifpe.edu.br`). Logs gravados antes disso podem ter o e-mail completo. Eles seguem a retenção do Loki/Grafana descrita em [OBSERVABILIDADE.md](OBSERVABILIDADE.md).
