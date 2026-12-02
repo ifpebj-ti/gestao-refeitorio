@@ -86,7 +86,7 @@ $resposta.token
 - **401:** a requisição não tem token válido (ausente, inválido ou expirado).
 - **403:** o token é válido, mas o perfil não tem permissão para o endpoint.
 
-Em endpoints que recebem um corpo (`POST`/`PUT`/`PATCH`), a validação dos dados acontece antes da checagem de perfil. Por isso, um corpo inválido devolve 400 mesmo para quem não tem permissão. Para ver o 403 nesses endpoints, envie um corpo válido.
+A checagem de perfil acontece antes da leitura e da validação do corpo. Quem não tem permissão recebe 403 com qualquer corpo, mesmo vazio ou malformado, sem as mensagens de validação. Só quem tem permissão recebe o 400 com os campos inválidos.
 
 ### Paginação e limite de requisições
 
