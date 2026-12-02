@@ -56,8 +56,10 @@ public class UsuarioController {
     }
 
     @PatchMapping("/{id}/desativar")
-    public UsuarioResponseDTO desativar(@PathVariable UUID id, @AuthenticationPrincipal Usuario adminAutenticado) {
-        return usuarioService.desativar(id, adminAutenticado);
+    public UsuarioResponseDTO desativar(@PathVariable UUID id,
+                                        @RequestParam(defaultValue = "false") boolean confirmacao,
+                                        @AuthenticationPrincipal Usuario adminAutenticado) {
+        return usuarioService.desativar(id, adminAutenticado, confirmacao);
     }
 
     @PatchMapping("/{id}/reativar")
@@ -76,8 +78,9 @@ public class UsuarioController {
 
     @DeleteMapping("/{id}/senha")
     public ResponseEntity<Void> removerSenha(@PathVariable UUID id,
+                                             @RequestParam(defaultValue = "false") boolean confirmacao,
                                              @AuthenticationPrincipal Usuario adminAutenticado) {
-        usuarioService.removerSenha(id, adminAutenticado);
+        usuarioService.removerSenha(id, adminAutenticado, confirmacao);
         return ResponseEntity.noContent().build();
     }
 
