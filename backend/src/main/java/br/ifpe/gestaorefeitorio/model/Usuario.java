@@ -52,6 +52,14 @@ public class Usuario {
     @Column(name = "versao_sessao", nullable = false)
     private int versaoSessao = 0;
 
+    /** Preenchido quando o ADMIN anonimiza a conta (#470): nome e e-mail já não são os originais. */
+    @Column(name = "anonimizado_em")
+    private Instant anonimizadoEm;
+
+    public boolean isAnonimizado() {
+        return anonimizadoEm != null;
+    }
+
     public void encerrarTodasAsSessoes() {
         versaoSessao++;
     }

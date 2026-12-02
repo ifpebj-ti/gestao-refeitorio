@@ -96,7 +96,8 @@ public class GlobalExceptionHandler {
             SaldoInsuficienteException.class, ProdutoComMovimentacoesException.class,
             ConviteNaoPermitidoException.class, RemetenteJaCadastradoException.class,
             RemetenteInativoException.class, NotaJaCadastradaException.class,
-            MovimentacaoJaVinculadaException.class, NotaNaoPendenteException.class })
+            MovimentacaoJaVinculadaException.class, NotaNaoPendenteException.class,
+            AnonimizacaoNaoPermitidaException.class, UsuarioAnonimizadoException.class })
     public ResponseEntity<Map<String, Object>> handleConflito(RuntimeException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(corpo(ex.getMessage()));
     }

@@ -19,6 +19,8 @@ public record UsuarioResponseDTO(
         boolean possuiSenhaLocal,
         // GOOGLE ou LOCAL (#464): o front mostra as ações de senha só para conta LOCAL.
         ProvedorAutenticacao provedorAutenticacao,
+        // Preenchido quando a conta foi anonimizada (#470): não pode mais ser editada nem reativada.
+        Instant anonimizadoEm,
         // Só preenchido na resposta do cadastro (#208); nas demais operações fica fora do JSON.
         @JsonInclude(JsonInclude.Include.NON_NULL) Boolean conviteEnviado
 ) {

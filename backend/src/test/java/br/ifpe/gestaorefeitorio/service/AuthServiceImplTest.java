@@ -40,6 +40,9 @@ class AuthServiceImplTest {
     @Mock
     private JwtService jwtService;
 
+    @Mock
+    private AuditoriaService auditoriaService;
+
     @InjectMocks
     private AuthServiceImpl authService;
 

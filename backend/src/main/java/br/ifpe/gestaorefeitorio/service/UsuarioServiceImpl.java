@@ -4,14 +4,17 @@ import br.ifpe.gestaorefeitorio.dto.PaginaDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioEdicaoDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
+import br.ifpe.gestaorefeitorio.exception.AnonimizacaoNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.AutoDesativacaoNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.AutoRebaixamentoNaoPermitidoException;
 import br.ifpe.gestaorefeitorio.exception.ConviteNaoPermitidoException;
 import br.ifpe.gestaorefeitorio.exception.EmailJaCadastradoException;
 import br.ifpe.gestaorefeitorio.exception.EnvioEmailException;
 import br.ifpe.gestaorefeitorio.exception.SenhaLocalNaoPermitidaException;
+import br.ifpe.gestaorefeitorio.exception.UsuarioAnonimizadoException;
 import br.ifpe.gestaorefeitorio.exception.UsuarioNaoEncontradoPorIdException;
 import br.ifpe.gestaorefeitorio.model.Usuario;
+import br.ifpe.gestaorefeitorio.model.enums.AcaoAuditoria;
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
 import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
@@ -22,6 +25,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -30,16 +35,20 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UsuarioServiceImpl implements UsuarioService {
 
+    static final String NOME_ANONIMIZADO = "Usuário anonimizado";
+
     private final UsuarioRepository usuarioRepository;
     private final ConviteService conviteService;
     private final PasswordEncoder passwordEncoder;
     private final TentativasLoginService tentativasLoginService;
     private final GeradorSenha geradorSenha;
+    private final AuditoriaService auditoriaService;
 
     @Override
     @Transactional
     public void redefinirSenha(UUID id, Usuario adminAutenticado) {
         Usuario usuario = buscarEntidade(id);
+        exigirNaoAnonimizada(usuario);
         exigirContaLocal(usuario, adminAutenticado);
         String senhaNova = gerarNovaSenha(usuario);
         usuario.encerrarTodasAsSessoes();
@@ -50,11 +59,13 @@ public class UsuarioServiceImpl implements UsuarioService {
         conviteService.enviarSenhaRedefinida(usuario, senhaNova);
         // Senha nova libera o login na hora, mesmo que o e-mail estivesse bloqueado por tentativas erradas.
         tentativasLoginService.limpar(chaveDeLogin(usuario));
+        auditoriaService.registrar(AcaoAuditoria.SENHA_REDEFINIDA, usuario.getId(), null);
         log.info("Senha local redefinida e enviada por e-mail para {} (por {})",
                 usuario.getEmail(), adminAutenticado.getEmail());
     }
 
     @Override
+    @Transactional
     public void removerSenha(UUID id, Usuario adminAutenticado) {
         Usuario usuario = buscarEntidade(id);
         exigirContaLocal(usuario, adminAutenticado);
@@ -62,6 +73,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario.encerrarTodasAsSessoes();
         usuarioRepository.save(usuario);
         tentativasLoginService.limpar(chaveDeLogin(usuario));
+        auditoriaService.registrar(AcaoAuditoria.SENHA_REMOVIDA, usuario.getId(), null);
         log.info("Senha local removida de {} (por {})", usuario.getEmail(), adminAutenticado.getEmail());
     }
 
@@ -101,6 +113,8 @@ public class UsuarioServiceImpl implements UsuarioService {
         // Conta local nasce com senha gerada pelo sistema (#462), que só vai para o e-mail do usuário.
         String senhaInicial = usuario.isContaLocal() ? gerarNovaSenha(usuario) : null;
         usuario = usuarioRepository.save(usuario);
+        auditoriaService.registrar(AcaoAuditoria.USUARIO_CADASTRADO, usuario.getId(),
+                "perfil " + usuario.getPerfil() + ", provedor " + usuario.getProvedorAutenticacao());
 
         log.info("Usuário cadastrado: {} (perfil {}, provedor {})",
                 usuario.getEmail(), usuario.getPerfil(), usuario.getProvedorAutenticacao());
@@ -139,6 +153,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Transactional
     public void reenviarConvite(UUID id) {
         Usuario usuario = buscarEntidade(id);
+        exigirNaoAnonimizada(usuario);
 
         if (!usuario.isAtivo()) {
             throw new ConviteNaoPermitidoException("Não é possível reenviar convite para usuário inativo");
@@ -157,6 +172,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         // Aqui a EnvioEmailException sobe (503): o reenvio foi pedido explicitamente pelo ADMIN. Com a transação
         // desfeita, a conta local continua com a senha anterior, e não com uma que ninguém recebeu.
         enviarConvite(usuario, senhaNova);
+        auditoriaService.registrar(AcaoAuditoria.CONVITE_REENVIADO, usuario.getId(), null);
         log.info("Convite reenviado para {}", usuario.getEmail());
     }
 
@@ -178,8 +194,11 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     @Override
+    @Transactional
     public UsuarioResponseDTO editar(UUID id, UsuarioEdicaoDTO request, Usuario adminAutenticado) {
         Usuario usuario = buscarEntidade(id);
+        // Editar o nome devolveria um dado pessoal a uma conta anonimizada.
+        exigirNaoAnonimizada(usuario);
 
         // Mesmo motivo da autodesativação: o ADMIN que se rebaixa perde o acesso e o sistema pode ficar sem ADMIN.
         if (usuario.getId().equals(adminAutenticado.getId()) && request.perfil() != Perfil.ADMIN) {
@@ -188,6 +207,7 @@ public class UsuarioServiceImpl implements UsuarioService {
             throw new AutoRebaixamentoNaoPermitidoException();
         }
 
+        String alteracoes = descreverAlteracoes(usuario, request);
         // Com outro perfil, a sessão aberta com o perfil anterior não deve continuar valendo (#460).
         if (usuario.getPerfil() != request.perfil()) {
             usuario.encerrarTodasAsSessoes();
@@ -195,6 +215,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario.setNome(request.nome());
         usuario.setPerfil(request.perfil());
         usuario = usuarioRepository.save(usuario);
+        auditoriaService.registrar(AcaoAuditoria.USUARIO_EDITADO, usuario.getId(), alteracoes);
 
         log.info("Usuário editado: {} (perfil {}, por {})",
                 usuario.getEmail(), usuario.getPerfil(), adminAutenticado.getEmail());
@@ -202,6 +223,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     @Override
+    @Transactional
     public UsuarioResponseDTO desativar(UUID id, Usuario adminAutenticado) {
         Usuario usuario = buscarEntidade(id);
 
@@ -214,14 +236,17 @@ public class UsuarioServiceImpl implements UsuarioService {
         // Sem isso, reativar a conta faria os tokens antigos voltarem a valer (#460).
         usuario.encerrarTodasAsSessoes();
         usuario = usuarioRepository.save(usuario);
+        auditoriaService.registrar(AcaoAuditoria.USUARIO_DESATIVADO, usuario.getId(), null);
 
         log.info("Usuário desativado: {} (por {})", usuario.getEmail(), adminAutenticado.getEmail());
         return paraDTO(usuario);
     }
 
     @Override
+    @Transactional
     public UsuarioResponseDTO reativar(UUID id, Usuario adminAutenticado) {
         Usuario usuario = buscarEntidade(id);
+        exigirNaoAnonimizada(usuario);
         if (usuario.isAtivo()) {
             log.debug("Reativação sem efeito: {} já está ativo", usuario.getEmail());
             return paraDTO(usuario);
@@ -229,9 +254,55 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         usuario.setAtivo(true);
         usuario = usuarioRepository.save(usuario);
+        auditoriaService.registrar(AcaoAuditoria.USUARIO_REATIVADO, usuario.getId(), null);
 
         log.info("Usuário reativado: {} (por {})", usuario.getEmail(), adminAutenticado.getEmail());
         return paraDTO(usuario);
+    }
+
+    @Override
+    @Transactional
+    public UsuarioResponseDTO anonimizar(UUID id, Usuario adminAutenticado) {
+        Usuario usuario = buscarEntidade(id);
+        if (usuario.isAnonimizado()) {
+            throw new AnonimizacaoNaoPermitidaException("A conta já foi anonimizada");
+        }
+        // Só conta já desativada: anonimizar é o passo final, depois de a pessoa ter perdido o acesso.
+        if (usuario.isAtivo()) {
+            throw new AnonimizacaoNaoPermitidaException("Desative a conta antes de anonimizá-la");
+        }
+
+        usuario.setNome(NOME_ANONIMIZADO);
+        // O e-mail é único na tabela: o ID mantém a unicidade, e o domínio .invalid nunca recebe e-mail
+        // (RFC 2606). Assim o e-mail original fica livre para um novo cadastro.
+        usuario.setEmail("anonimizado-" + usuario.getId() + "@anonimizado.invalid");
+        usuario.setSenhaHash(null);
+        usuario.encerrarTodasAsSessoes();
+        usuario.setAnonimizadoEm(Instant.now());
+        usuario = usuarioRepository.save(usuario);
+        auditoriaService.registrar(AcaoAuditoria.USUARIO_ANONIMIZADO, usuario.getId(), null);
+
+        // Só o ID: o e-mail original não deve reaparecer nem no log.
+        log.info("Usuário anonimizado: {} (por {})", usuario.getId(), adminAutenticado.getEmail());
+        return paraDTO(usuario);
+    }
+
+    private static void exigirNaoAnonimizada(Usuario usuario) {
+        if (usuario.isAnonimizado()) {
+            throw new UsuarioAnonimizadoException();
+        }
+    }
+
+    // Só diz o que mudou: o nome antigo e o novo ficariam na trilha para sempre, mesmo depois da anonimização.
+    private static String descreverAlteracoes(Usuario usuario, UsuarioEdicaoDTO request) {
+        List<String> alteracoes = new ArrayList<>();
+        if (usuario.getPerfil() != request.perfil()) {
+            alteracoes.add("perfil " + usuario.getPerfil() + " para " + request.perfil());
+        }
+        if (!usuario.getNome().equals(request.nome())) {
+            alteracoes.add("nome alterado");
+        }
+        return alteracoes.isEmpty() ? "sem alterações" : String.join(", ", alteracoes);
     }
 
     private Usuario buscarEntidade(UUID id) {
@@ -254,6 +325,7 @@ public class UsuarioServiceImpl implements UsuarioService {
                 usuario.getPrimeiroAcessoEm(),
                 usuario.getSenhaHash() != null,
                 usuario.getProvedorAutenticacao(),
+                usuario.getAnonimizadoEm(),
                 conviteEnviado);
     }
 }

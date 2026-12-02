@@ -86,4 +86,10 @@ public class UsuarioController {
         usuarioService.reenviarConvite(id);
         return ResponseEntity.noContent().build();
     }
+
+    // Só conta desativada; não tem volta (#470).
+    @PostMapping("/{id}/anonimizar")
+    public UsuarioResponseDTO anonimizar(@PathVariable UUID id, @AuthenticationPrincipal Usuario adminAutenticado) {
+        return usuarioService.anonimizar(id, adminAutenticado);
+    }
 }

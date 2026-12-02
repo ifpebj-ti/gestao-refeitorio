@@ -39,4 +39,10 @@ public interface UsuarioService {
 
     /** Remove a senha local: a conta fica sem acesso até ganhar uma senha nova. Idempotente (#367). */
     void removerSenha(UUID id, Usuario adminAutenticado);
+
+    /**
+     * Anonimiza uma conta desativada (#470): nome e e-mail substituídos, senha apagada e sessões encerradas.
+     * Movimentações, notas e cardápios continuam ligados ao mesmo ID. Não tem volta.
+     */
+    UsuarioResponseDTO anonimizar(UUID id, Usuario adminAutenticado);
 }

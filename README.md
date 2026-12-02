@@ -125,6 +125,8 @@ A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpo
 | `/api/relatorios/**` (mensal, PDF, Excel e consumo) | `NUTRICIONISTA` |
 | `PUT /api/usuarios/{id}/senha` (gera uma senha nova e envia por e-mail), `DELETE /api/usuarios/{id}/senha` (remove a senha local); só para conta local | `ADMIN` |
 | `PATCH /api/usuarios/{id}/desativar`, `PATCH /api/usuarios/{id}/reativar` | `ADMIN` (o ADMIN não pode desativar a própria conta) |
+| `POST /api/usuarios/{id}/anonimizar` (só conta desativada; troca nome e e-mail, sem volta) | `ADMIN` |
+| `GET /api/auditoria` (trilha de auditoria, paginada, com filtros por período, ação, ator e alvo) | `ADMIN` |
 | `/api/usuarios/**` | `ADMIN` |
 
 ---
@@ -274,6 +276,7 @@ Os valores ficam no `.env`, que não é versionado. O modelo é o [.env.example]
   - A sessão da COZINHA dura 12 horas, e a dos demais perfis, 24 horas. O cookie `token` dura o mesmo que o token.
   - O logout encerra só a sessão do aparelho que saiu. Outros aparelhos logados na mesma conta continuam.
   - Redefinir ou remover a senha, desativar a conta ou mudar o perfil encerra todas as sessões do usuário, em todos os aparelhos.
+- Trilha de auditoria: as ações do ADMIN sobre contas e os logins (sucesso, falha e bloqueio) ficam numa tabela que o banco não deixa alterar nem apagar, só com IDs, consultável pelo ADMIN em `GET /api/auditoria`. Uma conta encerrada é anonimizada (nome e e-mail trocados), sem perder o histórico de estoque. Detalhes em [docs/POLITICA_DADOS.md](docs/POLITICA_DADOS.md).
 - Segredos só por variáveis de ambiente. Tokens, senhas e `id_token` nunca vão para os logs.
 - Em produção, o Swagger fica desligado e as portas do backend e do frontend ficam restritas à própria VM, atrás do Nginx com TLS.
 - A política de segurança e o canal de reporte de vulnerabilidades estão em [SECURITY.md](SECURITY.md). A modelagem de ameaças está na [Wiki](https://github.com/ifpebj-ti/gestao-refeitorio/wiki).
@@ -300,6 +303,7 @@ Os detalhes estão em [docs/CI_CD.md](docs/CI_CD.md). O histórico de versões e
 - [docs/CI_CD.md](docs/CI_CD.md): esteira, releases, deploy e rollback.
 - [docs/TESTES.md](docs/TESTES.md): testes automatizados, relatório de cobertura (JaCoCo) e gate de 70%.
 - [docs/MODELAGEM_DADOS.md](docs/MODELAGEM_DADOS.md): modelo de dados.
+- [docs/POLITICA_DADOS.md](docs/POLITICA_DADOS.md): dados pessoais guardados, trilha de auditoria e anonimização de contas (LGPD).
 - [docs/BACKUP_POSTGRES.md](docs/BACKUP_POSTGRES.md): backup e restauração do banco.
 - [docs/OBSERVABILIDADE.md](docs/OBSERVABILIDADE.md): logs, traces e métricas com OpenTelemetry e LGTM.
 - [SECURITY.md](SECURITY.md): política de segurança.
