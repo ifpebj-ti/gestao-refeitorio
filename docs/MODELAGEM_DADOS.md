@@ -242,7 +242,7 @@ Representa os locais físicos onde os produtos são mantidos.
 | `nome` | `VARCHAR(100)` | `NOT NULL`, `UNIQUE` | Nome do local de armazenamento. |
 | `criado_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()` | Data e hora de criação. |
 
-Os dados iniciais criados pelas migrations são `Despensa` e `Congelados/Refrigerados`, com UUIDs fixos que o frontend referencia. A V4 cria os dois locais. A V29 os recria, com os mesmos UUIDs, onde a tabela tiver sido esvaziada, e não altera nada onde eles já existem. A lista fica disponível em `GET /api/locais-armazenamento` para qualquer perfil autenticado.
+Os dados iniciais criados pelas migrations são `Despensa` e `Congelados/Refrigerados`, com UUIDs fixos. A V4 cria os dois locais com UUIDs aleatórios, porque o arquivo não pode ser alterado depois de aplicado. A V29 os recria onde a tabela tiver sido esvaziada. A V37 passa os dois para os UUIDs fixos e leva junto as movimentações ligadas a eles. A lista fica disponível em `GET /api/locais-armazenamento` para qualquer perfil autenticado.
 
 ### 4.4. `movimentacoes`
 
@@ -535,7 +535,7 @@ O saldo não é uma coluna: é sempre a soma das entradas menos as saídas do pr
 
 ## 8. Evolução do banco de dados
 
-O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V36`.
+O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V37`.
 
 Migrations que alteraram a estrutura do banco:
 
@@ -558,11 +558,11 @@ Migrations que alteraram a estrutura do banco:
 | `V35` | Nomes de produtos com os espaços acertados, coluna `produtos.nome_normalizado` com índice único; duplicados já existentes renomeados com sufixo (`" (2)"`), sem apagar o histórico. |
 | `V36` | Tabela `auditoria`, só de inclusão (trigger recusa `UPDATE` e `DELETE`), e coluna `usuarios.anonimizado_em`. |
 
-As demais migrations só mexem em dados: carga e revisão do catálogo de produtos (`V8`, `V13` a `V17` e `V20`), usuários iniciais de homologação (`V18`), remoção dos que ficaram sem vínculo (`V24`) e restauração dos locais de armazenamento padrão (`V29`).
+As demais migrations só mexem em dados: carga e revisão do catálogo de produtos (`V8`, `V13` a `V17` e `V20`), usuários iniciais de homologação (`V18`), remoção dos que ficaram sem vínculo (`V24`) restauração dos locais de armazenamento padrão (`V29`) e troca dos IDs desses locais pelos UUIDs fixos (`V37`).
 
 Para evoluir o modelo:
 
-1. não altere uma migration já aplicada em qualquer ambiente compartilhado;
+1. não altere uma migration já aplicada em qualquer ambiente compartilhado: o checksum deixa de bater e o deploy falha. O `FlywayValidationIntegrationTest` confere o checksum da `V4`, que já passou por isso (#547);
 2. crie uma nova migration usando o padrão `V<numero>__<descricao>.sql`;
 3. mantenha a migration compatível com dados já existentes;
 4. atualize a entidade JPA correspondente;
@@ -572,7 +572,7 @@ Para evoluir o modelo:
 Exemplo:
 
 ```text
-V37__adicionar_indice_movimentacao_local.sql
+V38__adicionar_indice_movimentacao_local.sql
 ```
 
 ## 9. Considerações de segurança e privacidade

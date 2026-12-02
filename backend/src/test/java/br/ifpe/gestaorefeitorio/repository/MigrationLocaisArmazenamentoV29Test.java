@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Simula o banco de produção com a tabela de locais esvaziada por fora das migrations (#473)
  * e confere que a V29 restaura os locais padrão sem duplicar onde eles ainda existem.
+ * Migra só até a V29, porque a V37 (#547) troca os IDs dos locais depois.
  * Usa só Flyway + JDBC, sem contexto Spring.
  */
 @Testcontainers
@@ -72,7 +73,7 @@ class MigrationLocaisArmazenamentoV29Test {
     void deveRestaurarOsLocaisPadraoComOsUuidsDaV4QuandoATabelaEstaVazia() throws SQLException {
         executar("DELETE FROM locais_armazenamento");
 
-        flyway(null).migrate();
+        flyway("29").migrate();
 
         assertThat(locaisPorNome()).containsExactly(
                 Map.entry("Congelados/Refrigerados", CONGELADOS),
@@ -83,7 +84,7 @@ class MigrationLocaisArmazenamentoV29Test {
     void naoDeveAlterarNadaQuandoOsLocaisJaExistem() throws SQLException {
         Map<String, String> antes = locaisPorNome();
 
-        flyway(null).migrate();
+        flyway("29").migrate();
 
         assertThat(locaisPorNome()).isEqualTo(antes).hasSize(2);
     }
@@ -94,7 +95,7 @@ class MigrationLocaisArmazenamentoV29Test {
         executar("INSERT INTO locais_armazenamento (nome) VALUES ('Despensa')");
         String despensaRecriada = locaisPorNome().get("Despensa");
 
-        flyway(null).migrate();
+        flyway("29").migrate();
 
         assertThat(locaisPorNome()).containsExactly(
                 Map.entry("Congelados/Refrigerados", CONGELADOS),
@@ -106,7 +107,7 @@ class MigrationLocaisArmazenamentoV29Test {
         executar("DELETE FROM locais_armazenamento");
         executar("INSERT INTO locais_armazenamento (id, nome) VALUES ('" + DESPENSA + "', 'Despensa Principal')");
 
-        flyway(null).migrate();
+        flyway("29").migrate();
 
         assertThat(locaisPorNome()).containsExactly(
                 Map.entry("Congelados/Refrigerados", CONGELADOS),
