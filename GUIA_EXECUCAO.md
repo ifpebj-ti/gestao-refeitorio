@@ -260,6 +260,12 @@ docker run --rm `
 
 ## 7. Troubleshooting (Windows)
 
+**O backend não sobe: `Migration checksum mismatch for migration version 4`**
+O banco local foi criado entre 25/09 e a correção da #547, com uma versão da `V4` que foi alterada depois
+de aplicada. A `V4` voltou ao conteúdo original, o mesmo de produção, e a `V37` faz a troca dos IDs. Em dev,
+recrie o banco com `docker compose down -v` seguido de `docker compose up -d`. Isso apaga os dados locais.
+Nunca rode `flyway repair` nem altere o checksum no banco de produção.
+
 **`mvn` trava ou não é reconhecido**
 Maven não está instalado / não está no `PATH`. Confirme com `Get-Command mvn` no PowerShell — se
 não retornar nada, use o caminho via Docker da seção 6, ou instale o Maven e adicione ao `PATH`.

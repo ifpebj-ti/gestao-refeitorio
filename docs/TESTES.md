@@ -32,7 +32,7 @@ DTOs, entidades, exceptions e controllers **continuam medidos**.
 
 ## Cobertura atual
 
-Medição de **02/12/2026**, após a #470 (737 testes, 0 falhas):
+Medição de **02/12/2026**, após a #547 (740 testes, 0 falhas):
 
 | Pacote | Linhas cobertas | Cobertura |
 |---|---|---|
@@ -80,6 +80,7 @@ Evolução:
 | Após o cookie de sessão `SameSite=Strict` e a remoção do cookie legado `jwt_token` (#461) | 96,0% |
 | Após a checagem de perfil antes da validação do corpo (#490) | 96,0% |
 | Após a trilha de auditoria e a anonimização de contas (#470) | 96,3% |
+| Após a volta da V4 ao conteúdo original e a troca dos IDs dos locais na V37 (#547), com o teste da migration e a checagem do checksum da V4 | 96,3% |
 
 Na #361, o fluxo de alertas de estoque baixo e de validade (`AlertaEstoqueBaixoJob`, `AlertaValidadeJob` e `NotificacaoEmailServiceImpl`), que não tinha teste nenhum, passou a ter 100% de cobertura de linhas.
 
