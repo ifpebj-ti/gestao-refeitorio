@@ -19,6 +19,7 @@ O jar fica em `/app/opentelemetry-javaagent.jar`, mas a JVM só o carrega quando
    ```
    JAVA_TOOL_OPTIONS=-javaagent:/app/opentelemetry-javaagent.jar
    OTEL_SERVICE_NAME=gestao-refeitorio
+   OTEL_RESOURCE_ATTRIBUTES=service.namespace=gestao-refeitorio,deployment.environment.name=producao
    OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
    OTEL_TRACES_EXPORTER=otlp
    OTEL_METRICS_EXPORTER=otlp
@@ -28,7 +29,9 @@ O jar fica em `/app/opentelemetry-javaagent.jar`, mas a JVM só o carrega quando
    OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://lgtm-loki-1:3100/otlp/v1/logs
    ```
    Os endereços usam o nome dos containers do LGTM: dentro do container do backend, `localhost` é o
-   próprio backend. As variáveis chegam ao container pelo `env_file`; não repasse no `environment`
+   próprio backend. `OTEL_SERVICE_NAME` e `OTEL_RESOURCE_ATTRIBUTES` identificam o sistema e o ambiente
+   em todos os dados enviados (#548): use `deployment.environment.name=homologacao` se um dia houver
+   outro ambiente mandando para o mesmo LGTM. As variáveis chegam ao container pelo `env_file`; não repasse no `environment`
    do compose.
 3. Rode o próximo deploy, ou recrie só o backend:
    ```bash
@@ -39,6 +42,37 @@ O jar fica em `/app/opentelemetry-javaagent.jar`, mas a JVM só o carrega quando
    `gestao-refeitorio` no Tempo, no Loki e no Mimir.
 
 Para **desligar**, remova `JAVA_TOOL_OPTIONS` do `.env` e recrie o backend.
+
+As variáveis ficam no `.env` do servidor, que o deploy não sobrescreve, e o `scripts/deploy-remote.sh`
+reaplica o overlay da rede `lgtm_default` em todo deploy e rollback. Por isso o envio continua depois de
+reinicializações e de novos deploys, sem nenhum passo manual.
+
+## Validar o envio no Grafana (#548)
+
+Depois de ligar, use o sistema por alguns minutos (login, listagem de produtos, uma movimentação) e confira
+no Grafana, em **Explore**. Guarde um print de cada item como evidência.
+
+1. **Logs (Loki):**
+   ```logql
+   {service_name="gestao-refeitorio"}
+   ```
+   Devem aparecer as linhas do backend, como `Login realizado com sucesso: m***@ifpe.edu.br`, com o
+   e-mail mascarado. Abra uma linha: os campos `trace_id` e `span_id` vêm preenchidos.
+2. **Traces (Tempo):**
+   ```traceql
+   {resource.service.name="gestao-refeitorio" && span.http.route="/api/produtos"}
+   ```
+   Cada requisição vira um trace com o span HTTP e os spans das consultas SQL.
+3. **Métricas (Mimir):**
+   ```promql
+   sum by (http_route) (rate(http_server_request_duration_seconds_count{job=~".*gestao-refeitorio"}[5m]))
+   jvm_memory_used_bytes{job=~".*gestao-refeitorio"}
+   ```
+   O `job` junta o namespace e o nome do serviço (`gestao-refeitorio/gestao-refeitorio`).
+4. **Correlação entre log e trace:** copie o `trace_id` de uma linha do Loki e busque o trace no Tempo
+   pelo ID. O trace precisa ser o da mesma requisição. Para virar um clique (botão do log para o trace e
+   "Logs for this span" no Tempo), configure no Grafana o *derived field* `trace_id` na fonte Loki e o
+   *trace to logs* na fonte Tempo. Essa configuração é da stack LGTM, não do backend.
 
 ## Rede compartilhada
 
@@ -61,8 +95,11 @@ docker network connect lgtm_default gestao-refeitorio-backend-1
   retenção definida. Token, `id_token` e senha nunca são registrados.
 - **Rede:** as portas do LGTM (4318, 9009, 3100) ficam só na rede Docker interna. O envio é HTTP sem
   TLS e sem autenticação; não exponha essas portas para fora da VM.
-- **O que o agente captura:** URL, método e status das requisições e as queries SQL sanitizadas (sem
-  valores). Por padrão, não captura cabeçalhos (como `Authorization`) nem o corpo das requisições.
+- **O que o agente captura:** URL, método, rota e status das requisições e as queries SQL sanitizadas
+  (sem valores). Não captura cabeçalhos, porque `OTEL_INSTRUMENTATION_HTTP_SERVER_CAPTURE_REQUEST_HEADERS`
+  fica vazia: o `Authorization` e o cookie `token` nunca saem do backend. Também não captura o corpo das
+  requisições nem das respostas, então senha, `id_token` e dados de cadastro não são enviados. Não ligue
+  a captura de cabeçalhos nem a de atributos do MDC sem rever esta lista (#548).
 - **LGTM fora do ar:** a aplicação continua atendendo normalmente; o agente só tenta reenviar e
   registra avisos no log.
 - **Memória:** o backend tem limite de 512M em produção e o agente acrescenta algumas dezenas de MB.
