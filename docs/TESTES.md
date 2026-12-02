@@ -32,20 +32,20 @@ DTOs, entidades, exceptions e controllers **continuam medidos**.
 
 ## Cobertura atual
 
-Medição de **02/12/2026**, após a #547 (740 testes, 0 falhas):
+Medição de **02/12/2026**, após a #467 (753 testes, 0 falhas):
 
 | Pacote | Linhas cobertas | Cobertura |
 |---|---|---|
 | controller | 157 / 160 | 98,1% |
-| service | 1388 / 1413 | 98,2% |
+| service | 1420 / 1445 | 98,3% |
 | security | 224 / 238 | 94,1% |
-| exception | 119 / 127 | 93,7% |
+| exception | 121 / 129 | 93,8% |
 | job | 36 / 40 | 90,0% |
 | dto | 60 / 60 | 100% |
 | repository | 82 / 82 | 100% |
 | model e model.enums | 73 / 74 | 98,6% |
 | pacote raiz (`FlywayValidateMain`) | 0 / 28 | 0% |
-| **Total** | **2139 / 2222** | **96,3%** |
+| **Total** | **2173 / 2256** | **96,3%** |
 
 Evolução:
 
@@ -81,6 +81,7 @@ Evolução:
 | Após a checagem de perfil antes da validação do corpo (#490) | 96,0% |
 | Após a trilha de auditoria e a anonimização de contas (#470) | 96,3% |
 | Após a volta da V4 ao conteúdo original e a troca dos IDs dos locais na V37 (#547), com o teste da migration e a checagem do checksum da V4 | 96,3% |
+| Após a confirmação obrigatória ao desativar e remover senha e o aviso por e-mail ao dono da conta (#467) | 96,3% |
 
 Na #361, o fluxo de alertas de estoque baixo e de validade (`AlertaEstoqueBaixoJob`, `AlertaValidadeJob` e `NotificacaoEmailServiceImpl`), que não tinha teste nenhum, passou a ter 100% de cobertura de linhas.
 

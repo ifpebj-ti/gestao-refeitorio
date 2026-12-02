@@ -36,7 +36,7 @@ Regras da trilha:
 
 Uma conta não é apagada, porque movimentações, notas e cardápios continuam ligados a ela e o histórico de estoque não pode perder o responsável. Quando a pessoa deixa de usar o sistema e pede a remoção dos seus dados, o ADMIN:
 
-1. desativa a conta (`PATCH /api/usuarios/{id}/desativar`);
+1. desativa a conta (`PATCH /api/usuarios/{id}/desativar?confirmacao=true`);
 2. anonimiza a conta (`POST /api/usuarios/{id}/anonimizar`).
 
 A anonimização:

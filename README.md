@@ -45,7 +45,7 @@ Além do Google, a aplicação aceita login com **e-mail e senha** em todos os a
 2. O ADMIN cadastra os usuários de teste como **contas locais** (`POST /api/usuarios` com `"provedorAutenticacao": "LOCAL"`). O sistema gera a senha inicial e a envia só para o e-mail da conta: nem o ADMIN a conhece, e ela nunca aparece na resposta da API. Se o e-mail falhar, a resposta traz `conviteEnviado: false` e o ADMIN usa `POST /api/usuarios/{id}/convite`, que gera e envia uma senha nova. Cada conta entra por um provedor só: conta local entra só com senha, e conta do Google (o padrão quando o campo não vem) não pode ter senha (409).
 3. O professor recebe a senha no e-mail da conta de teste.
 4. Se o professor perder a senha, o ADMIN usa `PUT /api/usuarios/{id}/senha`, sem corpo: o sistema gera uma senha nova, envia ao e-mail da conta e a anterior deixa de funcionar.
-5. Ao fim dos testes, o ADMIN revoga o acesso desativando a conta ou com `DELETE /api/usuarios/{id}/senha`. Sem senha, a conta local fica sem nenhum acesso até ganhar uma senha nova.
+5. Ao fim dos testes, o ADMIN revoga o acesso desativando a conta ou com `DELETE /api/usuarios/{id}/senha?confirmacao=true`. Sem senha, a conta local fica sem nenhum acesso até ganhar uma senha nova.
 
 ### Como obter o token
 
@@ -123,8 +123,8 @@ A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpo
 | `/api/notas/**` | `NUTRICIONISTA` |
 | `/api/remetentes/**` | `NUTRICIONISTA` |
 | `/api/relatorios/**` (mensal, PDF, Excel e consumo) | `NUTRICIONISTA` |
-| `PUT /api/usuarios/{id}/senha` (gera uma senha nova e envia por e-mail), `DELETE /api/usuarios/{id}/senha` (remove a senha local); só para conta local | `ADMIN` |
-| `PATCH /api/usuarios/{id}/desativar`, `PATCH /api/usuarios/{id}/reativar` | `ADMIN` (o ADMIN não pode desativar a própria conta) |
+| `PUT /api/usuarios/{id}/senha` (gera uma senha nova e envia por e-mail), `DELETE /api/usuarios/{id}/senha?confirmacao=true` (remove a senha local); só para conta local | `ADMIN` |
+| `PATCH /api/usuarios/{id}/desativar?confirmacao=true`, `PATCH /api/usuarios/{id}/reativar` | `ADMIN` (o ADMIN não pode desativar a própria conta) |
 | `POST /api/usuarios/{id}/anonimizar` (só conta desativada; troca nome e e-mail, sem volta) | `ADMIN` |
 | `GET /api/auditoria` (trilha de auditoria, paginada, com filtros por período, ação, ator e alvo) | `ADMIN` |
 | `/api/usuarios/**` | `ADMIN` |
@@ -276,6 +276,9 @@ Os valores ficam no `.env`, que não é versionado. O modelo é o [.env.example]
   - A sessão da COZINHA dura 12 horas, e a dos demais perfis, 24 horas. O cookie `token` dura o mesmo que o token.
   - O logout encerra só a sessão do aparelho que saiu. Outros aparelhos logados na mesma conta continuam.
   - Redefinir ou remover a senha, desativar a conta ou mudar o perfil encerra todas as sessões do usuário, em todos os aparelhos.
+- Alterações do ADMIN em outras contas:
+  - Desativar a conta e remover a senha tiram o acesso de alguém, então exigem `confirmacao=true`. Sem isso, a resposta é 400 e nada muda.
+  - O dono da conta recebe um e-mail quando o perfil muda, quando a conta é desativada e quando a senha é removida ou redefinida. Se o e-mail falhar, a alteração continua valendo e a falha fica no log.
 - Trilha de auditoria: as ações do ADMIN sobre contas e os logins (sucesso, falha e bloqueio) ficam numa tabela que o banco não deixa alterar nem apagar, só com IDs, consultável pelo ADMIN em `GET /api/auditoria`. Uma conta encerrada é anonimizada (nome e e-mail trocados), sem perder o histórico de estoque. Detalhes em [docs/POLITICA_DADOS.md](docs/POLITICA_DADOS.md).
 - Segredos só por variáveis de ambiente. Tokens, senhas e `id_token` nunca vão para os logs.
 - Em produção, o Swagger fica desligado e as portas do backend e do frontend ficam restritas à própria VM, atrás do Nginx com TLS.

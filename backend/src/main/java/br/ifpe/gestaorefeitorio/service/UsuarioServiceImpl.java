@@ -7,6 +7,7 @@ import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
 import br.ifpe.gestaorefeitorio.exception.AnonimizacaoNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.AutoDesativacaoNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.AutoRebaixamentoNaoPermitidoException;
+import br.ifpe.gestaorefeitorio.exception.ConfirmacaoObrigatoriaException;
 import br.ifpe.gestaorefeitorio.exception.ConviteNaoPermitidoException;
 import br.ifpe.gestaorefeitorio.exception.EmailJaCadastradoException;
 import br.ifpe.gestaorefeitorio.exception.EnvioEmailException;
@@ -43,6 +44,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     private final TentativasLoginService tentativasLoginService;
     private final GeradorSenha geradorSenha;
     private final AuditoriaService auditoriaService;
+    private final AvisoContaService avisoContaService;
 
     @Override
     @Transactional
@@ -66,15 +68,27 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     @Override
     @Transactional
-    public void removerSenha(UUID id, Usuario adminAutenticado) {
+    public void removerSenha(UUID id, Usuario adminAutenticado, boolean confirmado) {
+        exigirConfirmacao(confirmado);
         Usuario usuario = buscarEntidade(id);
         exigirContaLocal(usuario, adminAutenticado);
+        boolean tinhaSenha = usuario.getSenhaHash() != null;
         usuario.setSenhaHash(null);
         usuario.encerrarTodasAsSessoes();
         usuarioRepository.save(usuario);
         tentativasLoginService.limpar(chaveDeLogin(usuario));
         auditoriaService.registrar(AcaoAuditoria.SENHA_REMOVIDA, usuario.getId(), null);
         log.info("Senha local removida de {} (por {})", usuario.getEmail(), adminAutenticado.getEmail());
+        if (tinhaSenha) {
+            avisoContaService.avisarSenhaRemovida(usuario);
+        }
+    }
+
+    // Desativar e remover senha tiram o acesso de alguém (#467): o cliente precisa confirmar de forma explícita.
+    private static void exigirConfirmacao(boolean confirmado) {
+        if (!confirmado) {
+            throw new ConfirmacaoObrigatoriaException();
+        }
     }
 
     // Conta do Google não ganha senha local paralela (#464): o acesso dela é controlado pelo Google.
@@ -208,8 +222,9 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         String alteracoes = descreverAlteracoes(usuario, request);
+        Perfil perfilAnterior = usuario.getPerfil();
         // Com outro perfil, a sessão aberta com o perfil anterior não deve continuar valendo (#460).
-        if (usuario.getPerfil() != request.perfil()) {
+        if (perfilAnterior != request.perfil()) {
             usuario.encerrarTodasAsSessoes();
         }
         usuario.setNome(request.nome());
@@ -219,12 +234,16 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         log.info("Usuário editado: {} (perfil {}, por {})",
                 usuario.getEmail(), usuario.getPerfil(), adminAutenticado.getEmail());
+        if (perfilAnterior != usuario.getPerfil()) {
+            avisoContaService.avisarPerfilAlterado(usuario, perfilAnterior);
+        }
         return paraDTO(usuario);
     }
 
     @Override
     @Transactional
-    public UsuarioResponseDTO desativar(UUID id, Usuario adminAutenticado) {
+    public UsuarioResponseDTO desativar(UUID id, Usuario adminAutenticado, boolean confirmado) {
+        exigirConfirmacao(confirmado);
         Usuario usuario = buscarEntidade(id);
 
         if (usuario.getId().equals(adminAutenticado.getId())) {
@@ -232,6 +251,7 @@ public class UsuarioServiceImpl implements UsuarioService {
             throw new AutoDesativacaoNaoPermitidaException();
         }
 
+        boolean estavaAtivo = usuario.isAtivo();
         usuario.setAtivo(false);
         // Sem isso, reativar a conta faria os tokens antigos voltarem a valer (#460).
         usuario.encerrarTodasAsSessoes();
@@ -239,6 +259,9 @@ public class UsuarioServiceImpl implements UsuarioService {
         auditoriaService.registrar(AcaoAuditoria.USUARIO_DESATIVADO, usuario.getId(), null);
 
         log.info("Usuário desativado: {} (por {})", usuario.getEmail(), adminAutenticado.getEmail());
+        if (estavaAtivo) {
+            avisoContaService.avisarContaDesativada(usuario);
+        }
         return paraDTO(usuario);
     }
 

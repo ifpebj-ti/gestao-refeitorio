@@ -286,7 +286,7 @@ class UsuarioControllerIntegrationTest {
         String tokenAdmin = tokenAdmin();
         Usuario alvo = criarUsuario("desativar@ifpe.edu.br", Perfil.COZINHA, true);
 
-        mockMvc.perform(patch("/api/usuarios/" + alvo.getId() + "/desativar")
+        mockMvc.perform(patch("/api/usuarios/" + alvo.getId() + "/desativar?confirmacao=true")
                         .header("Authorization", "Bearer " + tokenAdmin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ativo").value(false));
@@ -308,7 +308,7 @@ class UsuarioControllerIntegrationTest {
         Usuario admin = criarUsuario("autodesativar@ifpe.edu.br", Perfil.ADMIN, true);
         String token = tokenPara(admin);
 
-        mockMvc.perform(patch("/api/usuarios/" + admin.getId() + "/desativar")
+        mockMvc.perform(patch("/api/usuarios/" + admin.getId() + "/desativar?confirmacao=true")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isConflict());
     }
@@ -317,7 +317,7 @@ class UsuarioControllerIntegrationTest {
     void deveRetornar404AoDesativarIdInexistente() throws Exception {
         String token = tokenAdmin();
 
-        mockMvc.perform(patch("/api/usuarios/" + UUID.randomUUID() + "/desativar")
+        mockMvc.perform(patch("/api/usuarios/" + UUID.randomUUID() + "/desativar?confirmacao=true")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound());
     }

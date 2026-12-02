@@ -205,7 +205,7 @@ class UsuarioSenhaIntegrationTest {
         redefinirSenha(admin, contaGoogle.getId())
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensagem").value("Esta conta entra pelo Google e não pode ter senha local"));
-        mockMvc.perform(delete("/api/usuarios/{id}/senha", contaGoogle.getId())
+        mockMvc.perform(delete("/api/usuarios/{id}/senha?confirmacao=true", contaGoogle.getId())
                         .header("Authorization", "Bearer " + admin))
                 .andExpect(status().isConflict());
 
@@ -220,7 +220,7 @@ class UsuarioSenhaIntegrationTest {
         String admin = tokenPara(Perfil.ADMIN);
 
         redefinirSenha(admin, UUID.randomUUID()).andExpect(status().isNotFound());
-        mockMvc.perform(delete("/api/usuarios/{id}/senha", UUID.randomUUID())
+        mockMvc.perform(delete("/api/usuarios/{id}/senha?confirmacao=true", UUID.randomUUID())
                         .header("Authorization", "Bearer " + admin))
                 .andExpect(status().isNotFound());
     }
@@ -241,7 +241,7 @@ class UsuarioSenhaIntegrationTest {
         String admin = tokenPara(Perfil.ADMIN);
         Usuario cozinha = criarContaLocal(Perfil.COZINHA);
 
-        mockMvc.perform(delete("/api/usuarios/{id}/senha", cozinha.getId())
+        mockMvc.perform(delete("/api/usuarios/{id}/senha?confirmacao=true", cozinha.getId())
                         .header("Authorization", "Bearer " + admin))
                 .andExpect(status().isNoContent());
 

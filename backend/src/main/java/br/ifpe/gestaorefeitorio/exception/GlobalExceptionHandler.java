@@ -131,7 +131,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({ DataValidadeInvalidaException.class, PeriodoInvalidoException.class,
             MovimentacaoNaoEntradaException.class, MovimentacoesRepetidasException.class,
-            ProdutoRepetidoNoCardapioException.class, PaginacaoInvalidaException.class })
+            ProdutoRepetidoNoCardapioException.class, PaginacaoInvalidaException.class,
+            ConfirmacaoObrigatoriaException.class })
     public ResponseEntity<Map<String, Object>> handleDataValidadeInvalida(RuntimeException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(corpo(ex.getMessage()));
     }
