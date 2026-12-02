@@ -290,6 +290,10 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(removerSenhaUsuario("2")).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("/usuarios/2/senha?confirmacao=true"),
+      expect.objectContaining({ method: "DELETE" })
+    );
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(reenviarConviteUsuario("2")).resolves.toBeUndefined();
@@ -299,6 +303,10 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     );
     const desativado = await desativarUsuario("2");
     expect(desativado.ativo).toBe(false);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("/usuarios/2/desativar?confirmacao=true"),
+      expect.objectContaining({ method: "PATCH" })
+    );
   });
 
   it("trata erros HTTP nas operações de usuários", async () => {

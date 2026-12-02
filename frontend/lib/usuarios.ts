@@ -143,8 +143,9 @@ export async function editarUsuario(
   return res.json();
 }
 
+// O backend exige a confirmação explícita nas operações destrutivas (#467); a tela já pede a confirmação antes.
 export async function desativarUsuario(id: string): Promise<UsuarioDTO> {
-  const res = await fetch(`${BASE_URL}/usuarios/${id}/desativar`, {
+  const res = await fetch(`${BASE_URL}/usuarios/${id}/desativar?confirmacao=true`, {
     method: "PATCH",
     headers: obterHeaders(),
     credentials: "include",
@@ -203,7 +204,7 @@ export async function reenviarConviteUsuario(id: string): Promise<void> {
 }
 
 export async function removerSenhaUsuario(id: string): Promise<void> {
-  const res = await fetch(`${BASE_URL}/usuarios/${id}/senha`, {
+  const res = await fetch(`${BASE_URL}/usuarios/${id}/senha?confirmacao=true`, {
     method: "DELETE",
     headers: obterHeaders(),
     credentials: "include",
