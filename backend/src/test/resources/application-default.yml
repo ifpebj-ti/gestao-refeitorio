@@ -1,0 +1,12 @@
+# Só no classpath de teste: o application.yml não tem mais valor padrão para segredos (#509).
+# Vale para os testes que não ativam profile. O banco vem do Testcontainers (@ServiceConnection),
+# então as senhas abaixo não são usadas para conectar.
+spring:
+  datasource:
+    password: senha-apenas-para-testes
+  flyway:
+    password: senha-apenas-para-testes
+
+security:
+  jwt:
+    secret: segredo-apenas-para-testes-com-mais-de-32-bytes
