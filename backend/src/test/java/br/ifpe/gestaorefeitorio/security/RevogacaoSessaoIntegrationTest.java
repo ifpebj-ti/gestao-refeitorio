@@ -158,7 +158,7 @@ class RevogacaoSessaoIntegrationTest {
         String depoisDaRedefinicao = jwtService.gerarToken(usuarioRepository.findById(cozinha.getId()).orElseThrow());
         me(depoisDaRedefinicao).andExpect(status().isOk());
 
-        mockMvc.perform(delete("/api/usuarios/{id}/senha", cozinha.getId()).header("Authorization", "Bearer " + admin))
+        mockMvc.perform(delete("/api/usuarios/{id}/senha?confirmacao=true", cozinha.getId()).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isNoContent());
         me(depoisDaRedefinicao).andExpect(status().isUnauthorized());
     }
@@ -169,7 +169,7 @@ class RevogacaoSessaoIntegrationTest {
         Usuario nutricionista = criarContaLocal(Perfil.NUTRICIONISTA);
         String antes = jwtService.gerarToken(nutricionista);
 
-        mockMvc.perform(patch("/api/usuarios/{id}/desativar", nutricionista.getId())
+        mockMvc.perform(patch("/api/usuarios/{id}/desativar?confirmacao=true", nutricionista.getId())
                 .header("Authorization", "Bearer " + admin)).andExpect(status().isOk());
         mockMvc.perform(patch("/api/usuarios/{id}/reativar", nutricionista.getId())
                 .header("Authorization", "Bearer " + admin)).andExpect(status().isOk());

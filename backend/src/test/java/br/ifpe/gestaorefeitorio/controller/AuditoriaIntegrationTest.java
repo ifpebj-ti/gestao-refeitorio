@@ -132,7 +132,7 @@ class AuditoriaIntegrationTest {
         comoAdmin(patch(base).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"nome\":\"Outro nome\",\"perfil\":\"NUTRICIONISTA\"}"))
                 .andExpect(status().isOk());
-        comoAdmin(patch(base + "/desativar")).andExpect(status().isOk());
+        comoAdmin(patch(base + "/desativar?confirmacao=true")).andExpect(status().isOk());
         comoAdmin(patch(base + "/reativar")).andExpect(status().isOk());
 
         auditoriaDoAlvo(cozinha.getId())
@@ -189,7 +189,7 @@ class AuditoriaIntegrationTest {
     @Test
     void consultaDeveAplicarOsFiltros() throws Exception {
         Usuario cozinha = criarUsuario(Perfil.COZINHA, ProvedorAutenticacao.GOOGLE);
-        comoAdmin(patch("/api/usuarios/" + cozinha.getId() + "/desativar")).andExpect(status().isOk());
+        comoAdmin(patch("/api/usuarios/" + cozinha.getId() + "/desativar?confirmacao=true")).andExpect(status().isOk());
 
         comoAdmin(get("/api/auditoria").param("atorId", admin.getId().toString())
                 .param("acao", "USUARIO_DESATIVADO"))
@@ -230,7 +230,7 @@ class AuditoriaIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensagem").value("Desative a conta antes de anonimizá-la"));
 
-        comoAdmin(patch(base + "/desativar")).andExpect(status().isOk());
+        comoAdmin(patch(base + "/desativar?confirmacao=true")).andExpect(status().isOk());
         comoAdmin(post(base + "/anonimizar"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nome").value("Usuário anonimizado"))
@@ -261,7 +261,7 @@ class AuditoriaIntegrationTest {
     void contaAnonimizadaNaoPodeSerAlteradaNemReativada() throws Exception {
         Usuario cozinha = criarUsuario(Perfil.COZINHA, ProvedorAutenticacao.LOCAL);
         String base = "/api/usuarios/" + cozinha.getId();
-        comoAdmin(patch(base + "/desativar")).andExpect(status().isOk());
+        comoAdmin(patch(base + "/desativar?confirmacao=true")).andExpect(status().isOk());
         comoAdmin(post(base + "/anonimizar")).andExpect(status().isOk());
 
         comoAdmin(post(base + "/anonimizar"))

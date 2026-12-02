@@ -5,6 +5,7 @@ import br.ifpe.gestaorefeitorio.dto.UsuarioRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
 import br.ifpe.gestaorefeitorio.exception.AnonimizacaoNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.AutoDesativacaoNaoPermitidaException;
+import br.ifpe.gestaorefeitorio.exception.ConfirmacaoObrigatoriaException;
 import br.ifpe.gestaorefeitorio.exception.AutoRebaixamentoNaoPermitidoException;
 import br.ifpe.gestaorefeitorio.exception.EmailJaCadastradoException;
 import br.ifpe.gestaorefeitorio.exception.EnvioEmailException;
@@ -58,6 +59,9 @@ class UsuarioServiceImplTest {
 
     @Mock
     private AuditoriaService auditoriaService;
+
+    @Mock
+    private AvisoContaService avisoContaService;
 
     @InjectMocks
     private UsuarioServiceImpl usuarioService;
@@ -187,10 +191,33 @@ class UsuarioServiceImplTest {
         when(usuarioRepository.findById(idAlvo)).thenReturn(Optional.of(alvo));
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(chamada -> chamada.getArgument(0));
 
-        UsuarioResponseDTO resposta = usuarioService.desativar(idAlvo, admin);
+        UsuarioResponseDTO resposta = usuarioService.desativar(idAlvo, admin, true);
 
         assertThat(resposta.ativo()).isFalse();
         verify(auditoriaService).registrar(AcaoAuditoria.USUARIO_DESATIVADO, idAlvo, null);
+        verify(avisoContaService).avisarContaDesativada(alvo);
+    }
+
+    @Test
+    void desativarOuRemoverSenhaSemConfirmacaoDeveSerRecusadoSemMexerEmNada() {
+        UUID id = UUID.randomUUID();
+
+        assertThrows(ConfirmacaoObrigatoriaException.class, () -> usuarioService.desativar(id, admin, false));
+        assertThrows(ConfirmacaoObrigatoriaException.class, () -> usuarioService.removerSenha(id, admin, false));
+
+        verifyNoInteractions(usuarioRepository, auditoriaService, avisoContaService, tentativasLoginService);
+    }
+
+    @Test
+    void desativarContaJaInativaNaoDeveAvisarDeNovo() {
+        UUID idAlvo = UUID.randomUUID();
+        Usuario inativo = usuarioComId(idAlvo, "cozinha@ifpe.edu.br", Perfil.COZINHA, false);
+        when(usuarioRepository.findById(idAlvo)).thenReturn(Optional.of(inativo));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(chamada -> chamada.getArgument(0));
+
+        usuarioService.desativar(idAlvo, admin, true);
+
+        verifyNoInteractions(avisoContaService);
     }
 
     @Test
@@ -203,6 +230,19 @@ class UsuarioServiceImplTest {
         usuarioService.editar(idAlvo, new UsuarioEdicaoDTO(alvo.getNome(), Perfil.NUTRICIONISTA), admin);
 
         verify(auditoriaService).registrar(AcaoAuditoria.USUARIO_EDITADO, idAlvo, "perfil COZINHA para NUTRICIONISTA");
+        verify(avisoContaService).avisarPerfilAlterado(alvo, Perfil.COZINHA);
+    }
+
+    @Test
+    void edicaoSemTrocaDePerfilNaoDeveAvisar() {
+        UUID idAlvo = UUID.randomUUID();
+        Usuario alvo = usuarioComId(idAlvo, "cozinha@ifpe.edu.br", Perfil.COZINHA, true);
+        when(usuarioRepository.findById(idAlvo)).thenReturn(Optional.of(alvo));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(chamada -> chamada.getArgument(0));
+
+        usuarioService.editar(idAlvo, new UsuarioEdicaoDTO("Nome novo", Perfil.COZINHA), admin);
+
+        verifyNoInteractions(avisoContaService);
     }
 
     @Test
@@ -247,7 +287,7 @@ class UsuarioServiceImplTest {
         Usuario admin = usuarioComId(UUID.randomUUID(), "admin@ifpe.edu.br", Perfil.ADMIN, true);
         when(usuarioRepository.findById(idAlvo)).thenReturn(Optional.empty());
 
-        assertThrows(UsuarioNaoEncontradoPorIdException.class, () -> usuarioService.desativar(idAlvo, admin));
+        assertThrows(UsuarioNaoEncontradoPorIdException.class, () -> usuarioService.desativar(idAlvo, admin, true));
 
         verify(usuarioRepository, never()).save(any());
     }
@@ -258,7 +298,7 @@ class UsuarioServiceImplTest {
         Usuario admin = usuarioComId(id, "admin@ifpe.edu.br", Perfil.ADMIN, true);
         when(usuarioRepository.findById(id)).thenReturn(Optional.of(admin));
 
-        assertThrows(AutoDesativacaoNaoPermitidaException.class, () -> usuarioService.desativar(id, admin));
+        assertThrows(AutoDesativacaoNaoPermitidaException.class, () -> usuarioService.desativar(id, admin, true));
 
         verify(usuarioRepository, never()).save(any());
     }
@@ -381,11 +421,24 @@ class UsuarioServiceImplTest {
         Usuario admin = usuarioComId(UUID.randomUUID(), "admin@ifpe.edu.br", Perfil.ADMIN, true);
         when(usuarioRepository.findById(id)).thenReturn(Optional.of(usuario));
 
-        usuarioService.removerSenha(id, admin);
+        usuarioService.removerSenha(id, admin, true);
 
         assertThat(usuario.getSenhaHash()).isNull();
         verify(usuarioRepository).save(usuario);
         verify(tentativasLoginService).limpar("cozinha@ifpe.edu.br");
+        verify(avisoContaService).avisarSenhaRemovida(usuario);
+    }
+
+    @Test
+    void removerSenhaDeContaQueJaNaoTinhaSenhaNaoDeveAvisar() {
+        UUID id = UUID.randomUUID();
+        Usuario usuario = usuarioComId(id, "cozinha@ifpe.edu.br", Perfil.COZINHA, true);
+        usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
+        when(usuarioRepository.findById(id)).thenReturn(Optional.of(usuario));
+
+        usuarioService.removerSenha(id, admin, true);
+
+        verifyNoInteractions(avisoContaService);
     }
 
     @Test
@@ -396,7 +449,7 @@ class UsuarioServiceImplTest {
 
         assertThrows(UsuarioNaoEncontradoPorIdException.class,
                 () -> usuarioService.redefinirSenha(id, admin));
-        assertThrows(UsuarioNaoEncontradoPorIdException.class, () -> usuarioService.removerSenha(id, admin));
+        assertThrows(UsuarioNaoEncontradoPorIdException.class, () -> usuarioService.removerSenha(id, admin, true));
 
         verify(usuarioRepository, never()).save(any());
         verifyNoInteractions(passwordEncoder, tentativasLoginService, geradorSenha, conviteService);
@@ -411,7 +464,7 @@ class UsuarioServiceImplTest {
 
         assertThrows(SenhaLocalNaoPermitidaException.class,
                 () -> usuarioService.redefinirSenha(id, admin));
-        assertThrows(SenhaLocalNaoPermitidaException.class, () -> usuarioService.removerSenha(id, admin));
+        assertThrows(SenhaLocalNaoPermitidaException.class, () -> usuarioService.removerSenha(id, admin, true));
 
         assertThat(contaGoogle.getSenhaHash()).isNull();
         verify(usuarioRepository, never()).save(any());
