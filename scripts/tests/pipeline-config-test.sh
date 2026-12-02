@@ -59,6 +59,17 @@ assert_file_contains "$project_dir/backend/src/main/resources/application-prod.y
 assert_file_contains "$project_dir/backend/src/main/resources/application-prod.yml" 'user: ${DB_MIGRATION_USER}'
 assert_file_contains "$project_dir/docker-compose.prod.yml" "ssl=on"
 assert_file_contains "$project_dir/docs/OBSERVABILIDADE.md" "SECURITY_READ_ANOMALY"
+# Observabilidade (#548): o deploy reaplica o overlay do LGTM, a imagem traz o agente com checksum fixo
+# e o exemplo de configuração identifica serviço e ambiente.
+assert_file_contains "$deploy_script" 'compose_files+=(-f "$observability_overlay")'
+assert_file_contains "$cd" "docker-compose.observabilidade.yml"
+assert_file_contains "$backend_dockerfile" "sha256sum -c -"
+assert_file_contains "$project_dir/.env.example" "# OTEL_SERVICE_NAME=gestao-refeitorio"
+assert_file_contains "$project_dir/.env.example" "deployment.environment.name=producao"
+if grep -Eq "^[[:space:]]*-?[[:space:]]*OTEL_INSTRUMENTATION_HTTP_(SERVER|CLIENT)_CAPTURE_(REQUEST|RESPONSE)_HEADERS" \
+    "$project_dir"/docker-compose*.yml "$project_dir/.env.example"; then
+  fail "captura de cabeçalhos HTTP ligada na observabilidade: enviaria Authorization e cookies ao LGTM"
+fi
 assert_file_contains "$security" "scripts/validate-pr-metadata.sh"
 assert_file_contains "$security" "needs: [governance, application, images, dast-ephemeral]"
 assert_file_contains "$pr_validator" "Closes #n, Fixes #n ou Refs #n"
