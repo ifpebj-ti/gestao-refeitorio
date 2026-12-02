@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -96,7 +97,7 @@ public class NotificacaoEmailServiceImpl implements NotificacaoEmailService {
                 emailService.enviar(destinataria.getEmail(), assunto, corpo);
                 enviados++;
             } catch (EnvioEmailException e) {
-                log.error("{} não enviado para {}", tipoAlerta, destinataria.getEmail());
+                log.error("{} não enviado para {}", tipoAlerta, LogSeguro.email(destinataria.getEmail()));
             }
         }
 

@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -63,7 +64,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         tentativasLoginService.limpar(chaveDeLogin(usuario));
         auditoriaService.registrar(AcaoAuditoria.SENHA_REDEFINIDA, usuario.getId(), null);
         log.info("Senha local redefinida e enviada por e-mail para {} (por {})",
-                usuario.getEmail(), adminAutenticado.getEmail());
+                LogSeguro.email(usuario.getEmail()), LogSeguro.email(adminAutenticado.getEmail()));
     }
 
     @Override
@@ -78,7 +79,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuarioRepository.save(usuario);
         tentativasLoginService.limpar(chaveDeLogin(usuario));
         auditoriaService.registrar(AcaoAuditoria.SENHA_REMOVIDA, usuario.getId(), null);
-        log.info("Senha local removida de {} (por {})", usuario.getEmail(), adminAutenticado.getEmail());
+        log.info("Senha local removida de {} (por {})", LogSeguro.email(usuario.getEmail()), LogSeguro.email(adminAutenticado.getEmail()));
         if (tinhaSenha) {
             avisoContaService.avisarSenhaRemovida(usuario);
         }
@@ -95,7 +96,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     private static void exigirContaLocal(Usuario usuario, Usuario adminAutenticado) {
         if (!usuario.isContaLocal()) {
             log.info("Operação de senha negada: {} entra pelo Google (por {})",
-                    usuario.getEmail(), adminAutenticado.getEmail());
+                    LogSeguro.email(usuario.getEmail()), LogSeguro.email(adminAutenticado.getEmail()));
             throw new SenhaLocalNaoPermitidaException();
         }
     }
@@ -112,7 +113,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         // que procura sempre em minúsculas.
         String email = EmailNormalizado.de(request.email());
         if (usuarioRepository.existsByEmail(email)) {
-            log.info("Cadastro negado: e-mail {} já cadastrado", email);
+            log.info("Cadastro negado: e-mail {} já cadastrado", LogSeguro.email(email));
             throw new EmailJaCadastradoException();
         }
 
@@ -131,7 +132,7 @@ public class UsuarioServiceImpl implements UsuarioService {
                 "perfil " + usuario.getPerfil() + ", provedor " + usuario.getProvedorAutenticacao());
 
         log.info("Usuário cadastrado: {} (perfil {}, provedor {})",
-                usuario.getEmail(), usuario.getPerfil(), usuario.getProvedorAutenticacao());
+                LogSeguro.email(usuario.getEmail()), usuario.getPerfil(), usuario.getProvedorAutenticacao());
         return paraDTO(usuario, tentarEnviarConvite(usuario, senhaInicial));
     }
 
@@ -140,10 +141,10 @@ public class UsuarioServiceImpl implements UsuarioService {
     private boolean tentarEnviarConvite(Usuario usuario, String senhaInicial) {
         try {
             enviarConvite(usuario, senhaInicial);
-            log.info("Convite enviado para {}", usuario.getEmail());
+            log.info("Convite enviado para {}", LogSeguro.email(usuario.getEmail()));
             return true;
         } catch (EnvioEmailException e) {
-            log.error("Convite não enviado para {}; o usuário continua cadastrado", usuario.getEmail());
+            log.error("Convite não enviado para {}; o usuário continua cadastrado", LogSeguro.email(usuario.getEmail()));
             return false;
         }
     }
@@ -187,7 +188,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         // desfeita, a conta local continua com a senha anterior, e não com uma que ninguém recebeu.
         enviarConvite(usuario, senhaNova);
         auditoriaService.registrar(AcaoAuditoria.CONVITE_REENVIADO, usuario.getId(), null);
-        log.info("Convite reenviado para {}", usuario.getEmail());
+        log.info("Convite reenviado para {}", LogSeguro.email(usuario.getEmail()));
     }
 
     @Override
@@ -217,7 +218,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         // Mesmo motivo da autodesativação: o ADMIN que se rebaixa perde o acesso e o sistema pode ficar sem ADMIN.
         if (usuario.getId().equals(adminAutenticado.getId()) && request.perfil() != Perfil.ADMIN) {
             log.info("Auto-rebaixamento bloqueado para {} (perfil pedido: {})",
-                    adminAutenticado.getEmail(), request.perfil());
+                    LogSeguro.email(adminAutenticado.getEmail()), request.perfil());
             throw new AutoRebaixamentoNaoPermitidoException();
         }
 
@@ -233,7 +234,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         auditoriaService.registrar(AcaoAuditoria.USUARIO_EDITADO, usuario.getId(), alteracoes);
 
         log.info("Usuário editado: {} (perfil {}, por {})",
-                usuario.getEmail(), usuario.getPerfil(), adminAutenticado.getEmail());
+                LogSeguro.email(usuario.getEmail()), usuario.getPerfil(), LogSeguro.email(adminAutenticado.getEmail()));
         if (perfilAnterior != usuario.getPerfil()) {
             avisoContaService.avisarPerfilAlterado(usuario, perfilAnterior);
         }
@@ -247,7 +248,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         Usuario usuario = buscarEntidade(id);
 
         if (usuario.getId().equals(adminAutenticado.getId())) {
-            log.info("Autodesativação bloqueada para {}", adminAutenticado.getEmail());
+            log.info("Autodesativação bloqueada para {}", LogSeguro.email(adminAutenticado.getEmail()));
             throw new AutoDesativacaoNaoPermitidaException();
         }
 
@@ -258,7 +259,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario = usuarioRepository.save(usuario);
         auditoriaService.registrar(AcaoAuditoria.USUARIO_DESATIVADO, usuario.getId(), null);
 
-        log.info("Usuário desativado: {} (por {})", usuario.getEmail(), adminAutenticado.getEmail());
+        log.info("Usuário desativado: {} (por {})", LogSeguro.email(usuario.getEmail()), LogSeguro.email(adminAutenticado.getEmail()));
         if (estavaAtivo) {
             avisoContaService.avisarContaDesativada(usuario);
         }
@@ -271,7 +272,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         Usuario usuario = buscarEntidade(id);
         exigirNaoAnonimizada(usuario);
         if (usuario.isAtivo()) {
-            log.debug("Reativação sem efeito: {} já está ativo", usuario.getEmail());
+            log.debug("Reativação sem efeito: {} já está ativo", LogSeguro.email(usuario.getEmail()));
             return paraDTO(usuario);
         }
 
@@ -279,7 +280,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario = usuarioRepository.save(usuario);
         auditoriaService.registrar(AcaoAuditoria.USUARIO_REATIVADO, usuario.getId(), null);
 
-        log.info("Usuário reativado: {} (por {})", usuario.getEmail(), adminAutenticado.getEmail());
+        log.info("Usuário reativado: {} (por {})", LogSeguro.email(usuario.getEmail()), LogSeguro.email(adminAutenticado.getEmail()));
         return paraDTO(usuario);
     }
 
@@ -306,7 +307,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         auditoriaService.registrar(AcaoAuditoria.USUARIO_ANONIMIZADO, usuario.getId(), null);
 
         // Só o ID: o e-mail original não deve reaparecer nem no log.
-        log.info("Usuário anonimizado: {} (por {})", usuario.getId(), adminAutenticado.getEmail());
+        log.info("Usuário anonimizado: {} (por {})", usuario.getId(), LogSeguro.email(adminAutenticado.getEmail()));
         return paraDTO(usuario);
     }
 

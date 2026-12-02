@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.regex.Pattern;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -55,16 +56,16 @@ public class AdminInicialServiceImpl implements AdminInicialService {
         // Falha de e-mail não desfaz a criação: o ADMIN ainda consegue entrar pela tela de login.
         try {
             conviteService.enviarConvite(admin);
-            log.info("Convite enviado para {}", admin.getEmail());
+            log.info("Convite enviado para {}", LogSeguro.email(admin.getEmail()));
         } catch (EnvioEmailException e) {
-            log.error("Convite não enviado para o ADMIN inicial {}; o usuário continua criado", admin.getEmail());
+            log.error("Convite não enviado para o ADMIN inicial {}; o usuário continua criado", LogSeguro.email(admin.getEmail()));
         }
     }
 
     private Usuario promover(Usuario usuario) {
         usuario.setPerfil(Perfil.ADMIN);
         usuario.setAtivo(true);
-        log.info("ADMIN inicial promovido: {}", usuario.getEmail());
+        log.info("ADMIN inicial promovido: {}", LogSeguro.email(usuario.getEmail()));
         return usuario;
     }
 
@@ -74,7 +75,7 @@ public class AdminInicialServiceImpl implements AdminInicialService {
         usuario.setEmail(email);
         usuario.setPerfil(Perfil.ADMIN);
         usuario.setAtivo(true);
-        log.info("ADMIN inicial criado: {}", email);
+        log.info("ADMIN inicial criado: {}", LogSeguro.email(email));
         return usuario;
     }
 }

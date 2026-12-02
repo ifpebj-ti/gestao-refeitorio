@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -108,7 +109,7 @@ public class ProdutoServiceImpl implements ProdutoService {
 
         log.info("Unidade de medida alterada: produto {} ({}), {} -> {}, por {}",
                 produto.getId(), produto.getNome(), unidadeAnterior, produto.getUnidadeMedida(),
-                responsavel.getEmail());
+                LogSeguro.email(responsavel.getEmail()));
 
         return paraDTO(produto);
     }
@@ -122,7 +123,7 @@ public class ProdutoServiceImpl implements ProdutoService {
 
         log.info("Quantidade mínima alterada: produto {} ({}), {} -> {}, por {}",
                 produto.getId(), produto.getNome(), quantidadeAnterior, produto.getQuantidadeMinima(),
-                responsavel.getEmail());
+                LogSeguro.email(responsavel.getEmail()));
 
         return paraDTO(produto);
     }
@@ -136,7 +137,7 @@ public class ProdutoServiceImpl implements ProdutoService {
 
         log.info("Valor de referência alterado: produto {} ({}), {} -> {}, por {}",
                 produto.getId(), produto.getNome(), valorAnterior, produto.getValorReferencia(),
-                responsavel.getEmail());
+                LogSeguro.email(responsavel.getEmail()));
 
         return paraDTO(produto);
     }
@@ -150,7 +151,7 @@ public class ProdutoServiceImpl implements ProdutoService {
 
         log.info("Controle de validade alterado: produto {} ({}), {} -> {}, por {}",
                 produto.getId(), produto.getNome(), controlaValidadeAnterior, produto.getControlaValidade(),
-                responsavel.getEmail());
+                LogSeguro.email(responsavel.getEmail()));
 
         return paraDTO(produto);
     }

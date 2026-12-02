@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Set;
 import java.util.UUID;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -55,7 +56,7 @@ public class NotaDocumentoServiceImpl implements NotaDocumentoService {
                 .filter(detectado -> detectado.equals(arquivo.getContentType()))
                 .orElseThrow(() -> {
                     log.warn("Documento rejeitado por assinatura divergente: nota {}, content-type declarado {}, por {}",
-                            notaId, arquivo.getContentType(), responsavel.getEmail());
+                            notaId, arquivo.getContentType(), LogSeguro.email(responsavel.getEmail()));
                     return new ArquivoInvalidoException(
                             "Conteúdo do arquivo não corresponde ao tipo declarado (PDF, JPEG ou PNG)");
                 });
@@ -72,7 +73,7 @@ public class NotaDocumentoServiceImpl implements NotaDocumentoService {
         documento = notaDocumentoRepository.save(documento);
 
         log.info("Documento {}: nota {}, {}, {} bytes, por {}", substituicao ? "substituído" : "anexado",
-                notaId, contentTypeReal, documento.getTamanhoBytes(), responsavel.getEmail());
+                notaId, contentTypeReal, documento.getTamanhoBytes(), LogSeguro.email(responsavel.getEmail()));
 
         return new NotaDocumentoResponseDTO(
                 notaId, documento.getContentType(), documento.getTamanhoBytes(), documento.getCriadoEm());

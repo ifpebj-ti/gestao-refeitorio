@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -32,7 +33,7 @@ public class SessaoServiceImpl implements SessaoService {
                         tokenRevogadoRepository.save(new TokenRevogado(lido.jti(), lido.expiraEm()));
                     }
                     // Só o e-mail: o token, mesmo revogado, nunca vai para o log.
-                    log.info("Sessão encerrada por logout: {}", lido.email());
+                    log.info("Sessão encerrada por logout: {}", LogSeguro.email(lido.email()));
                 });
     }
 

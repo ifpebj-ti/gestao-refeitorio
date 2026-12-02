@@ -1,6 +1,7 @@
 package br.ifpe.gestaorefeitorio.exception;
 
 import br.ifpe.gestaorefeitorio.model.Usuario;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -71,7 +72,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, Object>> handleAcessoNegadoPorPerfil(HttpServletRequest request) {
         log.info("Acesso negado por perfil insuficiente: {} para {} {}",
-                obterEmailAutenticado(), request.getMethod(), request.getRequestURI());
+                autenticadoParaLog(), request.getMethod(), request.getRequestURI());
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(corpo("Acesso negado para o perfil atual"));
     }
 
@@ -173,10 +174,10 @@ public class GlobalExceptionHandler {
         return corpo;
     }
 
-    private String obterEmailAutenticado() {
+    private String autenticadoParaLog() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() instanceof Usuario usuario) {
-            return usuario.getEmail();
+            return LogSeguro.email(usuario.getEmail());
         }
         return "desconhecido";
     }
