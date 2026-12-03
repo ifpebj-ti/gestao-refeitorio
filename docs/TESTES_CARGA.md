@@ -106,8 +106,7 @@ o backend já aquecido, o mesmo endpoint ficou com p95 de 224 ms.
    saldo total, se existem movimentações e se o produto está em algum cardápio. Com 86 produtos, são cerca de 258
    consultas por listagem (problema N+1). Com 20 usuários isso ainda cabe no pool de 10 conexões. Com 60, as
    requisições ficam esperando conexão livre, e o p95 vai a 3,5 s. Como o saldo é uma soma sobre as movimentações, o
-   tempo também cresce com o volume do banco. A correção é trocar essas consultas por uma consulta agregada por
-   produto, numa issue própria.
+   tempo também cresce com o volume do banco. Corrigido na #573: veja [Depois da #573](#depois-da-573).
 3. **O relatório mensal cresce com o volume de movimentações do mês.** A leitura do `pico` rodou depois da escrita do
    `carga`, com cerca de 13 mil movimentações a mais, todas no mês corrente. Para separar volume de concorrência,
    rodamos de novo o smoke da leitura com o banco cheio (cerca de 24 mil movimentações): com 1 usuário, a mediana do
@@ -119,10 +118,56 @@ o backend já aquecido, o mesmo endpoint ficou com p95 de 224 ms.
    Na prática, cada pessoa faz login uma vez por sessão, e 60 logins simultâneos não acontecem no uso da cozinha. Não
    recomendamos baixar o custo do BCrypt.
 5. **O histórico paginado escala bem.** Com 60 usuários, o p95 ficou em 224 ms, porque a página tem tamanho fixo.
+   Parte desse resultado vinha de a listagem de produtos segurar as outras requisições na fila: depois da #573, o
+   histórico passou a disputar o banco com as demais leituras (veja abaixo).
 
 **Conclusão:** para o uso esperado (nutricionista e equipe da cozinha, bem abaixo de 20 pessoas ao mesmo tempo), o
-backend atende com folga e sem erros. O primeiro ponto a melhorar, se o número de usuários crescer, é a listagem de
-produtos.
+backend atende com folga e sem erros. O primeiro ponto a melhorar, se o número de usuários crescer, era a listagem
+de produtos, corrigida na #573.
+
+## Depois da #573
+
+A #573 trocou as 3 consultas por produto da listagem por 3 consultas no total: os produtos, os saldos de todos eles
+numa consulta agrupada e os que estão em algum cardápio. Os cenários foram repetidos na mesma máquina, num banco
+recém-criado e na mesma ordem da primeira medição.
+
+`GET /api/produtos`:
+
+| Cenário | Mediana antes | Mediana depois | p95 antes | p95 depois | p99 antes | p99 depois |
+|---|---|---|---|---|---|---|
+| `smoke` (1 usuário) | 282 | 59 | 671 | 231 | — | 1.584 |
+| `carga` (20 usuários) | 101 | 13 | 224 | 30 | 428 | 52 |
+| `pico` (60 usuários) | 2.668 | 514 | 3.519 | 1.122 | 3.736 | 1.481 |
+
+O p99 do `smoke` depois vem da primeira chamada, com o backend ainda frio (máximo de 2 s), e não aparece nos outros
+cenários. Com a correção, o smoke da leitura passou em todos os critérios.
+
+Leitura inteira (`leitura.js`):
+
+| Cenário | req/s antes | req/s depois | p95 antes | p95 depois | Critérios depois |
+|---|---|---|---|---|---|
+| `carga` (20 usuários) | 45,3 | 50,0 | 161 | 38 | OK |
+| `pico` (60 usuários) | 37,2 | 53,9 | 3.163 | 1.041 | falhou no p95 |
+
+No `pico` depois da correção, por endpoint: `GET /api/produtos` com p95 de 1.122 ms, `GET /api/movimentacoes` com
+802 ms e `GET /api/relatorios/mensal` com 1.098 ms, ainda com 0% de erro.
+
+O que mudou no pico:
+
+- **A listagem deixou de ser o único gargalo.** Antes, cada listagem ocupava conexões do pool por segundos, e as
+  outras requisições esperavam atrás dela. Agora o backend atende 45% mais requisições por segundo (de 37,2 para
+  53,9), e o tempo se espalha pelos três endpoints de leitura.
+- **O limite agora é a CPU do banco.** Medindo os containers numa nova execução da leitura no pico, o PostgreSQL usou
+  em média 195% de CPU (pico de 314%, das 4 CPUs da máquina) e o backend, 45%. As três leituras somam movimentações
+  (o saldo de cada produto e o resumo do mês) e, nesse momento, o banco tinha cerca de 13 mil movimentações, todas
+  no mês corrente. O k6 rodava na mesma máquina e também disputava a CPU.
+- **Os outros scripts não usam o código alterado.** As diferenças no login e na escrita entre as duas medições
+  (por exemplo, o p95 da escrita no pico, de 42 para 96 ms) são variação entre execuções no notebook.
+
+Para o uso esperado, o cenário `carga` passa com folga. O pico com 60 usuários, todos lendo sem parar sobre um
+volume de dados acima do real, continua acima de 500 ms. Melhorar esse caso exigiria reduzir o custo das somas no
+banco (por exemplo, guardar o resultado por alguns segundos ou rever os índices dessas consultas), o que fica fora
+desta issue.
 
 ## Conferências
 
