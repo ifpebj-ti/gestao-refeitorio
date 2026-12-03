@@ -34,3 +34,7 @@ CLAUDE.md
 .idea/
 .vscode/
 *.tsbuildinfo
+
+# Resultados dos testes de carga com k6: anexados na issue, não versionados
+tests/k6/resultados/*
+!tests/k6/resultados/.gitkeep

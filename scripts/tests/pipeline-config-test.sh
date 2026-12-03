@@ -66,6 +66,10 @@ assert_file_contains "$cd" "docker-compose.observabilidade.yml"
 assert_file_contains "$backend_dockerfile" "sha256sum -c -"
 assert_file_contains "$project_dir/.env.example" "# OTEL_SERVICE_NAME=gestao-refeitorio"
 assert_file_contains "$project_dir/.env.example" "deployment.environment.name=producao"
+# O overlay dos testes de carga desliga o limite de requisições e o alerta de leitura (#567): nunca vai ao servidor.
+if grep -q "docker-compose.k6.yml" "$cd" "$deploy_script"; then
+  fail "docker-compose.k6.yml não pode ser enviado nem usado no deploy"
+fi
 if grep -Eq "^[[:space:]]*-?[[:space:]]*OTEL_INSTRUMENTATION_HTTP_(SERVER|CLIENT)_CAPTURE_(REQUEST|RESPONSE)_HEADERS" \
     "$project_dir"/docker-compose*.yml "$project_dir/.env.example"; then
   fail "captura de cabeçalhos HTTP ligada na observabilidade: enviaria Authorization e cookies ao LGTM"
