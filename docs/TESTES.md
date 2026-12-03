@@ -5,7 +5,11 @@
 - **Unitários** (JUnit 5 + Mockito): isolam os services, jobs e DTOs, com os repositórios mockados. Não sobem o contexto Spring.
 - **Integração** (`@SpringBootTest` + MockMvc + Testcontainers): sobem a aplicação inteira contra um PostgreSQL 16 real em container, com as migrations do Flyway. Cobrem os endpoints, a autorização por perfil (401/403), CSRF, CORS e o login. Não usamos H2, porque as migrations dependem de recursos do PostgreSQL.
 
-Os dois tipos rodam juntos no `mvn verify`. Para rodar localmente, o Docker precisa estar aberto (ver [GUIA_EXECUCAO.md](../GUIA_EXECUCAO.md), seção 6).
+- **Carga** (k6): tempo de resposta e taxa de erro com vários usuários ao mesmo tempo. Ficam fora do `mvn verify` e
+  rodam à parte, em ambiente local; os scripts estão em [tests/k6/](../tests/k6/README.md) e os resultados em
+  [TESTES_CARGA.md](TESTES_CARGA.md).
+
+Os testes unitários e de integração rodam juntos no `mvn verify`. Para rodar localmente, o Docker precisa estar aberto (ver [GUIA_EXECUCAO.md](../GUIA_EXECUCAO.md), seção 6).
 
 ## Relatório de cobertura (JaCoCo)
 
