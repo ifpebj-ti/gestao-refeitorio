@@ -11,6 +11,7 @@ export interface UsuarioDTO {
   primeiroAcessoEm?: string | null;
   possuiSenhaLocal?: boolean;
   provedorAutenticacao?: ProvedorAutenticacao;
+  anonimizadoEm?: string | null;
   conviteEnviado?: boolean;
 }
 
@@ -158,6 +159,26 @@ export async function desativarUsuario(id: string): Promise<UsuarioDTO> {
       errorData?.mensagem ||
         errorData?.message ||
         `Erro ao desativar usuário (${res.status})`
+    );
+  }
+
+  return res.json();
+}
+
+export async function reativarUsuario(id: string): Promise<UsuarioDTO> {
+  const res = await fetch(`${BASE_URL}/usuarios/${id}/reativar`, {
+    method: "PATCH",
+    headers: obterHeaders(),
+    credentials: "include",
+  });
+
+  if (!res.ok) {
+    tratarSessaoExpiradaSe401(res.status);
+    const errorData = await res.json().catch(() => null);
+    throw new Error(
+      errorData?.mensagem ||
+        errorData?.message ||
+        `Erro ao reativar usuário (${res.status})`
     );
   }
 
