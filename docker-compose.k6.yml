@@ -1,0 +1,13 @@
+# Só para os testes de carga com k6 em ambiente local (#567). NUNCA usar no servidor.
+# Desliga o limite de requisições por usuário (#487) e o alerta de leitura anômala (#443): com eles ligados,
+# o k6 mediria as proteções (429 e alertas), e não o desempenho da aplicação.
+# Uso: docker compose -p gestao-k6 -f docker-compose.yml -f docker-compose.k6.yml up -d --build db backend
+services:
+  backend:
+    ports:
+      # Porta configurável: K6_BACKEND_PORT=18080 se a 8080 já estiver em uso na máquina.
+      - "${K6_BACKEND_PORT:-8080}:8080"
+    environment:
+      LIMITE_REQUISICOES_POR_MINUTO: "1000000"
+      MONITORAMENTO_LEITURA_LIMITE: "1000000"
+      MONITORAMENTO_ENUMERACAO_LIMITE: "1000000"

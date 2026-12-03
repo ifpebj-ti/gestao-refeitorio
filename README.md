@@ -305,6 +305,7 @@ Os detalhes estão em [docs/CI_CD.md](docs/CI_CD.md). O histórico de versões e
 - [GUIA_EXECUCAO.md](GUIA_EXECUCAO.md): execução, configuração, testes e solução de problemas.
 - [docs/CI_CD.md](docs/CI_CD.md): esteira, releases, deploy e rollback.
 - [docs/TESTES.md](docs/TESTES.md): testes automatizados, relatório de cobertura (JaCoCo) e gate de 70%.
+- [docs/TESTES_CARGA.md](docs/TESTES_CARGA.md): testes de carga com k6, resultados e análise de desempenho.
 - [docs/MODELAGEM_DADOS.md](docs/MODELAGEM_DADOS.md): modelo de dados.
 - [docs/POLITICA_DADOS.md](docs/POLITICA_DADOS.md): dados pessoais guardados, trilha de auditoria e anonimização de contas (LGPD).
 - [docs/BACKUP_POSTGRES.md](docs/BACKUP_POSTGRES.md): backup e restauração do banco.
