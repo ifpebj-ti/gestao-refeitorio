@@ -8,10 +8,12 @@ import org.springframework.data.repository.query.Param;
 import br.ifpe.gestaorefeitorio.dto.ConsumoDiarioDTO;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoAgregadaDTO;
 import br.ifpe.gestaorefeitorio.dto.SaldoPorLocalDTO;
+import br.ifpe.gestaorefeitorio.dto.SaldoProdutoDTO;
 import br.ifpe.gestaorefeitorio.model.Movimentacao;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -36,6 +38,18 @@ public interface MovimentacaoRepository extends JpaRepository<Movimentacao, UUID
             where m.produto.id = :produtoId
             """)
     BigDecimal calcularSaldoTotal(@Param("produtoId") UUID produtoId);
+
+    // Mesmo cálculo de calcularSaldoTotal para vários produtos numa consulta só, usado na listagem (#573).
+    // Produto sem movimentação não aparece no resultado.
+    @Query("""
+            select new br.ifpe.gestaorefeitorio.dto.SaldoProdutoDTO(m.produto.id,
+                    sum(case when m.tipo = br.ifpe.gestaorefeitorio.model.enums.TipoMovimentacao.ENTRADA
+                             then m.quantidade else -m.quantidade end))
+            from Movimentacao m
+            where m.produto.id in :produtoIds
+            group by m.produto.id
+            """)
+    List<SaldoProdutoDTO> calcularSaldosTotais(@Param("produtoIds") Collection<UUID> produtoIds);
 
     // Data exibida no e-mail de alerta de validade (#203): o lote não vencido que vence primeiro.
     @Query("""

@@ -1,6 +1,8 @@
 package br.ifpe.gestaorefeitorio.service;
 
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoHistoricoDTO;
+import br.ifpe.gestaorefeitorio.dto.PaginaDTO;
+import br.ifpe.gestaorefeitorio.dto.SaldoProdutoDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoControleValidadeDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoQuantidadeMinimaDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoRequestDTO;
@@ -25,16 +27,23 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -128,7 +137,6 @@ class ProdutoServiceImplTest {
         Produto p1 = produtoComId(UUID.randomUUID(), "Arroz", "Secos", "kg");
         Produto p2 = produtoComId(UUID.randomUUID(), "Leite", "Frios", "L");
         when(produtoRepository.findAllByOrderByNomeAsc()).thenReturn(List.of(p1, p2));
-        when(movimentacaoRepository.calcularSaldoTotal(any())).thenReturn(BigDecimal.ZERO);
 
         List<ProdutoResponseDTO> resposta = produtoService.listarTodos();
 
@@ -141,7 +149,6 @@ class ProdutoServiceImplTest {
     void deveListarPorCategoriaMapeandoParaDTO() {
         Produto p1 = produtoComId(UUID.randomUUID(), "Leite", "Frios", "L");
         when(produtoRepository.findByCategoriaIgnoreCaseOrderByNomeAsc("Frios")).thenReturn(List.of(p1));
-        when(movimentacaoRepository.calcularSaldoTotal(any())).thenReturn(BigDecimal.ZERO);
 
         List<ProdutoResponseDTO> resposta = produtoService.listarPorCategoria("Frios");
 
@@ -156,6 +163,57 @@ class ProdutoServiceImplTest {
         List<ProdutoResponseDTO> resposta = produtoService.listarPorCategoria("Bebidas");
 
         assertThat(resposta).isEmpty();
+        verifyNoInteractions(movimentacaoRepository, itemCardapioRepository);
+    }
+
+    // #573: a listagem busca saldo e cardápio de todos os produtos de uma vez, e nunca produto a produto.
+    @Test
+    void deveListarTodosComSaldoEPodeExcluirBuscadosEmLote() {
+        Produto comSaldo = produtoComId(UUID.randomUUID(), "Arroz", "Secos", "kg");
+        Produto saldoZerado = produtoComId(UUID.randomUUID(), "Feijão", "Secos", "kg");
+        Produto emCardapio = produtoComId(UUID.randomUUID(), "Leite", "Frios", "L");
+        Produto semUso = produtoComId(UUID.randomUUID(), "Sal", "Secos", "kg");
+        List<Produto> produtos = List.of(comSaldo, saldoZerado, emCardapio, semUso);
+        List<UUID> ids = produtos.stream().map(Produto::getId).toList();
+        when(produtoRepository.findAllByOrderByNomeAsc()).thenReturn(produtos);
+        when(movimentacaoRepository.calcularSaldosTotais(ids)).thenReturn(List.of(
+                new SaldoProdutoDTO(comSaldo.getId(), new BigDecimal("15")),
+                new SaldoProdutoDTO(saldoZerado.getId(), BigDecimal.ZERO)));
+        when(itemCardapioRepository.buscarProdutosEmCardapio(ids)).thenReturn(Set.of(emCardapio.getId()));
+
+        List<ProdutoResponseDTO> resposta = produtoService.listarTodos();
+
+        assertThat(resposta).extracting(ProdutoResponseDTO::nome, ProdutoResponseDTO::saldoTotal,
+                        ProdutoResponseDTO::podeExcluir)
+                .containsExactly(
+                        tuple("Arroz", new BigDecimal("15"), false),
+                        // Saldo zerado, mas com histórico: continua sem poder excluir.
+                        tuple("Feijão", BigDecimal.ZERO, false),
+                        tuple("Leite", BigDecimal.ZERO, false),
+                        tuple("Sal", BigDecimal.ZERO, true));
+        verify(movimentacaoRepository, never()).calcularSaldoTotal(any());
+        verify(movimentacaoRepository, never()).existsByProdutoId(any());
+        verify(itemCardapioRepository, never()).existsByProdutoId(any());
+    }
+
+    @Test
+    void deveListarPaginadoMantendoOsDadosDaPaginaEBuscandoSaldosEmLote() {
+        Produto p1 = produtoComId(UUID.randomUUID(), "Arroz", "Secos", "kg");
+        PageRequest paginacao = PageRequest.of(1, 1);
+        when(produtoRepository.findByCategoriaIgnoreCase("Secos", paginacao))
+                .thenReturn(new PageImpl<>(List.of(p1), paginacao, 3));
+        when(movimentacaoRepository.calcularSaldosTotais(List.of(p1.getId())))
+                .thenReturn(List.of(new SaldoProdutoDTO(p1.getId(), new BigDecimal("7.5"))));
+
+        PaginaDTO<ProdutoResponseDTO> resposta = produtoService.listar("Secos", paginacao);
+
+        assertThat(resposta.content()).singleElement()
+                .satisfies(dto -> assertThat(dto.saldoTotal()).isEqualByComparingTo("7.5"));
+        assertThat(resposta.page()).isEqualTo(1);
+        assertThat(resposta.size()).isEqualTo(1);
+        assertThat(resposta.totalElements()).isEqualTo(3);
+        assertThat(resposta.totalPages()).isEqualTo(3);
+        verify(movimentacaoRepository, never()).calcularSaldoTotal(any());
     }
 
     @Test

@@ -2,6 +2,7 @@ package br.ifpe.gestaorefeitorio.service;
 
 import br.ifpe.gestaorefeitorio.dto.PaginaDTO;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import br.ifpe.gestaorefeitorio.dto.MovimentacaoHistoricoDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoControleValidadeDTO;
@@ -11,6 +12,7 @@ import br.ifpe.gestaorefeitorio.dto.ProdutoResponseDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoUnidadeMedidaDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoValorReferenciaDTO;
 import br.ifpe.gestaorefeitorio.dto.SaldoPorLocalDTO;
+import br.ifpe.gestaorefeitorio.dto.SaldoProdutoDTO;
 import br.ifpe.gestaorefeitorio.exception.ProdutoComMovimentacoesException;
 import br.ifpe.gestaorefeitorio.exception.ProdutoNaoEncontradoException;
 import br.ifpe.gestaorefeitorio.model.Movimentacao;
@@ -32,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -75,16 +78,12 @@ public class ProdutoServiceImpl implements ProdutoService {
 
     @Override
     public List<ProdutoResponseDTO> listarTodos() {
-        return produtoRepository.findAllByOrderByNomeAsc().stream()
-                .map(this::paraDTO)
-                .toList();
+        return paraDTOs(produtoRepository.findAllByOrderByNomeAsc());
     }
 
     @Override
     public List<ProdutoResponseDTO> listarPorCategoria(String categoria) {
-        return produtoRepository.findByCategoriaIgnoreCaseOrderByNomeAsc(categoria).stream()
-                .map(this::paraDTO)
-                .toList();
+        return paraDTOs(produtoRepository.findByCategoriaIgnoreCaseOrderByNomeAsc(categoria));
     }
 
     @Override
@@ -92,7 +91,8 @@ public class ProdutoServiceImpl implements ProdutoService {
         Page<Produto> pagina = categoria == null || categoria.isBlank()
                 ? produtoRepository.findAll(paginacao)
                 : produtoRepository.findByCategoriaIgnoreCase(categoria, paginacao);
-        return PaginaDTO.de(pagina.map(this::paraDTO));
+        List<ProdutoResponseDTO> conteudo = paraDTOs(pagina.getContent());
+        return PaginaDTO.de(new PageImpl<>(conteudo, pagina.getPageable(), pagina.getTotalElements()));
     }
 
     @Override
@@ -201,6 +201,30 @@ public class ProdutoServiceImpl implements ProdutoService {
         BigDecimal saldoTotal = movimentacaoRepository.calcularSaldoTotal(produto.getId());
         boolean temMovimentacoes = movimentacaoRepository.existsByProdutoId(produto.getId());
         boolean temCardapio = itemCardapioRepository.existsByProdutoId(produto.getId());
+        return montarDTO(produto, saldoTotal, temMovimentacoes, temCardapio);
+    }
+
+    // Listagem com 2 consultas em lote em vez de 3 por produto (#573): com 60 usuários, as consultas por produto
+    // esgotavam o pool de conexões. Produto ausente do resultado de saldos não tem nenhuma movimentação.
+    private List<ProdutoResponseDTO> paraDTOs(List<Produto> produtos) {
+        if (produtos.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> ids = produtos.stream().map(Produto::getId).toList();
+        Map<UUID, BigDecimal> saldos = movimentacaoRepository.calcularSaldosTotais(ids).stream()
+                .collect(Collectors.toMap(SaldoProdutoDTO::produtoId, SaldoProdutoDTO::saldo));
+        Set<UUID> emCardapio = itemCardapioRepository.buscarProdutosEmCardapio(ids);
+
+        return produtos.stream()
+                .map(produto -> montarDTO(produto,
+                        saldos.getOrDefault(produto.getId(), BigDecimal.ZERO),
+                        saldos.containsKey(produto.getId()),
+                        emCardapio.contains(produto.getId())))
+                .toList();
+    }
+
+    private ProdutoResponseDTO montarDTO(Produto produto, BigDecimal saldoTotal,
+                                         boolean temMovimentacoes, boolean temCardapio) {
         boolean temSaldo = saldoTotal != null && saldoTotal.compareTo(BigDecimal.ZERO) > 0;
         boolean podeExcluir = !temMovimentacoes && !temCardapio && !temSaldo;
 
