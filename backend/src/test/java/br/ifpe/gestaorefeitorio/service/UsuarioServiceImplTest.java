@@ -6,6 +6,7 @@ import br.ifpe.gestaorefeitorio.dto.UsuarioResponseDTO;
 import br.ifpe.gestaorefeitorio.exception.AnonimizacaoNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.AutoDesativacaoNaoPermitidaException;
 import br.ifpe.gestaorefeitorio.exception.ConfirmacaoObrigatoriaException;
+import br.ifpe.gestaorefeitorio.exception.ConviteNaoPermitidoException;
 import br.ifpe.gestaorefeitorio.exception.AutoRebaixamentoNaoPermitidoException;
 import br.ifpe.gestaorefeitorio.exception.EmailJaCadastradoException;
 import br.ifpe.gestaorefeitorio.exception.EnvioEmailException;
@@ -592,5 +593,44 @@ class UsuarioServiceImplTest {
 
         assertThat(usuarioService.buscarPorId(comSenha).possuiSenhaLocal()).isTrue();
         assertThat(usuarioService.buscarPorId(semSenha).possuiSenhaLocal()).isFalse();
+    }
+
+    @Test
+    void edicaoSemMudancaDeveRegistrarNaAuditoriaQueNadaMudou() {
+        UUID id = UUID.randomUUID();
+        Usuario usuario = usuarioComId(id, "cozinha@ifpe.edu.br", Perfil.COZINHA, true);
+        when(usuarioRepository.findById(id)).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(chamada -> chamada.getArgument(0));
+
+        usuarioService.editar(id, new UsuarioEdicaoDTO("Usuário COZINHA", Perfil.COZINHA), admin);
+
+        verify(auditoriaService).registrar(AcaoAuditoria.USUARIO_EDITADO, id, "sem alterações");
+    }
+
+    @Test
+    void naoDeveReenviarConviteParaUsuarioInativo() {
+        UUID id = UUID.randomUUID();
+        when(usuarioRepository.findById(id))
+                .thenReturn(Optional.of(usuarioComId(id, "inativo@ifpe.edu.br", Perfil.COZINHA, false)));
+
+        ConviteNaoPermitidoException erro = assertThrows(ConviteNaoPermitidoException.class,
+                () -> usuarioService.reenviarConvite(id));
+
+        assertThat(erro.getMessage()).contains("inativo");
+        verifyNoInteractions(conviteService, auditoriaService);
+    }
+
+    @Test
+    void naoDeveReenviarConviteParaQuemJaAcessou() {
+        UUID id = UUID.randomUUID();
+        Usuario usuario = usuarioComId(id, "ja.acessou@ifpe.edu.br", Perfil.COZINHA, true);
+        usuario.setPrimeiroAcessoEm(Instant.parse("2026-11-01T10:00:00Z"));
+        when(usuarioRepository.findById(id)).thenReturn(Optional.of(usuario));
+
+        ConviteNaoPermitidoException erro = assertThrows(ConviteNaoPermitidoException.class,
+                () -> usuarioService.reenviarConvite(id));
+
+        assertThat(erro.getMessage()).contains("já acessou");
+        verifyNoInteractions(conviteService, auditoriaService);
     }
 }

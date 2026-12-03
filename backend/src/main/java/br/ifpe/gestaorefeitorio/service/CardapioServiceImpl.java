@@ -160,7 +160,7 @@ public class CardapioServiceImpl implements CardapioService {
     // Mesma escala da coluna (3 casas) nas duas projeções, para o mesmo valor não voltar como 10 numa resposta
     // e 10.000 na outra (#477). Com os limites do DTO, o maior valor possível é 100 × 10000.
     private static BigDecimal comEscalaDeQuantidade(BigDecimal valor) {
-        return valor == null ? null : valor.setScale(3, RoundingMode.HALF_UP);
+        return valor.setScale(3, RoundingMode.HALF_UP);
     }
 
     private CardapioResponseDTO paraDTO(Cardapio cardapio, List<ItemCardapio> itens) {

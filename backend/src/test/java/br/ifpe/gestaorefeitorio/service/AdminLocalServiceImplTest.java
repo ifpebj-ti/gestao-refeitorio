@@ -5,6 +5,9 @@ import br.ifpe.gestaorefeitorio.model.enums.Perfil;
 import br.ifpe.gestaorefeitorio.model.enums.ProvedorAutenticacao;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -143,5 +146,25 @@ class AdminLocalServiceImplTest {
 
         assertThat(admin.getSenhaHash()).isEqualTo(hashAtual);
         verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void naoDeveFazerNadaComConfiguracaoNula() {
+        new AdminLocalServiceImpl(usuarioRepository, passwordEncoder, null, null, null).garantirAdminLocal();
+
+        verifyNoInteractions(usuarioRepository);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    void deveUsarNomePadraoQuandoNomeNaoConfigurado(String nome) {
+        when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
+
+        new AdminLocalServiceImpl(usuarioRepository, passwordEncoder, EMAIL, nome, SENHA).garantirAdminLocal();
+
+        ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).save(captor.capture());
+        assertThat(captor.getValue().getNome()).isEqualTo("Administrador local");
     }
 }

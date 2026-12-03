@@ -39,4 +39,10 @@ class IpClienteTest {
     void enderecoDaConexaoQueNaoEIpNaoEConfiavel() {
         assertThat(IpCliente.de(requisicao("proxy.interno", "200.10.20.30"))).isEqualTo("proxy.interno");
     }
+
+    // Sem o endereço da conexão não há como saber se veio do proxy: o cabeçalho não é aceito.
+    @Test
+    void semEnderecoDaConexaoNaoConfiaNoCabecalho() {
+        assertThat(IpCliente.de(requisicao(null, "200.10.20.30"))).isNull();
+    }
 }

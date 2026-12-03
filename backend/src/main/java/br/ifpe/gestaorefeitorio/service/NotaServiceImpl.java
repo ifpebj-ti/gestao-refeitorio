@@ -320,7 +320,7 @@ public class NotaServiceImpl implements NotaService {
                 resumo(registradoPor),
                 nota.getObservacoes(),
                 nota.getResponsavelEntrega(),
-                nota.getId() != null && notaDocumentoRepository.existsByNotaId(nota.getId()),
+                notaDocumentoRepository.existsByNotaId(nota.getId()),
                 resumo(nota.getValidadoPor()),
                 nota.getValidadoEm(),
                 nota.getJustificativaCancelamento(),

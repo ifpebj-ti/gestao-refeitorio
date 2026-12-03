@@ -7,6 +7,7 @@ import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -131,5 +132,30 @@ class AdminInicialServiceImplTest {
         servico("  Admin@IFPE.edu.br ").garantirAdminInicial();
 
         assertThat(salvo().getEmail()).isEqualTo(EMAIL);
+    }
+
+    // ADMIN_INICIAL_NOME vazio ou ausente no ambiente: o ADMIN é criado com o nome padrão, e não em branco.
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    void deveUsarNomePadraoQuandoNomeNaoConfigurado(String nome) {
+        when(usuarioRepository.existsByPerfilAndAtivoTrue(Perfil.ADMIN)).thenReturn(false);
+        when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(chamada -> chamada.getArgument(0));
+
+        new AdminInicialServiceImpl(usuarioRepository, conviteService, EMAIL, nome).garantirAdminInicial();
+
+        assertThat(salvo().getNome()).isEqualTo("Administrador");
+    }
+
+    @Test
+    void deveGravarNomeSemEspacosNasPontas() {
+        when(usuarioRepository.existsByPerfilAndAtivoTrue(Perfil.ADMIN)).thenReturn(false);
+        when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(chamada -> chamada.getArgument(0));
+
+        new AdminInicialServiceImpl(usuarioRepository, conviteService, EMAIL, "  Maria TI ").garantirAdminInicial();
+
+        assertThat(salvo().getNome()).isEqualTo("Maria TI");
     }
 }

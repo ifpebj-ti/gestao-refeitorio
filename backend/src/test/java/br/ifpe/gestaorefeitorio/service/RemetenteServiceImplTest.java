@@ -12,6 +12,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
 import java.util.List;
@@ -114,6 +116,20 @@ class RemetenteServiceImplTest {
 
         assertThat(resposta).hasSize(1);
         assertThat(resposta.get(0).ativo()).isFalse();
+    }
+
+    @Test
+    void deveListarPaginadoSemFiltroOuFiltrandoPorAtivo() {
+        PageRequest paginacao = PageRequest.of(0, 10);
+        Remetente ativo = remetenteComId(UUID.randomUUID(), "Ativo", true);
+        Remetente inativo = remetenteComId(UUID.randomUUID(), "Inativo", false);
+        when(remetenteRepository.findAll(paginacao)).thenReturn(new PageImpl<>(List.of(ativo, inativo), paginacao, 2));
+        when(remetenteRepository.findByAtivo(true, paginacao)).thenReturn(new PageImpl<>(List.of(ativo), paginacao, 1));
+
+        assertThat(remetenteService.listar(null, paginacao).content()).extracting(RemetenteResponseDTO::nome)
+                .containsExactly("Ativo", "Inativo");
+        assertThat(remetenteService.listar(true, paginacao).content()).extracting(RemetenteResponseDTO::nome)
+                .containsExactly("Ativo");
     }
 
     @Test

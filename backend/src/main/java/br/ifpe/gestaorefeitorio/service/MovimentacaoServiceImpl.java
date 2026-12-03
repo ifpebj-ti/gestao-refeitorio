@@ -108,14 +108,14 @@ public class MovimentacaoServiceImpl implements MovimentacaoService {
     @Transactional(readOnly = true)
     public List<MovimentacaoResponseDTO> listarHistorico() {
         return movimentacaoRepository.findAll().stream()
-                .map(this::paraDTOHistorico) // Aqui mudamos para usar o DTO simplificado
+                .map(this::paraDTO)
                 .collect(Collectors.toList());
     }
 
     @Override
     @Transactional(readOnly = true)
     public PaginaDTO<MovimentacaoResponseDTO> listarHistorico(Pageable paginacao) {
-        return PaginaDTO.de(movimentacaoRepository.findAll(paginacao).map(this::paraDTOHistorico));
+        return PaginaDTO.de(movimentacaoRepository.findAll(paginacao).map(this::paraDTO));
     }
 
     private ProdutoELocal buscarProdutoELocal(UUID produtoId, UUID localId) {
@@ -140,6 +140,7 @@ public class MovimentacaoServiceImpl implements MovimentacaoService {
     private MovimentacaoResponseDTO paraDTO(Movimentacao movimentacao) {
         Produto produto = movimentacao.getProduto();
         LocalArmazenamento local = movimentacao.getLocal();
+        // responsavel_id e perfil são NOT NULL no banco: toda movimentação tem responsável com perfil.
         Usuario responsavel = movimentacao.getResponsavel();
         BigDecimal saldo = movimentacaoRepository.calcularSaldo(produto.getId(), local.getId());
 
@@ -157,36 +158,9 @@ public class MovimentacaoServiceImpl implements MovimentacaoService {
                 movimentacao.getValor(),
                 movimentacao.getDataValidade(),
                 saldo,
-                responsavel != null ? responsavel.getNome() : null,
-                responsavel != null ? responsavel.getEmail() : null,
-                responsavel != null && responsavel.getPerfil() != null ? responsavel.getPerfil().name() : null,
-                movimentacao.getFornecedor(),
-                movimentacao.getLote());
-    }
-
-    private MovimentacaoResponseDTO paraDTOHistorico(Movimentacao movimentacao) {
-        Produto produto = movimentacao.getProduto();
-        LocalArmazenamento local = movimentacao.getLocal();
-        Usuario responsavel = movimentacao.getResponsavel();
-        BigDecimal saldo = movimentacaoRepository.calcularSaldo(produto.getId(), local.getId());
-
-        return new MovimentacaoResponseDTO(
-                movimentacao.getId(),
-                produto.getId(),
-                produto.getNome(),
-                local.getId(),
-                local.getNome(),
-                movimentacao.getTipo(),
-                movimentacao.getQuantidade(),
-                movimentacao.getData(),
-                movimentacao.getOrigem(),
-                movimentacao.getTipoSaida(),
-                movimentacao.getValor(),
-                movimentacao.getDataValidade(),
-                saldo,
-                responsavel != null ? responsavel.getNome() : null,
-                responsavel != null ? responsavel.getEmail() : null,
-                responsavel != null && responsavel.getPerfil() != null ? responsavel.getPerfil().name() : null,
+                responsavel.getNome(),
+                responsavel.getEmail(),
+                responsavel.getPerfil().name(),
                 movimentacao.getFornecedor(),
                 movimentacao.getLote());
     }

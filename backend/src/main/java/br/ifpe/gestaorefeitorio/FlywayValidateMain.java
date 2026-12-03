@@ -3,6 +3,9 @@ package br.ifpe.gestaorefeitorio;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 
+import java.io.PrintStream;
+import java.util.function.UnaryOperator;
+
 /**
  * Validação isolada usada pelo deploy antes da troca dos containers.
  * Não inicializa o Spring, não executa migrations e não imprime credenciais.
@@ -13,12 +16,21 @@ public final class FlywayValidateMain {
     }
 
     public static void main(String[] args) {
-        String host = env("DB_HOST", "db");
-        String port = env("DB_PORT", "5432");
-        String database = required("DB_NAME");
-        String sslMode = env("DB_SSLMODE", "prefer");
-        String user = envOrFallback("DB_MIGRATION_USER", "DB_USER");
-        String password = envOrFallback("DB_MIGRATION_PASSWORD", "DB_PASSWORD");
+        System.exit(validar(System::getenv, System.out, System.err));
+    }
+
+    /**
+     * Valida o histórico e os checksums das migrations no banco indicado pelo ambiente.
+     * Devolve o código de saída do processo: 0 se está tudo certo, 1 se a validação falhou.
+     * Sem DB_NAME ou sem usuário e senha do banco, lança {@link IllegalStateException}.
+     */
+    static int validar(UnaryOperator<String> ambiente, PrintStream saida, PrintStream erro) {
+        String host = env(ambiente, "DB_HOST", "db");
+        String port = env(ambiente, "DB_PORT", "5432");
+        String database = required(ambiente, "DB_NAME");
+        String sslMode = env(ambiente, "DB_SSLMODE", "prefer");
+        String user = envOrFallback(ambiente, "DB_MIGRATION_USER", "DB_USER");
+        String password = envOrFallback(ambiente, "DB_MIGRATION_PASSWORD", "DB_PASSWORD");
         String jdbcUrl = "jdbc:postgresql://" + host + ":" + port + "/" + database
                 + "?sslmode=" + sslMode;
 
@@ -29,29 +41,30 @@ public final class FlywayValidateMain {
                     .validateMigrationNaming(true)
                     .load()
                     .validate();
-            System.out.println("Histórico e checksums das migrations Flyway validados.");
+            saida.println("Histórico e checksums das migrations Flyway validados.");
+            return 0;
         } catch (FlywayException exception) {
-            System.err.println("Falha na validação Flyway: histórico, checksum ou migration inválida.");
-            System.err.println(exception.getMessage());
-            System.exit(1);
+            erro.println("Falha na validação Flyway: histórico, checksum ou migration inválida.");
+            erro.println(exception.getMessage());
+            return 1;
         }
     }
 
-    private static String env(String name, String fallback) {
-        String value = System.getenv(name);
+    private static String env(UnaryOperator<String> ambiente, String name, String fallback) {
+        String value = ambiente.apply(name);
         return value == null || value.isBlank() ? fallback : value;
     }
 
-    private static String required(String name) {
-        String value = System.getenv(name);
+    private static String required(UnaryOperator<String> ambiente, String name) {
+        String value = ambiente.apply(name);
         if (value == null || value.isBlank()) {
             throw new IllegalStateException("Variável obrigatória ausente: " + name);
         }
         return value;
     }
 
-    private static String envOrFallback(String preferred, String fallback) {
-        String value = System.getenv(preferred);
-        return value == null || value.isBlank() ? required(fallback) : value;
+    private static String envOrFallback(UnaryOperator<String> ambiente, String preferred, String fallback) {
+        String value = ambiente.apply(preferred);
+        return value == null || value.isBlank() ? required(ambiente, fallback) : value;
     }
 }

@@ -58,7 +58,7 @@ public class LoginLocalServiceImpl implements LoginLocalService {
         String hash = encontrado.map(Usuario::getSenhaHash).orElse(null);
         boolean senhaConfere = senhaConfere(request.senha(), hash);
 
-        if (!senhaConfere || encontrado.isEmpty() || !encontrado.get().isAtivo()) {
+        if (encontrado.isEmpty() || !senhaConfere || !encontrado.get().isAtivo()) {
             TentativasLoginService.ResultadoFalha resultado = tentativasLoginService.registrarFalha(email, ip);
             auditarFalha(encontrado, resultado);
             switch (resultado) {
