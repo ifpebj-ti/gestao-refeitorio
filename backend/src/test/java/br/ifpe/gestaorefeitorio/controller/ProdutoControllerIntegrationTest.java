@@ -515,6 +515,20 @@ class ProdutoControllerIntegrationTest {
                 .andExpect(jsonPath("$[?(@.nome == 'Arroz')]").exists());
     }
 
+    // Categoria vazia (?categoria=) é tratada como sem filtro.
+    @Test
+    void deveListarTodosQuandoCategoriaVazia() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        criarProduto("Leite", "Frios", "L");
+        criarProduto("Arroz", "Secos", "kg");
+
+        mockMvc.perform(get("/api/produtos").param("categoria", "")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.nome == 'Leite')]").exists())
+                .andExpect(jsonPath("$[?(@.nome == 'Arroz')]").exists());
+    }
+
     @Test
     void deveRetornarListaVaziaQuandoCategoriaSemCorrespondencia() throws Exception {
         String token = tokenPara(Perfil.NUTRICIONISTA);

@@ -5,7 +5,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.Map;
 import java.util.UUID;
@@ -42,5 +46,40 @@ class GlobalExceptionHandlerTest {
         String mensagem = (String) resposta.getBody().get("mensagem");
         assertThat(mensagem).isEqualTo("Dados inválidos: confira o tamanho e o formato dos campos");
         assertThat(mensagem).doesNotContain("produtos").doesNotContain("varying").doesNotContain("SQL");
+    }
+
+    @Test
+    void deveResponder400ComMensagemPropriaQuandoOUploadPassaDoLimite() {
+        ResponseEntity<Map<String, Object>> resposta =
+                handler.handleArquivoInvalido(new MaxUploadSizeExceededException(5 * 1024 * 1024));
+
+        assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(resposta.getBody()).containsEntry("mensagem", "Arquivo excede o tamanho máximo permitido");
+    }
+
+    @Test
+    void deveResponder400ComAMensagemDaValidacaoDoArquivo() {
+        ResponseEntity<Map<String, Object>> resposta =
+                handler.handleArquivoInvalido(new ArquivoInvalidoException("Arquivo é obrigatório"));
+
+        assertThat(resposta.getBody()).containsEntry("mensagem", "Arquivo é obrigatório");
+    }
+
+    // O 403 por perfil também sai sem usuário identificável no contexto (o log mostra "desconhecido").
+    @Test
+    void deveResponder403PorPerfilMesmoSemUsuarioDaAplicacaoNoContexto() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/usuarios");
+        try {
+            SecurityContextHolder.clearContext();
+            assertThat(handler.handleAcessoNegadoPorPerfil(request).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+            SecurityContextHolder.getContext().setAuthentication(
+                    new TestingAuthenticationToken("principal-que-nao-e-usuario", null));
+            ResponseEntity<Map<String, Object>> resposta = handler.handleAcessoNegadoPorPerfil(request);
+            assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(resposta.getBody()).containsEntry("mensagem", "Acesso negado para o perfil atual");
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 }

@@ -1,12 +1,14 @@
 package br.ifpe.gestaorefeitorio.service;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,5 +65,24 @@ class LimiteRequisicoesServiceImplTest {
 
         assertThat(limite.registrar("bia")).isEmpty();
         assertThat(limite.registrar("ana")).isPresent();
+    }
+
+    // O mapa fica em memória: acima de 10 mil usuários, as janelas já encerradas são descartadas.
+    @Test
+    void deveDescartarJanelasEncerradasQuandoOMapaPassaDoLimite() {
+        for (int i = 0; i <= 10_000; i++) {
+            limite.registrar("usuario-" + i);
+        }
+        assertThat(janelas()).hasSize(10_001);
+
+        agora.set(agora.get().plus(LimiteRequisicoesServiceImpl.JANELA));
+        limite.registrar("novo");
+
+        assertThat(janelas()).containsOnlyKeys("novo");
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, ?> janelas() {
+        return (Map<String, ?>) ReflectionTestUtils.getField(limite, "janelas");
     }
 }

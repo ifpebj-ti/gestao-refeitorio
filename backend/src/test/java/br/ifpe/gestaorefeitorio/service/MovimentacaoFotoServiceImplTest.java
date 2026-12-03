@@ -143,6 +143,27 @@ class MovimentacaoFotoServiceImplTest {
     }
 
     @Test
+    void deveLancarArquivoInvalidoQuandoArquivoAusente() {
+        UUID movimentacaoId = UUID.randomUUID();
+        when(movimentacaoRepository.findById(movimentacaoId)).thenReturn(Optional.of(movimentacaoComId(movimentacaoId)));
+
+        assertThrows(ArquivoInvalidoException.class,
+                () -> movimentacaoFotoService.anexar(movimentacaoId, null, responsavel()));
+        verify(movimentacaoFotoRepository, never()).save(any());
+    }
+
+    @Test
+    void deveLancarArquivoInvalidoQuandoArquivoVazio() {
+        UUID movimentacaoId = UUID.randomUUID();
+        when(movimentacaoRepository.findById(movimentacaoId)).thenReturn(Optional.of(movimentacaoComId(movimentacaoId)));
+        MockMultipartFile vazio = new MockMultipartFile("arquivo", "foto.jpg", "image/jpeg", new byte[0]);
+
+        assertThrows(ArquivoInvalidoException.class,
+                () -> movimentacaoFotoService.anexar(movimentacaoId, vazio, responsavel()));
+        verify(movimentacaoFotoRepository, never()).save(any());
+    }
+
+    @Test
     void deveLancarArquivoInvalidoQuandoTipoNaoPermitido() {
         UUID movimentacaoId = UUID.randomUUID();
         Movimentacao movimentacao = movimentacaoComId(movimentacaoId);

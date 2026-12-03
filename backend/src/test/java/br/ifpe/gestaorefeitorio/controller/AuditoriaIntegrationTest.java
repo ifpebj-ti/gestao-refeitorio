@@ -208,6 +208,26 @@ class AuditoriaIntegrationTest {
         comoAdmin(get("/api/auditoria").param("dataInicio", "1900-01-01")).andExpect(status().isBadRequest());
     }
 
+    // Sem page, a consulta começa na página 0; com page, vem a página pedida.
+    @Test
+    void consultaDevePaginarAPartirDaPaginaInformada() throws Exception {
+        Usuario cozinha = criarUsuario(Perfil.COZINHA, ProvedorAutenticacao.GOOGLE);
+        comoAdmin(patch("/api/usuarios/" + cozinha.getId() + "/desativar?confirmacao=true")).andExpect(status().isOk());
+        comoAdmin(patch("/api/usuarios/" + cozinha.getId() + "/reativar")).andExpect(status().isOk());
+
+        comoAdmin(get("/api/auditoria").param("alvoId", cozinha.getId().toString()).param("size", "1"))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content", hasSize(1)));
+        comoAdmin(get("/api/auditoria").param("alvoId", cozinha.getId().toString())
+                .param("page", "1").param("size", "1"))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.content", hasSize(1)));
+        comoAdmin(get("/api/auditoria").param("alvoId", cozinha.getId().toString())
+                .param("page", "2").param("size", "1"))
+                .andExpect(jsonPath("$.content", hasSize(0)));
+    }
+
     @Test
     void soOAdminConsultaATrilha() throws Exception {
         for (Perfil perfil : new Perfil[] { Perfil.NUTRICIONISTA, Perfil.COZINHA }) {

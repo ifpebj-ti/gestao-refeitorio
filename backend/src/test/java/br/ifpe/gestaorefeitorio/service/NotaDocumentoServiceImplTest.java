@@ -135,6 +135,14 @@ class NotaDocumentoServiceImplTest {
     }
 
     @Test
+    void deveRecusarArquivoAusente() {
+        UUID id = UUID.randomUUID();
+        nota(id, StatusNota.PENDENTE);
+
+        assertThrows(ArquivoInvalidoException.class, () -> service.anexar(id, null, nutricionista));
+    }
+
+    @Test
     void deveRecusarArquivoVazio() {
         UUID id = UUID.randomUUID();
         nota(id, StatusNota.PENDENTE);

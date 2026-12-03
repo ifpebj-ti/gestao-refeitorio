@@ -9,6 +9,7 @@ import br.ifpe.gestaorefeitorio.dto.ProdutoRequestDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoResponseDTO;
 import br.ifpe.gestaorefeitorio.dto.ProdutoUnidadeMedidaDTO;
 import br.ifpe.gestaorefeitorio.dto.SaldoPorLocalDTO;
+import br.ifpe.gestaorefeitorio.exception.ProdutoComMovimentacoesException;
 import br.ifpe.gestaorefeitorio.exception.ProdutoJaCadastradoException;
 import br.ifpe.gestaorefeitorio.exception.ProdutoNaoEncontradoException;
 import br.ifpe.gestaorefeitorio.model.LocalArmazenamento;
@@ -438,5 +439,26 @@ class ProdutoServiceImplTest {
 
         assertThrows(ProdutoNaoEncontradoException.class,
                 () -> produtoService.listarHistorico(produtoId));
+    }
+
+    @Test
+    void deveListarPaginadoSemFiltroQuandoCategoriaEmBranco() {
+        PageRequest paginacao = PageRequest.of(0, 10);
+        when(produtoRepository.findAll(paginacao)).thenReturn(new PageImpl<>(List.of(), paginacao, 0));
+
+        assertThat(produtoService.listar("  ", paginacao).content()).isEmpty();
+        verify(produtoRepository, never()).findByCategoriaIgnoreCase(any(), any());
+    }
+
+    // Produto que está num cardápio não pode ser excluído, mesmo sem nenhuma movimentação.
+    @Test
+    void naoDeveExcluirProdutoQueEstaEmCardapio() {
+        UUID id = UUID.randomUUID();
+        when(produtoRepository.findById(id)).thenReturn(Optional.of(produtoComId(id, "Sal", "Secos", "kg")));
+        when(movimentacaoRepository.existsByProdutoId(id)).thenReturn(false);
+        when(itemCardapioRepository.existsByProdutoId(id)).thenReturn(true);
+
+        assertThrows(ProdutoComMovimentacoesException.class, () -> produtoService.excluir(id));
+        verify(produtoRepository, never()).delete(any());
     }
 }

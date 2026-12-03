@@ -28,4 +28,10 @@ class NomeProdutoTest {
     void tabelasDeAcentoDevemTerOMesmoTamanho() {
         assertThat(NomeProduto.COM_ACENTO).hasSameSizeAs(NomeProduto.SEM_ACENTO);
     }
+
+    @Test
+    void nomeNuloContinuaNulo() {
+        assertThat(NomeProduto.exibicao(null)).isNull();
+        assertThat(NomeProduto.chave(null)).isNull();
+    }
 }

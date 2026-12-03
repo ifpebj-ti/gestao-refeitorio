@@ -57,4 +57,10 @@ class PaginacaoTest {
         assertThatThrownBy(() -> Paginacao.ler(0, 10, "nome,asc,extra", CAMPOS, PADRAO))
                 .isInstanceOf(PaginacaoInvalidaException.class);
     }
+
+    @Test
+    void sortEmBrancoUsaAOrdemPadrao() {
+        assertThat(Paginacao.ler(0, 10, "   ", CAMPOS, PADRAO).orElseThrow().getSort())
+                .isEqualTo(Sort.by("nome").and(Sort.by("id")));
+    }
 }
