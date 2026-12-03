@@ -225,7 +225,7 @@ public class ProdutoServiceImpl implements ProdutoService {
 
     private ProdutoResponseDTO montarDTO(Produto produto, BigDecimal saldoTotal,
                                          boolean temMovimentacoes, boolean temCardapio) {
-        boolean temSaldo = saldoTotal != null && saldoTotal.compareTo(BigDecimal.ZERO) > 0;
+        boolean temSaldo = saldoTotal.compareTo(BigDecimal.ZERO) > 0;
         boolean podeExcluir = !temMovimentacoes && !temCardapio && !temSaldo;
 
         return new ProdutoResponseDTO(

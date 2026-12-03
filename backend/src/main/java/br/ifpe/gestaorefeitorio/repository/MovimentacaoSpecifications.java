@@ -33,7 +33,7 @@ public final class MovimentacaoSpecifications {
                                                                   UUID produtoId, String fornecedorPadrao) {
         return (root, query, cb) -> {
             // Fetch só na consulta de dados; numa consulta de contagem o fetch é inválido.
-            if (query.getResultType() != Long.class && query.getResultType() != long.class) {
+            if (!Long.class.equals(query.getResultType())) {
                 root.fetch("produto");
                 root.fetch("local");
             }

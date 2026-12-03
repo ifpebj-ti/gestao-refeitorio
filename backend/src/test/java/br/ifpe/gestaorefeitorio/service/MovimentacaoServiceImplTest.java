@@ -377,15 +377,21 @@ class MovimentacaoServiceImplTest {
         entrada.setLote("L-01");
         entrada.setResponsavel(responsavel);
 
-        Movimentacao semResponsavel = new Movimentacao();
-        semResponsavel.setId(UUID.randomUUID());
-        semResponsavel.setProduto(produto);
-        semResponsavel.setLocal(local);
-        semResponsavel.setTipo(TipoMovimentacao.SAIDA);
-        semResponsavel.setTipoSaida(TipoSaida.CONSUMO);
-        semResponsavel.setQuantidade(new BigDecimal("3"));
+        Usuario cozinha = new Usuario();
+        cozinha.setNome("Equipe Cozinha");
+        cozinha.setEmail("cozinha@ifpe.edu.br");
+        cozinha.setPerfil(Perfil.COZINHA);
 
-        when(movimentacaoRepository.findAll()).thenReturn(java.util.List.of(entrada, semResponsavel));
+        Movimentacao saida = new Movimentacao();
+        saida.setId(UUID.randomUUID());
+        saida.setProduto(produto);
+        saida.setLocal(local);
+        saida.setTipo(TipoMovimentacao.SAIDA);
+        saida.setTipoSaida(TipoSaida.CONSUMO);
+        saida.setQuantidade(new BigDecimal("3"));
+        saida.setResponsavel(cozinha);
+
+        when(movimentacaoRepository.findAll()).thenReturn(java.util.List.of(entrada, saida));
         when(movimentacaoRepository.calcularSaldo(produto.getId(), local.getId())).thenReturn(new BigDecimal("7"));
 
         java.util.List<MovimentacaoResponseDTO> historico = movimentacaoService.listarHistorico();
@@ -402,8 +408,8 @@ class MovimentacaoServiceImplTest {
 
         MovimentacaoResponseDTO segunda = historico.get(1);
         assertThat(segunda.tipoSaida()).isEqualTo(TipoSaida.CONSUMO);
-        assertThat(segunda.responsavelNome()).isNull();
-        assertThat(segunda.responsavelEmail()).isNull();
-        assertThat(segunda.responsavelPerfil()).isNull();
+        assertThat(segunda.responsavelNome()).isEqualTo("Equipe Cozinha");
+        assertThat(segunda.responsavelEmail()).isEqualTo("cozinha@ifpe.edu.br");
+        assertThat(segunda.responsavelPerfil()).isEqualTo("COZINHA");
     }
 }

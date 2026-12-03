@@ -91,8 +91,7 @@ public class MovimentacaoFotoServiceImpl implements MovimentacaoFotoService {
         if (usuario.getPerfil() == Perfil.NUTRICIONISTA) {
             return true;
         }
-        Usuario dono = movimentacao.getResponsavel();
-        return dono != null && dono.getId() != null && dono.getId().equals(usuario.getId());
+        return movimentacao.getResponsavel().getId().equals(usuario.getId());
     }
 
     private void validar(MultipartFile arquivo) {
