@@ -40,6 +40,7 @@ import {
   cadastrarUsuario,
   editarUsuario,
   desativarUsuario,
+  reativarUsuario,
   definirSenhaUsuario,
   removerSenhaUsuario,
   reenviarConviteUsuario,
@@ -299,6 +300,12 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     await expect(reenviarConviteUsuario("2")).resolves.toBeUndefined();
 
     fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "2", nome: "Novo", email: "n@ifpe.edu.br", perfil: "COZINHA", ativo: true }), { status: 200 })
+    );
+    const reativado = await reativarUsuario("2");
+    expect(reativado.ativo).toBe(true);
+
+    fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ id: "2", nome: "Novo", email: "n@ifpe.edu.br", perfil: "COZINHA", ativo: false }), { status: 200 })
     );
     const desativado = await desativarUsuario("2");
@@ -320,6 +327,7 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     await expect(cadastrarUsuario({ nome: "A", email: "a@b.com", perfil: "ADMIN" })).rejects.toThrow("Falha de validação");
     await expect(editarUsuario("1", { nome: "A", perfil: "ADMIN" })).rejects.toThrow("Falha de validação");
     await expect(desativarUsuario("1")).rejects.toThrow("Falha de validação");
+    await expect(reativarUsuario("1")).rejects.toThrow("Falha de validação");
     await expect(definirSenhaUsuario("1")).rejects.toThrow("Falha de validação");
     await expect(removerSenhaUsuario("1")).rejects.toThrow("Falha de validação");
     await expect(reenviarConviteUsuario("1")).rejects.toThrow("Falha de validação");

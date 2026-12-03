@@ -57,6 +57,18 @@ const usuariosMock: usuariosApi.UsuarioDTO[] = [
     criadoEm: "2026-10-16T10:00:00Z",
     possuiSenhaLocal: false,
     provedorAutenticacao: "LOCAL",
+    anonimizadoEm: null,
+  },
+  {
+    id: "u4-anon",
+    nome: "Conta Anonimizada",
+    email: "anon@ifpe.edu.br",
+    perfil: "COZINHA",
+    ativo: false,
+    criadoEm: "2026-10-10T10:00:00Z",
+    possuiSenhaLocal: false,
+    provedorAutenticacao: "GOOGLE",
+    anonimizadoEm: "2026-12-01T10:00:00Z",
   },
 ];
 
@@ -94,6 +106,10 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
       ...usuariosMock[1],
       ativo: false,
     });
+    vi.spyOn(usuariosApi, "reativarUsuario").mockResolvedValue({
+      ...usuariosMock[2],
+      ativo: true,
+    });
     vi.spyOn(usuariosApi, "definirSenhaUsuario").mockResolvedValue(undefined);
     vi.spyOn(usuariosApi, "removerSenhaUsuario").mockResolvedValue(undefined);
   });
@@ -120,7 +136,7 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
     expect(screen.getByText("Sim")).toBeInTheDocument();
     expect(screen.getAllByText("Não").length).toBeGreaterThanOrEqual(2);
     // Usuário GOOGLE oculta ações de senha (#424)
-    expect(screen.getByText("Exclusivo Google")).toBeInTheDocument();
+    expect(screen.getAllByText("Exclusivo Google").length).toBeGreaterThanOrEqual(1);
 
     // Paginação (#453): avançar para página 2 e voltar
     fireEvent.click(screen.getByRole("button", { name: /Próxima/i }));
@@ -242,6 +258,30 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
 
     await waitFor(() => {
       expect(usuariosApi.desativarUsuario).toHaveBeenCalledWith("u2");
+    });
+  });
+
+  it("reativa usuário inativo com confirmação e oculta botão para conta anonimizada (#560)", async () => {
+    render(<GestaoUsuariosPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Raphinha Nutri")).toBeInTheDocument();
+      expect(screen.getByText("Conta Anonimizada")).toBeInTheDocument();
+    });
+
+    // Apenas u3 (inativo não anonimizado) exibe o botão Reativar
+    const botoesReativar = screen.getAllByTitle("Reativar usuário");
+    expect(botoesReativar).toHaveLength(1);
+
+    fireEvent.click(botoesReativar[0]);
+    expect(screen.getByText("Reativar Usuário")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Confirmar Reativação"));
+
+    await waitFor(() => {
+      expect(usuariosApi.reativarUsuario).toHaveBeenCalledWith("u3");
+      expect(
+        screen.getByText(/Usuário "Raphinha Nutri" reativado com sucesso!/i)
+      ).toBeInTheDocument();
     });
   });
 });
