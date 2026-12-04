@@ -70,7 +70,12 @@ import {
   listarLocaisArmazenamento,
   resolverLocalIdPorCategoria,
 } from "@/lib/locais";
-import { validarCardapioSemanal } from "@/app/cardapio/page";
+import {
+  validarCardapioSemanal,
+  parseTextoParaItens,
+  extrairTextoRefeicao,
+  limparQuantidadesParaRefeitorio,
+} from "@/app/cardapio/page";
 import { api } from "@/lib/api";
 import nextConfig from "../next.config.js";
 
@@ -748,5 +753,34 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
       })
     ).rejects.toThrow();
     await expect(listarLocaisArmazenamento()).rejects.toThrow(/500/);
+  });
+
+  it("cobre ramos completos de unidades, paginação e helpers de cardápio (#569)", () => {
+    expect(converterParaUnidadeBase(0, "kg", "g")).toBe(0);
+    expect(converterParaUnidadeBase(500, "g", "quilograma")).toBe(0.5);
+    expect(converterParaUnidadeBase(2, "quilo", "g")).toBe(2000);
+    expect(converterParaUnidadeBase(500, "ml", "litros")).toBe(0.5);
+    expect(converterParaUnidadeBase(2, "litro", "ml")).toBe(2000);
+    expect(converterParaUnidadeBase(2, "dúzia", "unidade")).toBe(24);
+    expect(converterParaUnidadeBase(2, "duzia", "und")).toBe(24);
+    expect(converterParaUnidadeBase(5, "Pct", "Kg")).toBe(5);
+
+    const qs = montarQueryPaginacao({ page: 1, size: 15, sort: " nome,asc " });
+    expect(qs.get("page")).toBe("1");
+    expect(qs.get("size")).toBe("15");
+    expect(qs.get("sort")).toBe("nome,asc");
+    expect(normalizarPagina(null as never).content).toEqual([]);
+
+    const parsed = parseTextoParaItens("Arroz (5 kg)\nSalada: Alface, Tomate\nFeijão");
+    expect(parsed.itens.length).toBeGreaterThan(0);
+    expect(limparQuantidadesParaRefeitorio("Arroz (5 kg)\nFeijão (3 kg)")).not.toContain("5 kg");
+    expect(extrairTextoRefeicao(undefined)).toBe("");
+    expect(extrairTextoRefeicao({ texto: "Cuscuz" })).toBe("Cuscuz");
+    expect(
+      extrairTextoRefeicao({
+        itens: [{ id: "1", nome: "Arroz", quantidade: "5 kg" }],
+        itensSalada: [{ id: "2", nome: "Alface" }],
+      })
+    ).toContain("Arroz");
   });
 });
