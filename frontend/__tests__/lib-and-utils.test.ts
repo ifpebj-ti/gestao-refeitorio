@@ -694,5 +694,59 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
 
     vi.spyOn(api, "get").mockResolvedValueOnce({ data: env });
     expect((await produtoService.listarPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
+
+    // Caminhos de erro 401/403/500 sem corpo nos endpoints paginados
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await expect(listarUsuariosPaginado()).rejects.toThrow(/403/);
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await expect(listarHistoricoPaginado()).rejects.toThrow();
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await expect(listarNotasPaginado()).rejects.toThrow();
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await expect(listarRemetentesPaginado(false)).rejects.toThrow(/500/);
+
+    // Erros 500 sem corpo JSON nos mutators de usuários
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(null, { status: 500 })));
+    await expect(cadastrarUsuario({ nome: "A", email: "a@b.com", perfil: "ADMIN" })).rejects.toThrow(/500/);
+    await expect(editarUsuario("1", { nome: "A", perfil: "ADMIN" })).rejects.toThrow(/500/);
+    await expect(desativarUsuario("1")).rejects.toThrow(/500/);
+    await expect(reativarUsuario("1")).rejects.toThrow(/500/);
+    await expect(removerSenhaUsuario("1")).rejects.toThrow(/500/);
+    await expect(reenviarConviteUsuario("1")).rejects.toThrow(/500/);
+
+    // Erros 500 sem corpo JSON nos serviços de remetentes
+    const remApi = await import("@/lib/remetentes");
+    await expect(remApi.listarRemetentes()).rejects.toThrow(/500/);
+    await expect(remApi.buscarRemetentePorId("1")).rejects.toThrow(/500/);
+    await expect(remApi.cadastrarRemetente({ nome: "Fornecedor" })).rejects.toThrow(/500/);
+    await expect(remApi.editarRemetente("1", { nome: "Fornecedor" })).rejects.toThrow(/500/);
+    await expect(remApi.inativarRemetente("1")).rejects.toThrow(/500/);
+    await expect(remApi.reativarRemetente("1")).rejects.toThrow(/500/);
+
+    // Erros adicionais em movimentacoes e locais sem corpo JSON
+    const movApi = await import("@/lib/movimentacoes");
+    await expect(
+      movApi.registrarEntradaApi({
+        produtoId: "p1",
+        localId: "l1",
+        quantidade: 5,
+        data: "2026-12-03",
+        origem: "EXTERNA",
+        valor: 25,
+      })
+    ).rejects.toThrow();
+    await expect(
+      movApi.registrarSaidaApi({
+        produtoId: "p1",
+        localId: "l1",
+        quantidade: 2,
+        data: "2026-12-03",
+        tipoSaida: "CONSUMO",
+      })
+    ).rejects.toThrow();
+    await expect(listarLocaisArmazenamento()).rejects.toThrow(/500/);
   });
 });

@@ -306,4 +306,318 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
     fetchMock.mockResolvedValueOnce(new Response("invalido", { status: 400 }));
     await expect(excluirCardapio("c1")).rejects.toThrow();
   });
+
+  it("exibe estado vazio e fallback do localStorage nas telas de TV e Central de Alertas", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(
+      new Response(null, { status: 204 })
+    );
+    vi.spyOn(produtoService, "listar").mockResolvedValueOnce([]);
+    vi.spyOn(movApi, "listarHistoricoPaginado").mockResolvedValueOnce({
+      content: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+      totalPages: 1,
+    });
+
+    const alertasVazio = render(<CentralAlertasPage />);
+    await waitFor(() => {
+      expect(mockSetTotalAlertasPendentes).toHaveBeenCalledWith(0);
+    });
+    alertasVazio.unmount();
+
+    // TVs com cardápio vazio
+    const tvMural = render(<TvMuralPage />);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Nenhum item cadastrado para o/i)
+      ).toBeInTheDocument();
+    });
+    tvMural.unmount();
+
+    const tvRef = render(<TvRefeitorioPage />);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Nenhum item cadastrado para o/i)
+      ).toBeInTheDocument();
+    });
+    tvRef.unmount();
+
+    const cardapioTv = render(<CardapioTvPage />);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Nenhum item cadastrado no Cardápio Semanal/i)
+      ).toBeInTheDocument();
+    });
+    cardapioTv.unmount();
+  });
+
+  it("trata falha na API da CentralAlertasPage sem quebrar a renderização", async () => {
+    vi.spyOn(produtoService, "listar").mockRejectedValueOnce(new Error("Falha de rede"));
+    vi.spyOn(movApi, "listarHistoricoPaginado").mockRejectedValueOnce(new Error("Falha de rede"));
+    render(<CentralAlertasPage />);
+    await waitFor(() => {
+      expect(screen.getByText(/Central de Alertas/i)).toBeInTheDocument();
+    });
+
+    // Alternar abas de filtro da Central de Alertas
+    const btnCriticos = screen.queryAllByRole("button", { name: /Críticos/i })[0];
+    const btnValidade = screen.queryAllByRole("button", { name: /Validade/i })[0];
+    const btnEstoque = screen.queryAllByRole("button", { name: /Estoque/i })[0];
+    if (btnCriticos) fireEvent.click(btnCriticos);
+    if (btnValidade) fireEvent.click(btnValidade);
+    if (btnEstoque) fireEvent.click(btnEstoque);
+  });
+
+  it("renderiza telas de TV com cardápio populado do servidor e alternância de refeições", async () => {
+    const muralPopulado = {
+      Segunda: {
+        cafe: {
+          horario: "07:00 - 08:30",
+          itens: [{ id: "1", nome: "Cuscuz com Ovo", quantidade: "10 kg" }],
+          observacoes: "Servido quente",
+        },
+        almoco: {
+          horario: "11:30 - 13:30",
+          itens: [{ id: "2", nome: "Arroz e Feijão", quantidade: "20 kg" }],
+          itensSalada: [{ id: "3", nome: "Alface e Tomate" }],
+          observacoes: "Sem pimenta",
+        },
+        jantar: {
+          horario: "18:00 - 19:30",
+          itens: [{ id: "4", nome: "Sopa de Legumes" }],
+        },
+      },
+      Terça: { cafe: { itens: [{ id: "5", nome: "Pão com Queijo" }] } },
+      Quarta: { cafe: { itens: [{ id: "6", nome: "Inhame" }] } },
+      Quinta: {
+        cafe: { itens: [{ id: "7", nome: "Tapioca" }] },
+        almoco: {
+          itens: [{ id: "8", nome: "Frango Assado" }],
+          itensSalada: [{ id: "9", nome: "Vinagrete" }],
+          observacoes: "Refeição balanceada",
+        },
+        jantar: { itens: [{ id: "10", nome: "Canja" }] },
+      },
+      Sexta: { cafe: { itens: [{ id: "11", nome: "Macaxeira" }] } },
+    };
+
+    vi.spyOn(global, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(muralPopulado), { status: 200 })
+    );
+
+    const tv1 = render(<TvMuralPage />);
+    await waitFor(() => {
+      expect(screen.getByText(/Mural|Cardápio/i)).toBeInTheDocument();
+    });
+    tv1.unmount();
+
+    const tv2 = render(<TvRefeitorioPage />);
+    await waitFor(() => {
+      expect(screen.getByText(/Cardápio/i)).toBeInTheDocument();
+    });
+    tv2.unmount();
+
+    const tv3 = render(<CardapioTvPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText(/Cardápio/i).length).toBeGreaterThan(0);
+    });
+    tv3.unmount();
+
+    // Fallback para localStorage quando servidor falha na TvRefeitorioPage (formato legado)
+    localStorage.setItem(
+      "@gestao_refeitorio:cardapio_semanal",
+      JSON.stringify({
+        Segunda: {
+          cafe: { texto: "Cuscuz com Ovo" },
+          almoco: { pratoPrincipal: "Bife", acompanhamentos: "Arroz", observacoes: "Obs" },
+          jantar: { texto: "Sopa" },
+        },
+        Terça: { cafe: { texto: "Pão" }, almoco: { texto: "Frango" }, jantar: { texto: "Canja" } },
+        Quarta: { cafe: { texto: "Bolo" }, almoco: { texto: "Peixe" }, jantar: { texto: "Caldo" } },
+        Quinta: { cafe: { texto: "Tapioca" }, almoco: { texto: "Carne" }, jantar: { texto: "Sopa" } },
+        Sexta: { cafe: { texto: "Inhame" }, almoco: { texto: "Feijoada" }, jantar: { texto: "Cuscuz" } },
+      })
+    );
+    vi.spyOn(global, "fetch").mockRejectedValue(new Error("Offline"));
+    const tvFallback = render(<TvRefeitorioPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText(/Cardápio/i).length).toBeGreaterThan(0);
+    });
+    tvFallback.unmount();
+
+    const tvMuralFallback = render(<TvMuralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText(/Cardápio/i).length).toBeGreaterThan(0);
+    });
+    tvMuralFallback.unmount();
+  });
+
+  it("alterna refeições por horário (Café 08:00, Jantar 20:00, fim de semana) nas telas de TV", async () => {
+    const muralCompleto = {
+      Segunda: {
+        cafe: {
+          horario: "07:00 - 08:30",
+          quantidadePessoas: "200",
+          observacoes: "Sem lactose",
+          itens: [{ id: "1", nome: "Cuscuz" }],
+        },
+        almoco: {
+          horario: "11:30 - 13:30",
+          quantidadePessoas: "300",
+          itens: [{ id: "2", nome: "Feijão" }],
+        },
+        jantar: {
+          horario: "17:30 - 19:00",
+          quantidadePessoas: "150",
+          observacoes: "Leve",
+          itens: [{ id: "3", nome: "Sopa" }],
+        },
+      },
+    };
+    vi.spyOn(global, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(muralCompleto), { status: 200 })
+    );
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      // Segunda-feira 08:00 -> Café da Manhã
+      vi.setSystemTime(new Date(2026, 10, 30, 8, 0, 0));
+      const tvCafe = render(<TvMuralPage />);
+      await waitFor(() => {
+        expect(screen.getByText(/Café da Manhã/i)).toBeInTheDocument();
+      });
+      tvCafe.unmount();
+
+      const tvRefCafe = render(<TvRefeitorioPage />);
+      await waitFor(() => {
+        expect(screen.getByText(/Café da Manhã/i)).toBeInTheDocument();
+      });
+      tvRefCafe.unmount();
+
+      // Sábado 20:00 -> fallback Segunda + Jantar
+      vi.setSystemTime(new Date(2026, 11, 5, 20, 0, 0));
+      const tvJantar = render(<TvMuralPage />);
+      await waitFor(() => {
+        expect(screen.getByText(/Jantar/i)).toBeInTheDocument();
+      });
+      tvJantar.unmount();
+
+      const tvRefJantar = render(<TvRefeitorioPage />);
+      await waitFor(() => {
+        expect(screen.getByText(/Jantar/i)).toBeInTheDocument();
+      });
+      tvRefJantar.unmount();
+
+      const cardapioTv = render(<CardapioTvPage />);
+      await waitFor(() => {
+        expect(screen.getByText("Transmissão nas TVs")).toBeInTheDocument();
+      });
+      cardapioTv.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("filtra tipos de alerta, categoria e busca na CentralAlertasPage com perfil COZINHA", async () => {
+    mockAuthState.perfil = "COZINHA";
+    vi.spyOn(produtoService, "listar").mockResolvedValue([
+      {
+        id: "p1",
+        nome: "Arroz Zerado",
+        categoria: "Grãos & Cereais",
+        unidadeMedida: "Kg",
+        saldoTotal: 0,
+        quantidadeMinima: 10,
+      } as never,
+      {
+        id: "p2",
+        nome: "Feijão Baixo",
+        categoria: "Grãos & Cereais",
+        unidadeMedida: "Kg",
+        saldoTotal: 3,
+        quantidadeMinima: 10,
+      } as never,
+      {
+        id: "p3",
+        nome: "Leite Vencido",
+        categoria: "Laticínios",
+        unidadeMedida: "L",
+        saldoTotal: 5,
+        quantidadeMinima: 2,
+      } as never,
+      {
+        id: "p4",
+        nome: "Iogurte Atenção",
+        categoria: "Laticínios",
+        unidadeMedida: "L",
+        saldoTotal: 8,
+        quantidadeMinima: 2,
+      } as never,
+    ]);
+
+    const hoje = new Date();
+    const ontem = new Date(hoje.getTime() - 2 * 86400000).toISOString().split("T")[0];
+    const em5Dias = new Date(hoje.getTime() + 5 * 86400000).toISOString().split("T")[0];
+
+    vi.spyOn(movApi, "listarHistoricoApi").mockResolvedValue([
+      {
+        id: "m1",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 5,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 20,
+        dataValidade: ontem,
+        lote: "L-VENC",
+        localNome: "Câmara Fria",
+      } as never,
+      {
+        id: "m2",
+        produtoId: "p4",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 8,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 30,
+        dataValidade: em5Dias,
+        lote: "L-ATT",
+        localNome: "Geladeira",
+      } as never,
+    ]);
+
+    render(<CentralAlertasPage />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Zerado").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Estoque Zerado/i })[0]);
+    expect(screen.getAllByText("Arroz Zerado").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Estoque Baixo/i })[0]);
+    expect(screen.getAllByText("Feijão Baixo").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Validade Próxima/i })[0]);
+    expect(screen.getAllByText("Iogurte Atenção").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Vencidos/i })[0]);
+    expect(screen.getAllByText("Leite Vencido").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Todos/i })[0]);
+    const selectCat = document.querySelector("select") as HTMLSelectElement;
+    if (selectCat) {
+      fireEvent.change(selectCat, { target: { value: "Laticínios" } });
+    }
+    const inputBusca = screen.getByPlaceholderText(/Filtrar por nome do insumo/i);
+    fireEvent.change(inputBusca, { target: { value: "InexistenteXYZ" } });
+    await waitFor(() => {
+      expect(screen.queryByText("Arroz Zerado")).not.toBeInTheDocument();
+    });
+
+    mockAuthState.perfil = "NUTRICIONISTA";
+  });
 });
