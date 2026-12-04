@@ -284,4 +284,156 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
       ).toBeInTheDocument();
     });
   });
+
+  it("exibe erro ao falhar listagem de usuários e erro 409 ao reativar conta anonimizada", async () => {
+    vi.spyOn(usuariosApi, "listarUsuariosPaginado").mockRejectedValueOnce(
+      new Error("Erro 403: Sem permissão")
+    );
+    const { unmount } = render(<GestaoUsuariosPage />);
+    await waitFor(() => {
+      expect(screen.getByText(/Erro 403: Sem permissão/i)).toBeInTheDocument();
+    });
+    unmount();
+
+    vi.spyOn(usuariosApi, "reativarUsuario").mockRejectedValueOnce(
+      new Error("Conta anonimizada não pode ser reativada (409)")
+    );
+    render(<GestaoUsuariosPage />);
+    await waitFor(() => {
+      expect(screen.getByText("Raphinha Nutri")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getAllByTitle("Reativar usuário")[0]);
+    fireEvent.click(screen.getByText("Confirmar Reativação"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Conta anonimizada não pode ser reativada \(409\)/i)
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("redireciona perfil não-ADMIN e valida campos obrigatórios no cadastro de usuário", async () => {
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Nutri", email: "n@ifpe.edu.br", perfil: "NUTRICIONISTA" as never },
+    };
+    const { unmount } = render(<GestaoUsuariosPage />);
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith("/consumo");
+    });
+    unmount();
+
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "ADMIN",
+      usuario: { nome: "Admin", email: "a@ifpe.edu.br", perfil: "ADMIN" },
+    };
+    render(<GestaoUsuariosPage />);
+    await waitFor(() => {
+      expect(screen.getByText("Raphinha Nutri")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Novo Usuário/i }));
+    const formCadastro = document.querySelector("form")!;
+    fireEvent.submit(formCadastro);
+    expect(screen.getByText(/Preencha todos os campos obrigatórios\./i)).toBeInTheDocument();
+
+    // Fechar modal, filtrar por busca e testar redefinir/remover senha
+    fireEvent.click(screen.getByRole("button", { name: /Cancelar/i }));
+    const buscaInput = screen.getByPlaceholderText(/Buscar/i);
+    fireEvent.change(buscaInput, { target: { value: "Sami" } });
+    expect(screen.getByText("Sami Cozinheira")).toBeInTheDocument();
+    fireEvent.change(buscaInput, { target: { value: "" } });
+
+    const btnRedefinir = screen.queryAllByTitle(/Definir senha local|Redefinir senha/i)[0];
+    if (btnRedefinir) {
+      fireEvent.click(btnRedefinir);
+      const btnsConfirmarSenha = screen.queryAllByRole("button", {
+        name: /Gerar Nova Senha|Definir Senha/i,
+      });
+      if (btnsConfirmarSenha.length > 0) {
+        fireEvent.click(btnsConfirmarSenha[btnsConfirmarSenha.length - 1]);
+      }
+    }
+
+    const btnRemoverSenha = screen.queryAllByTitle(/Remover senha/i)[0];
+    if (btnRemoverSenha) {
+      fireEvent.click(btnRemoverSenha);
+      const btnsConfirmarRem = screen.queryAllByRole("button", {
+        name: /Confirmar Remoção|Remover Senha/i,
+      });
+      if (btnsConfirmarRem.length > 0) {
+        fireEvent.click(btnsConfirmarRem[btnsConfirmarRem.length - 1]);
+      }
+    }
+
+    // Filtrar por perfil e status + validar erro na edição de usuário
+    const selects = document.querySelectorAll("select");
+    selects.forEach((sel) => {
+      if (sel.querySelector('option[value="COZINHA"]')) {
+        fireEvent.change(sel, { target: { value: "COZINHA" } });
+        fireEvent.change(sel, { target: { value: "TODOS" } });
+      }
+    });
+
+    const btnEditar = screen.getAllByTitle("Editar usuário")[0];
+    fireEvent.click(btnEditar);
+    const inputNomeEdicao = screen.getByDisplayValue("Raphaela Samille");
+    fireEvent.change(inputNomeEdicao, { target: { value: "" } });
+    fireEvent.submit(inputNomeEdicao.closest("form")!);
+    expect(screen.getByText(/O nome é obrigatório\./i)).toBeInTheDocument();
+  });
+
+  it("trata erros de API ao cadastrar (409), desativar e definir senha na GestaoUsuariosPage (#569)", async () => {
+    vi.spyOn(usuariosApi, "cadastrarUsuario").mockRejectedValueOnce(
+      new Error("E-mail já cadastrado (409)")
+    );
+    vi.spyOn(usuariosApi, "desativarUsuario").mockRejectedValueOnce(
+      new Error("Não é possível desativar o próprio usuário")
+    );
+    vi.spyOn(usuariosApi, "definirSenhaUsuario").mockRejectedValueOnce(
+      new Error("Erro ao redefinir senha")
+    );
+
+    render(<GestaoUsuariosPage />);
+    await waitFor(() => {
+      expect(screen.getByText("Raphaela Samille")).toBeInTheDocument();
+    });
+
+    // Erro 409 ao cadastrar
+    fireEvent.click(screen.getByRole("button", { name: /Novo Usuário/i }));
+    const inputNome = screen.getByPlaceholderText("Ex: Dra. Juliana Menezes");
+    const inputEmail = screen.getByPlaceholderText("exemplo@gmail.com ou @ifpe.edu.br");
+    fireEvent.change(inputNome, { target: { value: "Novo Teste" } });
+    fireEvent.change(inputEmail, { target: { value: "novo@ifpe.edu.br" } });
+    fireEvent.submit(inputNome.closest("form")!);
+
+    await waitFor(() => {
+      expect(screen.getByText(/E-mail já cadastrado \(409\)/i)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Cancelar$/i }));
+
+    // Erro ao desativar
+    fireEvent.click(screen.getAllByTitle("Desativar usuário")[0]);
+    fireEvent.click(screen.getByText("Confirmar Desativação"));
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Não é possível desativar o próprio usuário/i)
+      ).toBeInTheDocument();
+    });
+
+    // Erro ao definir senha
+    const botoesDefinir = screen.queryAllByText("Definir senha");
+    if (botoesDefinir.length > 0) {
+      fireEvent.click(botoesDefinir[0]);
+      fireEvent.submit(screen.getByText("Enviar Nova Senha").closest("form")!);
+      await waitFor(() => {
+        expect(screen.getByText(/Erro ao redefinir senha/i)).toBeInTheDocument();
+      });
+    }
+  });
 });

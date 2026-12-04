@@ -4,15 +4,21 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import Sidebar from "@/app/components/Sidebar";
 import SeletorRefeicao, { obterRefeicaoPorHorario } from "@/app/components/SeletorRefeicao";
 import CardapioCard from "@/app/components/CardapioCard";
+import AppShell from "@/app/components/AppShell";
 
 const mockLogout = vi.fn();
 const mockSetMenuMobileAberto = vi.fn();
+const mockDispensarBanner = vi.fn();
 let mockAuthValues = {
+  autenticado: true,
+  carregando: false,
   perfil: "NUTRICIONISTA" as "ADMIN" | "COZINHA" | "NUTRICIONISTA",
   logout: mockLogout,
   menuMobileAberto: false,
   setMenuMobileAberto: mockSetMenuMobileAberto,
   totalAlertasPendentes: 0,
+  bannerAlertasVisivel: false,
+  dispensarBannerAlertas: mockDispensarBanner,
   versaoApp: null as string | null,
 };
 
@@ -25,18 +31,27 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/app/context/AuthContext", () => ({
+  AuthProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   useAuth: () => mockAuthValues,
+}));
+
+vi.mock("@react-oauth/google", () => ({
+  GoogleOAuthProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
 describe("Componente Sidebar e controle de acesso por perfil (RBAC)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockAuthValues = {
+      autenticado: true,
+      carregando: false,
       perfil: "NUTRICIONISTA",
       logout: mockLogout,
       menuMobileAberto: false,
       setMenuMobileAberto: mockSetMenuMobileAberto,
       totalAlertasPendentes: 0,
+      bannerAlertasVisivel: false,
+      dispensarBannerAlertas: mockDispensarBanner,
       versaoApp: null,
     };
   });
@@ -188,6 +203,125 @@ describe("Componente CardapioCard", () => {
 
     expect(screen.getByText("Pão com queijo")).toBeInTheDocument();
     expect(screen.getByText("Bebida: Café com leite")).toBeInTheDocument();
+
+    rerender(
+      <CardapioCard
+        refeicao="Almoço"
+        descricao=""
+        dadosRefeicao={{
+          itens: [{ id: "1", nome: "Feijão Preto", quantidade: "10kg" }],
+          itensSalada: [{ id: "2", nome: "Alface", quantidade: "2kg" }],
+          acompanhamentos: "Arroz Branco",
+          saladaSobremesa: "Melancia",
+          observacoes: "Sem pimenta",
+        }}
+      />
+    );
+    expect(screen.getByText("Feijão Preto")).toBeInTheDocument();
+    expect(screen.getByText(/Alface/i)).toBeInTheDocument();
+
+    rerender(<CardapioCard refeicao="Jantar" descricao="" />);
+    expect(screen.getByText(/Jantar/i)).toBeInTheDocument();
+
+    rerender(
+      <CardapioCard
+        refeicao="Almoço"
+        descricao="Arroz e Feijão"
+        modoFixo
+        dadosRefeicao={{
+          itens: [{ id: "1", nome: "Arroz", quantidade: "5kg" }],
+          itensSalada: [{ id: "2", nome: "Alface" }],
+          observacoes: "Sem pimenta",
+        }}
+      />
+    );
+    expect(screen.getByText(/Sem pimenta/i)).toBeInTheDocument();
+
+    rerender(
+      <CardapioCard
+        refeicao="Jantar"
+        descricao="Sopa de Legumes"
+        modoFixo
+        dadosRefeicao={{ texto: "Sopa de Legumes" }}
+      />
+    );
+    expect(screen.getByText(/Sopa de Legumes/i)).toBeInTheDocument();
+
+    rerender(
+      <CardapioCard
+        refeicao="Almoço"
+        descricao=""
+        modoFixo
+        dadosRefeicao={{
+          pratoPrincipal: "Bife",
+          acompanhamentos: "Arroz",
+          saladaSobremesa: "Salada",
+          bebida: "Suco",
+          observacoes: "Sem sal",
+        }}
+      />
+    );
+    expect(screen.getByText(/Sem sal/i)).toBeInTheDocument();
+
+    rerender(<CardapioCard refeicao="Café" descricao="Cuscuz" modoFixo />);
+    expect(screen.getByText(/Cuscuz/i)).toBeInTheDocument();
+  });
+
+  it("renderiza AppShell em estados de carregamento, não autenticado e com banner de alertas", () => {
+    mockAuthValues.carregando = true;
+    const { rerender, container } = render(
+      <AppShell clientId="client-id-teste">
+        <span>Conteúdo</span>
+      </AppShell>
+    );
+    expect(container.querySelector(".animate-spin")).toBeInTheDocument();
+
+    mockAuthValues.carregando = false;
+    mockAuthValues.autenticado = false;
+    rerender(
+      <AppShell clientId="client-id-teste">
+        <span>Conteúdo Público</span>
+      </AppShell>
+    );
+    expect(screen.getByText(/Verificando autorização/i)).toBeInTheDocument();
+
+    mockAuthValues.autenticado = true;
+    mockAuthValues.perfil = "COZINHA";
+    mockAuthValues.bannerAlertasVisivel = true;
+    mockAuthValues.totalAlertasPendentes = 3;
+    rerender(
+      <AppShell clientId="client-id-teste">
+        <span>Conteúdo Interno</span>
+      </AppShell>
+    );
+    expect(screen.getByText("Conteúdo Interno")).toBeInTheDocument();
+  });
+
+  it("cobre CardapioCard com responsável via localStorage, insumosPlanejados e modo recolhido (#569)", () => {
+    localStorage.setItem("@gestao_refeitorio:cardapio_nutricionista", "Nutri Clara");
+    const { rerender } = render(
+      <CardapioCard
+        refeicao="Almoço"
+        descricao=""
+        dadosRefeicao={{
+          quantidadePessoas: "350",
+          insumosPlanejados: [{ nome: "Feijão", quantidadeTotal: 15, unidadeMedida: "Kg" }],
+        }}
+      />
+    );
+    expect(screen.getByText(/Nutri Clara/i)).toBeInTheDocument();
+
+    const btnToggle = screen.queryByRole("button");
+    if (btnToggle) fireEvent.click(btnToggle);
+
+    rerender(
+      <CardapioCard
+        refeicao="Jantar"
+        descricao="Nenhum cardápio cadastrado para esta refeição."
+        responsavel="Nutri Pedro"
+      />
+    );
+    expect(screen.getByText(/Nutri Pedro/i)).toBeInTheDocument();
   });
 });
 
