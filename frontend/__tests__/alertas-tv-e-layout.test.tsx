@@ -399,7 +399,11 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
         },
         jantar: { itens: [{ id: "10", nome: "Canja" }] },
       },
-      Sexta: { cafe: { itens: [{ id: "11", nome: "Macaxeira" }] } },
+      Sexta: {
+        cafe: { itens: [{ id: "11", nome: "Macaxeira" }] },
+        almoco: { itens: [{ id: "12", nome: "Feijoada" }] },
+        jantar: { itens: [{ id: "13", nome: "Sopa" }] },
+      },
     };
 
     vi.spyOn(global, "fetch").mockResolvedValue(
@@ -408,13 +412,13 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
 
     const tv1 = render(<TvMuralPage />);
     await waitFor(() => {
-      expect(screen.getByText(/Mural|Cardápio/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Mural|Cardápio/i).length).toBeGreaterThan(0);
     });
     tv1.unmount();
 
     const tv2 = render(<TvRefeitorioPage />);
     await waitFor(() => {
-      expect(screen.getByText(/Cardápio/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Cardápio/i).length).toBeGreaterThan(0);
     });
     tv2.unmount();
 
