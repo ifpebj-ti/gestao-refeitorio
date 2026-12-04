@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.25.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.24.1...gestao-refeitorio-v0.25.0) (2026-12-04)
+
+
+### Features
+
+* adiciona a trilha de auditoria só de inclusão e a consulta pelo ADMIN [#470](https://github.com/ifpebj-ti/gestao-refeitorio/issues/470) ([9d97ee7](https://github.com/ifpebj-ti/gestao-refeitorio/commit/9d97ee77649fa28f62b3e1221802f252f31515c8))
+* adiciona trilha de auditoria e anonimização de contas ([8d5daf9](https://github.com/ifpebj-ti/gestao-refeitorio/commit/8d5daf942cd9df6939c68164d52be8a8b2d2dd27))
+* envia a confirmação ao desativar usuário e remover senha no front [#467](https://github.com/ifpebj-ti/gestao-refeitorio/issues/467) ([3e08e68](https://github.com/ifpebj-ti/gestao-refeitorio/commit/3e08e687f964e3ec80e881ce120e8f9bde594086))
+* exige confirmação ao desativar e remover senha e avisa o dono da conta por e-mail [#467](https://github.com/ifpebj-ti/gestao-refeitorio/issues/467) ([804158c](https://github.com/ifpebj-ti/gestao-refeitorio/commit/804158ca934908f0e6260e3035ceb6d3c2bee330))
+* exige confirmação nas operações destrutivas de usuários e avisa o dono da conta por e-mail ([d42f721](https://github.com/ifpebj-ti/gestao-refeitorio/commit/d42f72110398132c903848041193987fff7731ed))
+* mascara os e-mails registrados nos logs da aplicação [#509](https://github.com/ifpebj-ti/gestao-refeitorio/issues/509) ([dc7dd46](https://github.com/ifpebj-ti/gestao-refeitorio/commit/dc7dd46a03b8f8a8db79c59e856cfb2238c0cfc9))
+* registra as ações do ADMIN e os logins na auditoria e adiciona a anonimização de contas [#470](https://github.com/ifpebj-ti/gestao-refeitorio/issues/470) ([7c0f959](https://github.com/ifpebj-ti/gestao-refeitorio/commit/7c0f9592b72fabb5784cb45a3f15f2c01c7cf922))
+* **usuarios:** adiciona acao de reativar usuario na tela de usuarios ([#560](https://github.com/ifpebj-ti/gestao-refeitorio/issues/560)) ([7a7f33a](https://github.com/ifpebj-ti/gestao-refeitorio/commit/7a7f33a216e91a893ca5a659c4384dcd54c5b89e))
+* **usuarios:** adiciona acao de reativar usuario na tela de usuarios ([#560](https://github.com/ifpebj-ti/gestao-refeitorio/issues/560)) ([920f06b](https://github.com/ifpebj-ti/gestao-refeitorio/commit/920f06b8b67666ba8306ddd8a595211179f9dc06))
+
+
+### Bug Fixes
+
+* aceita só o cookie token e passa o cookie de sessão para SameSite Strict [#461](https://github.com/ifpebj-ti/gestao-refeitorio/issues/461) ([21f0c4e](https://github.com/ifpebj-ti/gestao-refeitorio/commit/21f0c4eb38ff6eba61bb25c44ec20c2fea4a9b98))
+* alinha as validações de entrada aos limites das colunas e responde 400 em violação de integridade [#486](https://github.com/ifpebj-ti/gestao-refeitorio/issues/486) ([9af8b88](https://github.com/ifpebj-ti/gestao-refeitorio/commit/9af8b882684d7d65be72fba26f303e2a831b1a81))
+* alinha validações de entrada aos limites do banco ([77c3073](https://github.com/ifpebj-ti/gestao-refeitorio/commit/77c307309a4fba60b376765aa09d3ff9e6049ffa))
+* checa o perfil antes da leitura e da validação do corpo [#490](https://github.com/ifpebj-ti/gestao-refeitorio/issues/490) ([9136a36](https://github.com/ifpebj-ti/gestao-refeitorio/commit/9136a3613872c43fb971ee3ea8c23c8732a3642f))
+* checa o perfil antes da validação do corpo ([f2e54e2](https://github.com/ifpebj-ti/gestao-refeitorio/commit/f2e54e267891275edcc5781a6bce9316bf466c8e))
+* remove o cookie JWT legado e passa o cookie de sessão para SameSite Strict ([7f5056d](https://github.com/ifpebj-ti/gestao-refeitorio/commit/7f5056dcf50e2d51ef2d754f5d29ad4b3347c4da))
+* remove os segredos padrão do application.yml e mascara os e-mails nos logs ([6de7664](https://github.com/ifpebj-ti/gestao-refeitorio/commit/6de7664add0797c3f9f1d85163d3c60b7e391deb))
+* remove os valores padrão de JWT_SECRET e da senha do banco no application.yml [#509](https://github.com/ifpebj-ti/gestao-refeitorio/issues/509) ([958a995](https://github.com/ifpebj-ti/gestao-refeitorio/commit/958a99548416961396725af9af28c91de5903c2d))
+* restaura a migration V4 original e normaliza os UUIDs dos locais na V37 ([d129eb7](https://github.com/ifpebj-ti/gestao-refeitorio/commit/d129eb77a2d22e49044be0faaced6db9d3278981))
+* restaura a migration V4 original e normaliza os UUIDs dos locais na V37 [#547](https://github.com/ifpebj-ti/gestao-refeitorio/issues/547) ([d6ae714](https://github.com/ifpebj-ti/gestao-refeitorio/commit/d6ae7140e536d3ef3ff3ff4c3f2ac78842f66819))
+
+
+### Performance Improvements
+
+* remove as consultas por produto da listagem de produtos [#573](https://github.com/ifpebj-ti/gestao-refeitorio/issues/573) ([7676574](https://github.com/ifpebj-ti/gestao-refeitorio/commit/76765741730115835bd351b2b2345ac734b3fe3e))
+* remove as consultas por produto da listagem de produtos [#573](https://github.com/ifpebj-ti/gestao-refeitorio/issues/573) ([b07df56](https://github.com/ifpebj-ti/gestao-refeitorio/commit/b07df56009eb57529ab0c44ed322e190df2b7ed4))
+
 ## [0.24.1](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.24.0...gestao-refeitorio-v0.24.1) (2026-12-01)
 
 
