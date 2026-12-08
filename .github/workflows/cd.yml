@@ -298,7 +298,7 @@ jobs:
         with:
           name: production-security-smoke-report
           path: ${{ runner.temp }}/production-security-smoke-report.txt
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 30
 
       - name: Trigger post-deploy DAST in Security

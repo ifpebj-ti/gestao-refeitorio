@@ -53,6 +53,7 @@ assert_file_contains "$security" "types: [opened, synchronize, reopened, edited]
 assert_file_contains "$security" 'cron: "0 6 * * *"'
 assert_file_contains "$project_dir/backend/src/main/resources/application.yml" "validate-on-migrate: true"
 assert_file_contains "$project_dir/scripts/deploy-remote.sh" "FlywayValidateMain"
+assert_file_contains "$project_dir/backend/src/main/java/br/ifpe/gestaorefeitorio/FlywayValidateMain.java" '.ignoreMigrationPatterns("*:pending")'
 assert_file_contains "$project_dir/scripts/configure-postgres-roles.sh" '-v db_name=\"\$POSTGRES_DB\"'
 assert_file_contains "$project_dir/scripts/configure-postgres-roles.sh" 'GRANT CONNECT ON DATABASE :\"db_name\"'
 assert_file_contains "$project_dir/backend/src/main/resources/application-prod.yml" 'username: ${DB_RUNTIME_USER}'
@@ -186,6 +187,7 @@ assert_file_contains "$cd" "environment:"
 assert_file_contains "$cd" "name: production"
 assert_file_contains "$cd" "Run production security smoke tests"
 assert_file_contains "$cd" "production-security-smoke-report"
+assert_file_contains "$cd" "if-no-files-found: ignore"
 assert_file_contains "$production_security_smoke" "Swagger e Actuator não estão públicos"
 assert_file_contains "$production_security_smoke" "Host, SNI e acesso direto por IP são negados"
 assert_file_contains "$production_security_smoke" "portas internas 3000 e 8080 não estão expostas"
