@@ -45,9 +45,9 @@ async function loadResources() {
       const [memoryUsage, memoryLimit = 'desconhecido'] = memoryText.split('/').map((item) => item.trim());
       const key = `${run}|${container}`;
       const current = grouped.get(key) || { run, container, cpu: [], memory: [], memoryPercent: [], timestamp: [] };
-      current.cpu.push(number(cpuText.replace('%', '')));
+      current.cpu.push(number(cpuText.replace(/%/g, '')));
       current.memory.push(toMiB(memoryUsage));
-      current.memoryPercent.push(number(memoryPercent.replace('%', '')));
+      current.memoryPercent.push(number(memoryPercent.replace(/%/g, '')));
       current.timestamp.push(timestamp);
       current.memoryLimit = memoryLimit;
       grouped.set(key, current);
