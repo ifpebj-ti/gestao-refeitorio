@@ -803,6 +803,14 @@ class NotaControllerIntegrationTest {
                 .andExpect(jsonPath("$.length()").value(3));
     }
 
+    // Nas notas as datas são filtros opcionais: só a faixa aceita vale, sem limite de intervalo (#478).
+    @Test
+    void filtroDeDataDeveRecusarDataForaDaFaixaMasAceitarIntervaloLongo() throws Exception {
+        listarNotas(tokenNutricionista, "?dataInicio=1900-01-01").andExpect(status().isBadRequest());
+        listarNotas(tokenNutricionista, "?dataFim=3000-12-31").andExpect(status().isBadRequest());
+        listarNotas(tokenNutricionista, "?dataInicio=2024-01-01&dataFim=2026-06-30").andExpect(status().isOk());
+    }
+
     @Test
     void deveListarSoAsPendentesDaMaisAntigaParaAMaisRecente() throws Exception {
         LocalDate hoje = LocalDate.now();

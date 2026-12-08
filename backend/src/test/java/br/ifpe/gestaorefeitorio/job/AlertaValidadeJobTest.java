@@ -71,6 +71,16 @@ class AlertaValidadeJobTest {
     }
 
     @Test
+    void deveEnviarListaDeAltaPrioridadeVaziaQuandoNaoHaFrios() {
+        Produto arroz = produto("Arroz", false);
+        when(produtoRepository.buscarComValidadeProxima(any(), any())).thenReturn(List.of(arroz));
+
+        job.verificarValidades();
+
+        verify(notificacaoEmailService).enviarAlertaValidade(List.of(), List.of(arroz));
+    }
+
+    @Test
     void deveConsultarAJanelaDeTresDiasAPartirDeHoje() {
         when(produtoRepository.buscarComValidadeProxima(any(), any())).thenReturn(List.of());
 

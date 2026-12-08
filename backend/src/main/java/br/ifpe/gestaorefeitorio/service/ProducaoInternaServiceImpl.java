@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -64,7 +65,7 @@ public class ProducaoInternaServiceImpl implements ProducaoInternaService {
 
         log.info("Recebimento de produção interna registrado: produto {} ({}), local {}, setor {}, quantidade {}, por {}",
                 produto.getId(), produto.getNome(), local.getNome(), setor.getNome(), movimentacao.getQuantidade(),
-                responsavel.getEmail());
+                LogSeguro.email(responsavel.getEmail()));
 
         return new ProducaoInternaResponseDTO(
                 movimentacao.getId(),

@@ -10,6 +10,9 @@ import br.ifpe.gestaorefeitorio.repository.ProdutoRepository;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -20,6 +23,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -263,5 +267,28 @@ class RelatorioServiceImplTest {
         List<ConsumoDiarioDTO> resposta = relatorioService.gerarGraficoConsumo(dataInicio, dataFim, null);
 
         assertThat(resposta).isEmpty();
+    }
+
+    // Muitos produtos não cabem numa página A4: o PDF continua nas páginas seguintes, sem cortar linhas.
+    @Test
+    void deveQuebrarOPdfEmVariasPaginasQuandoOsProdutosNaoCabemEmUma() throws IOException {
+        LocalDate dataInicio = LocalDate.of(2026, 1, 1);
+        LocalDate dataFim = LocalDate.of(2026, 1, 31);
+        List<MovimentacaoAgregadaDTO> agregados = new ArrayList<>();
+        for (int i = 0; i < 120; i++) {
+            UUID produtoId = UUID.randomUUID();
+            agregados.add(new MovimentacaoAgregadaDTO(produtoId, "Produto " + i, BigDecimal.TEN, BigDecimal.ONE,
+                    BigDecimal.ZERO, BigDecimal.TEN));
+            when(movimentacaoRepository.calcularSaldoTotalAteData(produtoId, dataFim)).thenReturn(new BigDecimal("9"));
+        }
+        when(movimentacaoRepository.agregarPorProdutoNoPeriodo(dataInicio, dataFim)).thenReturn(agregados);
+
+        byte[] pdf = relatorioService.exportarRelatorioMensalPdf(dataInicio, dataFim);
+
+        try (PDDocument documento = Loader.loadPDF(pdf)) {
+            assertThat(documento.getNumberOfPages()).isGreaterThan(1);
+            String texto = new PDFTextStripper().getText(documento);
+            assertThat(texto).contains("Produto 0").contains("Produto 119");
+        }
     }
 }

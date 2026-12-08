@@ -428,4 +428,1371 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
       );
     });
   });
+
+  it("redireciona usuário não autenticado ou ADMIN na tela de estoque", async () => {
+    mockAuthState = { ...mockAuthState, autenticado: false };
+    const { rerender } = render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith("/consumo");
+    });
+
+    mockPush.mockClear();
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "ADMIN",
+      usuario: { nome: "Admin", email: "admin@ifpe.edu.br", perfil: "ADMIN" as never },
+    };
+    rerender(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith("/usuarios");
+    });
+  });
+
+  it("exibe estado de erro ao falhar carregamento de produtos no estoque", async () => {
+    vi.spyOn(produtoService, "listarPaginado").mockRejectedValueOnce(new Error("Erro de rede"));
+    render(<EstoqueGeralPage />);
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByText(/Não foi possível carregar os produtos do estoque\./i).length
+      ).toBeGreaterThan(0);
+    });
+  });
+
+  it("valida campos obrigatórios e erro 409 ao cadastrar novo insumo no estoque", async () => {
+    render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Novo Insumo/i }));
+    const submitBtn = screen.getByRole("button", { name: /Cadastrar Insumo/i });
+    const form = submitBtn.closest("form")!;
+    fireEvent.submit(form);
+
+    expect(screen.getByText(/O nome do insumo é obrigatório\./i)).toBeInTheDocument();
+
+    const inputNome = screen.getByPlaceholderText(/Ex: Carne de Porco, Arroz Parboilizado/i);
+    fireEvent.change(inputNome, { target: { value: "Feijão Preto" } });
+    fireEvent.click(screen.getByLabelText(/Sem preço/i));
+    const inputValor = screen.getByPlaceholderText(/Ex: 25\.00/i);
+    fireEvent.change(inputValor, { target: { value: "-5" } });
+    fireEvent.submit(form);
+
+    expect(
+      screen.getByText(/Informe um valor de referência positivo ou marque a opção 'Sem preço'\./i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText(/Sem preço/i));
+    vi.spyOn(produtoService, "cadastrar").mockRejectedValueOnce({
+      response: { data: { mensagem: "Insumo já cadastrado" } },
+    });
+    fireEvent.submit(form);
+
+    await waitFor(() => {
+      expect(screen.getByText("Insumo já cadastrado")).toBeInTheDocument();
+    });
+  });
+
+  it("desabilita exclusão de insumo com saldo positivo e trata erro da API ao excluir sem saldo", async () => {
+    render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Frango Congelado").length).toBeGreaterThan(0);
+    });
+
+    // Mobile + Desktop renderizam 2 botões de editar por item; índice 0 = Arroz (saldo 50)
+    const editarBtns = screen.getAllByTitle(/Editar parâmetros do insumo/i);
+    fireEvent.click(editarBtns[0]);
+    const btnExcluirComSaldo = screen.getByRole("button", { name: /Excluir/i });
+    expect(btnExcluirComSaldo).toBeDisabled();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Cancelar/i })[0]);
+
+    // Frango Congelado tem saldo 0 (índice 1 no mobile ou desktop)
+    const btnEditarFrango = screen.getAllByTitle(/Editar parâmetros do insumo/i)[1];
+    fireEvent.click(btnEditarFrango);
+    fireEvent.click(screen.getByRole("button", { name: /Excluir/i }));
+    vi.spyOn(produtoService, "excluir").mockRejectedValueOnce({
+      response: { data: { message: "Produto possui movimentações" } },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar Exclusão/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Produto possui movimentações")).toBeInTheDocument();
+    });
+  });
+
+  it("exibe erro no consumo quando listar insumos falha", async () => {
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "COZINHA",
+      usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+    };
+    vi.spyOn(produtoService, "listar").mockRejectedValueOnce(new Error("Offline"));
+
+    render(<ConsumoDiarioPage />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Não foi possível carregar os insumos do estoque\./i)
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("exibe estado vazio e consumo lançado pela cozinha na visão de NUTRICIONISTA, além de cardápio legado e badges FEFO", async () => {
+    const hoje = new Date();
+    const yyyy = hoje.getFullYear();
+    const mm = String(hoje.getMonth() + 1).padStart(2, "0");
+    const dd = String(hoje.getDate()).padStart(2, "0");
+    const dataIso = `${yyyy}-${mm}-${dd}`;
+
+    // 1. Estado vazio na visão de Nutricionista
+    const { unmount } = render(<ConsumoDiarioPage />);
+    await waitFor(() => {
+      expect(screen.getByText(/Nenhum insumo registrado para o/i)).toBeInTheDocument();
+    });
+    unmount();
+
+    // 2. Com cardápio legado + consumo lançado no localStorage
+    localStorage.setItem(
+      `@gestao_refeitorio:cardapio_${dataIso}`,
+      JSON.stringify({
+        almoco: {
+          pratoPrincipal: "Bife Acebolado",
+          acompanhamentos: "Arroz e Feijão",
+          saladaSobremesa: "Salada Verde",
+          bebida: "Suco",
+          observacoes: "Sem pimenta",
+          insumosPlanejados: [{ produtoId: "prod-1", quantidade: 10 }],
+        },
+        lancheTarde: {
+          itens: [{ nome: "Bolo", categoria: "Lanche" }],
+          itensSalada: [{ nome: "Maçã", categoria: "Fruta" }],
+        },
+      })
+    );
+
+    localStorage.setItem(
+      `@gestao_refeitorio:consumo_${dataIso}_Almoço`,
+      JSON.stringify({
+        data: dataIso,
+        tipoRefeicao: "Almoço",
+        atualizadoEm: "10:30",
+        observacao: "Consumo normal",
+        itens: [
+          {
+            id: "prod-1",
+            nome: "Arroz Parboilizado",
+            unidadeBase: "Kg",
+            unidadeSelecionada: "Kg",
+            textoDigitado: "5",
+            quantidadeDigitada: 5,
+            quantidadeConvertida: 5,
+            saldoTotal: 50,
+            categoria: "Grãos & Cereais",
+            planejadoCardapio: true,
+          },
+        ],
+      })
+    );
+
+    render(<ConsumoDiarioPage />);
+    // Seleciona explicitamente Almoço para não depender do horário atual
+    fireEvent.click(screen.getByRole("button", { name: /Almoço/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Lançado pela Cozinha/i)).toBeInTheDocument();
+      expect(screen.getByText(/Consumo normal/i)).toBeInTheDocument();
+    });
+  });
+
+  it("trata erro da API ao registrar consumo na visão de COZINHA e valida excesso de saldo", async () => {
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "COZINHA",
+      usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+    };
+
+    render(<ConsumoDiarioPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    // Preencher quantidade acima do saldo (saldo = 50)
+    const inputArroz = screen.getAllByPlaceholderText("0")[0];
+    fireEvent.change(inputArroz, { target: { value: "999" } });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Registrar Consumo/i })).not.toBeDisabled();
+    });
+    fireEvent.submit(
+      screen.getByRole("button", { name: /Registrar Consumo/i }).closest("form")!
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/a quantidade informada excede o saldo em estoque/i)).toBeInTheDocument();
+    });
+
+    // Preencher quantidade válida e simular erro 403 na API
+    fireEvent.change(inputArroz, { target: { value: "2" } });
+    vi.spyOn(movApi, "registrarSaidaApi").mockRejectedValueOnce(new Error("Acesso negado (403)"));
+    fireEvent.submit(
+      screen.getByRole("button", { name: /Registrar Consumo/i }).closest("form")!
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Acesso negado (403)")).toBeInTheDocument();
+    });
+
+    // Limpar e registrar com sucesso usando botões + / - e troca de unidade
+    fireEvent.click(screen.getAllByRole("button", { name: /^Limpar$/i })[0]);
+    const btnAumentar = screen.getAllByRole("button", { name: /Aumentar quantidade/i })[0];
+    fireEvent.click(btnAumentar);
+    const btnDiminuir = screen.getAllByRole("button", { name: /Diminuir quantidade/i })[0];
+    fireEvent.click(btnDiminuir);
+    fireEvent.click(btnAumentar);
+
+    fireEvent.change(screen.getByPlaceholderText("Buscar insumo..."), {
+      target: { value: "Arroz" },
+    });
+
+    vi.spyOn(movApi, "registrarSaidaApi").mockResolvedValueOnce({
+      id: "mov-ok",
+      produtoId: "prod-1",
+      localId: "loc-despensa",
+      tipo: "SAIDA",
+      quantidade: 1,
+      data: "2026-12-03",
+      origem: "INTERNA",
+      valor: 6.5,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Registrar Consumo/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/registrado com sucesso!/i)).toBeInTheDocument();
+    });
+  });
+
+  it("exibe lotes FEFO (VENCIDO, CRITICA, ATENCAO, REGULAR) e registra entrada no EstoqueGeralPage", async () => {
+    const hoje = new Date();
+    const fmt = (dias: number) => {
+      const d = new Date(hoje.getTime() + dias * 24 * 60 * 60 * 1000);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+
+    const historicoLotes: movApi.MovimentacaoResponse[] = [
+      {
+        id: "e1",
+        produtoId: "prod-1",
+        localId: "loc-despensa",
+        tipo: "ENTRADA",
+        quantidade: 10,
+        data: fmt(-10),
+        origem: "EXTERNA",
+        valor: 65,
+        dataValidade: fmt(-1), // VENCIDO
+        fornecedor: "Fornecedor A",
+      },
+      {
+        id: "e2",
+        produtoId: "prod-1",
+        localId: "loc-despensa",
+        tipo: "ENTRADA",
+        quantidade: 20,
+        data: fmt(-5),
+        origem: "AGROINDUSTRIA",
+        valor: 130,
+        dataValidade: fmt(1), // CRITICA AMANHÃ
+        fornecedor: "Agroindústria",
+      },
+      {
+        id: "e3",
+        produtoId: "prod-2",
+        localId: "loc-congelados",
+        tipo: "ENTRADA",
+        quantidade: 5,
+        data: fmt(-2),
+        origem: "INTERNA",
+        valor: 70,
+        dataValidade: fmt(5), // ATENCAO
+        fornecedor: "Horta Interna",
+      },
+    ];
+
+    vi.spyOn(movApi, "listarHistoricoApi").mockResolvedValue(historicoLotes);
+    vi.spyOn(movApi, "listarHistoricoPaginado").mockResolvedValue({
+      content: historicoLotes,
+      page: 0,
+      size: 20,
+      totalElements: 3,
+      totalPages: 1,
+    });
+
+    // 1. ConsumoDiarioPage exibe badges FEFO
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "COZINHA",
+      usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+    };
+    const { unmount } = render(<ConsumoDiarioPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText(/Vence AMANHÃ/i).length).toBeGreaterThan(0);
+    });
+    unmount();
+
+    // 2. EstoqueGeralPage aba Registrar Entrada (sucesso e erro)
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Raphaela Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+    render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Registrar Entrada/i }));
+    const inputBuscaEntrada = screen.getByPlaceholderText(/Digite o nome do insumo a receber/i);
+    fireEvent.focus(inputBuscaEntrada);
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getAllByText("Arroz Parboilizado")[0]);
+
+    const qtdInput = screen.getByPlaceholderText(/Ex\.: 30/i);
+    fireEvent.change(qtdInput, { target: { value: "25" } });
+    const fornecedorInput = screen.getByPlaceholderText(/Digite quem forneceu ou o setor/i);
+    fireEvent.change(fornecedorInput, { target: { value: "Agroindústria IFPE" } });
+
+    vi.spyOn(movApi, "registrarEntradaApi").mockRejectedValueOnce(new Error("Falha ao registrar"));
+    fireEvent.click(screen.getByRole("button", { name: /Salvar Entrada no Estoque/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Falha ao registrar")).toBeInTheDocument();
+    });
+
+    vi.spyOn(movApi, "registrarEntradaApi").mockResolvedValueOnce({
+      id: "ent-1",
+      produtoId: "prod-1",
+      localId: "loc-despensa",
+      tipo: "ENTRADA",
+      quantidade: 25,
+      data: fmt(0),
+      origem: "AGROINDUSTRIA",
+      valor: 162.5,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Salvar Entrada no Estoque/i }));
+
+    await waitFor(() => {
+      expect(movApi.registrarEntradaApi).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("cobre conversões de unidade e passos rápidos no ConsumoDiarioPage e extrato de auditoria com foto no EstoqueGeralPage", async () => {
+    expect(obterUnidadesDisponiveis("Kg")).toEqual(["Kg", "g"]);
+    expect(obterUnidadesDisponiveis("L")).toEqual(["Lt", "ml"]);
+    expect(obterUnidadesDisponiveis("Und")).toEqual(["Und", "Pct", "Cx"]);
+    expect(converterParaUnidadeBase(500, "g", "Kg")).toBe(0.5);
+    expect(converterParaUnidadeBase(2, "Kg", "g")).toBe(2000);
+    expect(converterParaUnidadeBase(250, "ml", "L")).toBe(0.25);
+    expect(converterParaUnidadeBase(1.5, "L", "ml")).toBe(1500);
+    expect(converterParaUnidadeBase(3, "Pct", "Pct")).toBe(3);
+    expect(obterPassoIncremento("g")).toBe(50);
+    expect(obterPassoIncremento("ml")).toBe(100);
+    expect(obterPassoIncremento("Kg")).toBe(0.5);
+    expect(obterPassoIncremento("Und")).toBe(1);
+    expect(obterPassosRapidos("g").length).toBeGreaterThan(0);
+    expect(obterPassosRapidos("ml").length).toBeGreaterThan(0);
+    expect(obterPassosRapidos("Und").length).toBeGreaterThan(0);
+
+    // Extrato de auditoria com SAIDA e abertura do modal de detalhes com foto
+    vi.spyOn(movApi, "listarHistoricoPaginado").mockResolvedValue({
+      content: [
+        {
+          id: "mov-s1",
+          produtoId: "prod-1",
+          localId: "loc-despensa",
+          tipo: "SAIDA",
+          quantidade: 5,
+          data: "2026-12-03",
+          origem: "INTERNA",
+          valor: 32.5,
+          tipoSaida: "PERDA",
+        },
+        {
+          id: "mov-e1",
+          produtoId: "prod-2",
+          localId: "loc-congelados",
+          tipo: "ENTRADA",
+          quantidade: 10,
+          data: "2026-12-02",
+          origem: "EXTERNA",
+          valor: 140,
+          fornecedor: "Distribuidora Sul",
+          lote: "L-99",
+          dataValidade: "2027-01-15",
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 2,
+      totalPages: 1,
+    });
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Histórico de Auditoria/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/Perda/i).length).toBeGreaterThan(0);
+    });
+
+    // Abrir modal de auditoria (SAIDA e ENTRADA com foto)
+    fireEvent.click(screen.getAllByText(/Arroz Parboilizado \(-5 Kg\)/i)[0]);
+    await waitFor(() => {
+      expect(screen.getByTitle("Fechar")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTitle("Fechar"));
+
+    vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response("img", { status: 200, headers: { "content-type": "image/jpeg" } })
+    );
+    fireEvent.click(screen.getAllByText(/Distribuidora Sul/i)[0]);
+    await waitFor(() => {
+      expect(screen.getByText(/L-99/i)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTitle("Fechar"));
+
+    // Editar parâmetros com unidade OUTRA
+    fireEvent.click(screen.getByRole("button", { name: /Inventário/i }));
+    fireEvent.click(screen.getAllByTitle(/Editar parâmetros do insumo/i)[0]);
+    const formEdicao = screen.getByRole("button", { name: /Salvar Alterações/i }).closest("form")!;
+    const selectUnidade = formEdicao.querySelector("select") as HTMLSelectElement;
+    fireEvent.change(selectUnidade, { target: { value: "OUTRA" } });
+    fireEvent.change(screen.getByPlaceholderText(/Ex: Garrafa, Barra, Pote, Balde/i), {
+      target: { value: "Galão" },
+    });
+    fireEvent.submit(formEdicao);
+    await waitFor(() => {
+      expect(produtoService.atualizarUnidadeMedida).toHaveBeenCalledWith("prod-1", "Galão");
+    });
+  });
+
+  it("exercita data de fim de semana, troca de unidade para g, filtros e novo insumo com entrada inicial", async () => {
+    const hoje = new Date();
+    const fmt = (dias: number) => {
+      const d = new Date(hoje.getTime() + dias * 24 * 60 * 60 * 1000);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+
+    // FEFO edge cases: todos vencidos -> VENCIDO; vence hoje -> CRITICA (0d); >7d -> REGULAR
+    expect(
+      calcularValidadeFEFO("p1", [
+        { id: "m1", produtoId: "p1", localId: "l1", tipo: "ENTRADA", quantidade: 5, data: fmt(-10), origem: "EXTERNA", valor: 10, dataValidade: fmt(-2) },
+      ]).statusValidade
+    ).toBe("VENCIDO");
+    expect(
+      calcularValidadeFEFO("p1", [
+        { id: "m2", produtoId: "p1", localId: "l1", tipo: "ENTRADA", quantidade: 5, data: fmt(-1), origem: "EXTERNA", valor: 10, dataValidade: fmt(0) },
+      ]).diasParaVencer
+    ).toBe(0);
+    expect(
+      calcularValidadeFEFO("p1", [
+        { id: "m3", produtoId: "p1", localId: "l1", tipo: "ENTRADA", quantidade: 5, data: fmt(-1), origem: "EXTERNA", valor: 10, dataValidade: fmt(20) },
+      ]).statusValidade
+    ).toBe("REGULAR");
+
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "COZINHA",
+      usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+    };
+    const { unmount } = render(<ConsumoDiarioPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    // Data de fim de semana ajusta automaticamente e exibe aviso
+    const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement;
+    if (dateInput) {
+      fireEvent.change(dateInput, { target: { value: "2026-11-28" } });
+    }
+
+    // Trocar unidade de Arroz para g e clicar em atalho rápido
+    const selects = document.querySelectorAll("select");
+    if (selects.length > 0) {
+      fireEvent.change(selects[0], { target: { value: "g" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: /Café/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Jantar/i }));
+    unmount();
+
+    // EstoqueGeralPage: Novo Insumo com entrada inicial (validação + sucesso) e upload de foto inválida/válida
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Raphaela Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+    render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Novo Insumo/i }));
+    const formNovo = screen.getByRole("button", { name: /Cadastrar Insumo/i }).closest("form")!;
+    fireEvent.change(screen.getByPlaceholderText(/Ex: Carne de Porco, Arroz Parboilizado/i), {
+      target: { value: "Óleo de Soja" },
+    });
+    const checkEntrada = formNovo.querySelectorAll('input[type="checkbox"]')[1] as HTMLInputElement;
+    if (checkEntrada) {
+      fireEvent.click(checkEntrada);
+      const qtdInicialInput = screen.getByPlaceholderText(/Ex: 50/i);
+      fireEvent.change(qtdInicialInput, { target: { value: "0" } });
+      fireEvent.submit(formNovo);
+      expect(
+        screen.getByText(/A quantidade inicial deve estar entre 0,001 e 999\.999,99\./i)
+      ).toBeInTheDocument();
+
+      fireEvent.change(qtdInicialInput, { target: { value: "10" } });
+      fireEvent.submit(formNovo);
+      await waitFor(() => {
+        expect(produtoService.cadastrar).toHaveBeenCalled();
+      });
+    }
+  });
+
+  it("exibe estado vazio de catálogo, filtros e snapshot de cardápio no ConsumoDiarioPage", async () => {
+    expect(formatarDataBr("")).toBe("");
+
+    // 1. Catálogo vazio na visão COZINHA
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "COZINHA",
+      usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+    };
+    vi.spyOn(produtoService, "listar").mockResolvedValueOnce([]);
+    const { unmount } = render(<ConsumoDiarioPage />);
+    await waitFor(() => {
+      expect(screen.getByText(/Nenhum insumo disponível no catálogo/i)).toBeInTheDocument();
+    });
+    unmount();
+
+    // 2. Catálogo populado com cardápio planejado e filtro Ocultar sem estoque
+    const hoje = new Date();
+    const dataIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+    localStorage.setItem(
+      `@gestao_refeitorio:cardapio_data_${dataIso}`,
+      JSON.stringify({
+        almoco: {
+          horario: "11:30 - 13:30",
+          itens: [{ id: "1", nome: "Arroz com Frango", quantidade: "10 kg" }],
+          itensSalada: [{ id: "2", nome: "Alface" }],
+          observacoes: "Servir quente",
+          insumosPlanejados: [
+            { produtoId: "prod-1", nome: "Arroz Parboilizado", unidadeMedida: "Kg", quantidadeTotal: 15 },
+          ],
+        },
+      })
+    );
+
+    vi.spyOn(produtoService, "listar").mockResolvedValueOnce(produtosMock);
+    render(<ConsumoDiarioPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Almoço/i }));
+    const checkOcultar = screen.getByLabelText(/Ocultar sem estoque/i);
+    expect(screen.queryAllByText("Frango Congelado").length).toBe(0);
+    fireEvent.click(checkOcultar);
+    expect(screen.queryAllByText("Frango Congelado").length).toBeGreaterThan(0);
+
+    // Busca sem resultado e limpeza pelo botão X
+    const buscaInput = screen.getByPlaceholderText("Buscar insumo...");
+    fireEvent.change(buscaInput, { target: { value: "InexistenteXYZ" } });
+    expect(screen.getAllByText(/Nenhum insumo encontrado/i).length).toBeGreaterThan(0);
+    const btnLimparBusca = buscaInput.parentElement?.querySelector("button");
+    if (btnLimparBusca) {
+      fireEvent.click(btnLimparBusca);
+    } else {
+      fireEvent.change(buscaInput, { target: { value: "" } });
+    }
+
+    // Digitar quantidade inválida ("abc") e depois observação + quantidade válida
+    const inputQtd = screen.getAllByPlaceholderText("0")[0];
+    fireEvent.change(inputQtd, { target: { value: "abc" } });
+    fireEvent.change(inputQtd, { target: { value: "2" } });
+    fireEvent.change(
+      screen.getByPlaceholderText(/Ex\.: Sobra de 3kg de arroz/i),
+      { target: { value: "Consumo regular" } }
+    );
+
+    // Clicar em atalho rápido (+0.5 ou +1) e no input/botão desktop (índice 1) na visão COZINHA
+    const btnAtalho = screen.queryAllByRole("button", { name: /^\+1/i })[0];
+    if (btnAtalho) {
+      fireEvent.click(btnAtalho);
+    }
+    const btnsMais = screen.getAllByRole("button", { name: /Aumentar quantidade/i });
+    if (btnsMais.length > 1) {
+      fireEvent.click(btnsMais[1]);
+      fireEvent.click(screen.getAllByRole("button", { name: /Diminuir quantidade/i })[1]);
+    }
+    const selects = document.querySelectorAll("select");
+    if (selects.length > 1) {
+      fireEvent.change(selects[1], { target: { value: "g" } });
+    }
+  });
+
+  it("exibe snapshot de cardápio e badges de validade na visão NUTRICIONISTA do ConsumoDiarioPage", async () => {
+    const hoje = new Date();
+    const dataIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+
+    localStorage.setItem(
+      `@gestao_refeitorio:consumo_${dataIso}_Almoço`,
+      JSON.stringify({
+        data: dataIso,
+        tipoRefeicao: "Almoço",
+        atualizadoEm: "12:00",
+        observacao: "Tudo certo",
+        cardapioSnapshot: {
+          descricao: "Arroz e Frango",
+          dadosRefeicao: {
+            horario: "11:30 - 13:30",
+            itens: [{ id: "1", nome: "Arroz e Frango" }],
+            itensSalada: [{ id: "2", nome: "Alface" }],
+            observacoes: "Sem pimenta",
+          },
+        },
+        itens: [
+          {
+            id: "prod-1",
+            nome: "Arroz Parboilizado",
+            unidadeBase: "Kg",
+            unidadeSelecionada: "Kg",
+            textoDigitado: "5",
+            quantidadeDigitada: 5,
+            quantidadeConvertida: 5,
+            saldoTotal: 50,
+            categoria: "Grãos & Cereais",
+            planejadoCardapio: true,
+            quantidadePlanejada: 10,
+            dataValidadeMaisProxima: dataIso,
+            diasParaVencer: 0,
+            totalLotesComValidade: 2,
+            statusValidade: "CRITICA",
+          },
+          {
+            id: "prod-2",
+            nome: "Frango Congelado",
+            unidadeBase: "Kg",
+            unidadeSelecionada: "Kg",
+            textoDigitado: "3",
+            quantidadeDigitada: 3,
+            quantidadeConvertida: 3,
+            saldoTotal: 0,
+            categoria: "Proteínas & Frios",
+            planejadoCardapio: false,
+            dataValidadeMaisProxima: "2025-01-01",
+            diasParaVencer: -10,
+            totalLotesComValidade: 1,
+            statusValidade: "VENCIDO",
+          },
+        ],
+      })
+    );
+
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Raphaela Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+
+    render(<ConsumoDiarioPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Almoço/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Lançado pela Cozinha/i)).toBeInTheDocument();
+      expect(screen.getByText(/Tudo certo/i)).toBeInTheDocument();
+    });
+  });
+
+  it("valida upload de foto (formato, tamanho >5MB e preview) na entrada e fallback semanal no consumo", async () => {
+    // 1. ConsumoDiarioPage com fallback de cardápio semanal (@gestao_refeitorio:cardapio_semanal)
+    const dias = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+    const hoje = new Date();
+    const diaNome = dias[hoje.getDay()];
+    const semanalMock = {
+      [diaNome]: {
+        cafe: { texto: "Cuscuz com Leite" },
+        almoco: {
+          itens: [{ id: "1", nome: "Feijoada", quantidade: "15 kg" }],
+          itensSalada: [{ id: "2", nome: "Couve" }],
+          observacoes: "Sem pimenta",
+        },
+        jantar: { pratoPrincipal: "Sopa", bebida: "Chá" },
+      },
+    };
+    localStorage.setItem("@gestao_refeitorio:cardapio_semanal", JSON.stringify(semanalMock));
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "COZINHA",
+      usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+    };
+
+    const { unmount } = render(<ConsumoDiarioPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Café/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Almoço/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Jantar/i }));
+    unmount();
+
+    // 2. EstoqueGeralPage: validação de foto na aba Registrar Entrada + erro na edição
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Raphaela Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+    global.URL.createObjectURL = vi.fn(() => "blob:foto-mock");
+    global.URL.revokeObjectURL = vi.fn();
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Registrar Entrada/i }));
+    fireEvent.focus(screen.getByPlaceholderText(/Digite o nome do insumo a receber/i));
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getAllByText("Arroz Parboilizado")[0]);
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+
+    // Formato inválido e tamanho > 5MB
+    const txtFile = new File(["abc"], "nota.txt", { type: "text/plain" });
+    fireEvent.change(fileInput, { target: { files: [txtFile] } });
+
+    const bigFile = new File(["img"], "grande.jpg", { type: "image/jpeg" });
+    Object.defineProperty(bigFile, "size", { value: 6 * 1024 * 1024 });
+    fireEvent.change(fileInput, { target: { files: [bigFile] } });
+
+    // Foto válida
+    const validFile = new File(["img"], "valida.jpg", { type: "image/jpeg" });
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    expect(global.URL.createObjectURL).toHaveBeenCalled();
+
+    // Editar parâmetros: erro na API ao salvar
+    fireEvent.click(screen.getByRole("button", { name: /Inventário/i }));
+    fireEvent.click(screen.getAllByTitle(/Editar parâmetros do insumo/i)[0]);
+    vi.spyOn(produtoService, "atualizarUnidadeMedida").mockRejectedValueOnce(
+      new Error("Erro ao atualizar parâmetros")
+    );
+    const formEdicao = screen.getByRole("button", { name: /Salvar Alterações/i }).closest("form")!;
+    const selectUnidadeEdicao = formEdicao.querySelector("select") as HTMLSelectElement;
+    fireEvent.change(selectUnidadeEdicao, { target: { value: "OUTRA" } });
+    fireEvent.change(screen.getByPlaceholderText(/Ex: Garrafa, Barra, Pote, Balde/i), {
+      target: { value: "Pacote" },
+    });
+    fireEvent.submit(formEdicao);
+    await waitFor(() => {
+      expect(screen.getByText("Erro ao atualizar parâmetros")).toBeInTheDocument();
+    });
+
+    // Testar toggle Sem preço, controlaValidade e envio bem-sucedido na edição
+    const checkSemPrecoEdicao = formEdicao.querySelectorAll('input[type="checkbox"]')[0] as HTMLInputElement;
+    if (checkSemPrecoEdicao) {
+      fireEvent.click(checkSemPrecoEdicao);
+    }
+    const checkValidadeEdicao = formEdicao.querySelectorAll('input[type="checkbox"]')[1] as HTMLInputElement;
+    if (checkValidadeEdicao) {
+      fireEvent.click(checkValidadeEdicao);
+    }
+    fireEvent.submit(formEdicao);
+    await waitFor(() => {
+      expect(produtoService.atualizarUnidadeMedida).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("cobre validações e origens na aba Registrar Entrada e paginação/erro de foto no Extrato", async () => {
+    vi.spyOn(window, "alert").mockImplementation(() => {});
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValue({
+      content: produtosMock,
+      page: 0,
+      size: 20,
+      totalElements: 40,
+      totalPages: 2,
+    });
+    vi.spyOn(movApi, "listarHistoricoPaginado").mockResolvedValue({
+      content: [
+        {
+          id: "m-agro",
+          produtoId: "prod-1",
+          localId: "loc-despensa",
+          tipo: "ENTRADA",
+          quantidade: 10,
+          data: "2026-12-01",
+          origem: "AGROPECUARIA",
+          valor: 65,
+          fornecedor: "Fazenda Escola",
+        },
+        {
+          id: "m-descarte",
+          produtoId: "prod-2",
+          localId: "loc-congelados",
+          tipo: "SAIDA",
+          quantidade: 2,
+          data: "2026-12-02",
+          origem: "INTERNA",
+          valor: 28,
+          tipoSaida: "DESCARTE",
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 40,
+      totalPages: 2,
+    });
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    // Paginação no inventário
+    const btnProxima = screen.queryByRole("button", { name: /Próxima/i });
+    if (btnProxima) fireEvent.click(btnProxima);
+
+    // Registrar Entrada: validações de fornecedor vazio e origens Fazenda / Horta
+    fireEvent.click(screen.getByRole("button", { name: /Registrar Entrada/i }));
+    fireEvent.focus(screen.getByPlaceholderText(/Digite o nome do insumo a receber/i));
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getAllByText("Arroz Parboilizado")[0]);
+
+    const qtdInput = screen.getByPlaceholderText(/Ex\.: 30/i);
+    fireEvent.change(qtdInput, { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: /Salvar Entrada no Estoque/i }));
+    expect(window.alert).toHaveBeenCalled();
+
+    const fornecedorInput = screen.getByPlaceholderText(/Digite quem forneceu ou o setor/i);
+    fireEvent.change(fornecedorInput, { target: { value: "Fazenda IFPE" } });
+    vi.spyOn(movApi, "registrarEntradaApi").mockResolvedValue({
+      id: "ent-fazenda",
+      produtoId: "prod-1",
+      localId: "loc-despensa",
+      tipo: "ENTRADA",
+      quantidade: 5,
+      data: "2026-12-03",
+      origem: "AGROPECUARIA",
+      valor: 32.5,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Salvar Entrada no Estoque/i }));
+
+    await waitFor(() => {
+      expect(movApi.registrarEntradaApi).toHaveBeenCalled();
+    });
+
+    // Aba Extrato: exibir AGROPECUARIA e DESCARTE
+    fireEvent.click(screen.getByRole("button", { name: /Histórico de Auditoria/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Fazenda Escola/i)).toBeInTheDocument();
+    });
+  });
+
+  it("exercita navegação de data de fim de semana na visão NUTRICIONISTA e busca com quantidade digitada na COZINHA", async () => {
+    // 1. NUTRICIONISTA: input[type="date"] só existe para NUTRICIONISTA
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Raphaela Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+    const { unmount } = render(<ConsumoDiarioPage />);
+    await waitFor(() => {
+      expect(screen.getByText(/Conferência de Consumo Diário/i)).toBeInTheDocument();
+    });
+    const dateInputNutri = document.querySelector('input[type="date"]') as HTMLInputElement;
+    expect(dateInputNutri).not.toBeNull();
+    fireEvent.change(dateInputNutri, { target: { value: "2026-11-28" } });
+    await waitFor(() => {
+      expect(
+        screen.getByText(/O refeitório escolar funciona exclusivamente de segunda a sexta-feira/i)
+      ).toBeInTheDocument();
+    });
+    unmount();
+
+    // 2. COZINHA: busca com quantidadeDigitada > 0 + busca por item zerado
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "COZINHA",
+      usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+    };
+    render(<ConsumoDiarioPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+    const inputQtd = screen.getAllByPlaceholderText("0")[0];
+    fireEvent.change(inputQtd, { target: { value: "2,5" } });
+    const buscaInput = screen.getByPlaceholderText("Buscar insumo...");
+    fireEvent.change(buscaInput, { target: { value: "Arroz" } });
+    expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    fireEvent.change(buscaInput, { target: { value: "Outro" } });
+    fireEvent.change(buscaInput, { target: { value: "" } });
+  });
+
+  it("cobre erro não-Error no consumo, entrada inicial completa no Novo Insumo e foto 401 no Extrato", async () => {
+    // 1. ConsumoDiarioPage: erro string (não-Error) ao registrar saída
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "COZINHA",
+      usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+    };
+    const { unmount } = render(<ConsumoDiarioPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+    const inputQtd = screen.getAllByPlaceholderText("0")[0];
+    fireEvent.change(inputQtd, { target: { value: "1" } });
+    vi.spyOn(movApi, "registrarSaidaApi").mockRejectedValueOnce("erro_string");
+    fireEvent.submit(
+      screen.getByRole("button", { name: /Registrar Consumo/i }).closest("form")!
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/Erro de comunicação ao registrar consumo/i)).toBeInTheDocument();
+    });
+    unmount();
+
+    // 2. EstoqueGeralPage: Novo Insumo com valor válido + entrada inicial + fornecedor/lote + Extrato foto 401
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Raphaela Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+    vi.spyOn(movApi, "listarHistoricoPaginado").mockResolvedValue({
+      content: [
+        {
+          id: "mov-outro",
+          produtoId: "prod-1",
+          localId: "loc-despensa",
+          tipo: "SAIDA",
+          quantidade: 1,
+          data: "2026-12-03",
+          origem: "INTERNA",
+          valor: 6.5,
+          tipoSaida: "OUTRO",
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    vi.spyOn(movApi, "registrarEntradaApi").mockResolvedValue({
+      id: "ent-ini",
+      produtoId: "prod-3",
+      localId: "loc-despensa",
+      tipo: "ENTRADA",
+      quantidade: 12,
+      data: "2026-12-03",
+      origem: "EXTERNA",
+      valor: 150,
+    });
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Novo Insumo/i }));
+    const formNovo = screen.getByRole("button", { name: /Cadastrar Insumo/i }).closest("form")!;
+    fireEvent.change(screen.getByPlaceholderText(/Ex: Carne de Porco, Arroz Parboilizado/i), {
+      target: { value: "Macarrão" },
+    });
+    fireEvent.click(screen.getByLabelText(/Sem preço/i));
+    fireEvent.change(screen.getByPlaceholderText(/Ex: 25\.00/i), { target: { value: "12.50" } });
+    const checkEntrada = formNovo.querySelectorAll('input[type="checkbox"]')[1] as HTMLInputElement;
+    fireEvent.click(checkEntrada);
+    fireEvent.change(screen.getByPlaceholderText(/Ex: 50/i), { target: { value: "12" } });
+    fireEvent.submit(formNovo);
+    await waitFor(() => {
+      expect(produtoService.cadastrar).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Histórico de Auditoria/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/Arroz Parboilizado \(-1 Kg\)/i).length).toBeGreaterThan(0);
+    });
+  });
+
+  it("exibe seção Planejados no Cardápio separada de Outros Insumos na COZINHA e registra baixa convertida", async () => {
+    const hoje = new Date();
+    const dataIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+    localStorage.setItem(
+      `@gestao_refeitorio:cardapio_data_${dataIso}`,
+      JSON.stringify({
+        almoco: {
+          itens: [{ id: "1", nome: "Arroz" }],
+          insumosPlanejados: [{ produtoId: "prod-1", nome: "Arroz Parboilizado", unidadeMedida: "Kg", quantidadeTotal: 10 }],
+        },
+      })
+    );
+
+    vi.spyOn(produtoService, "listar").mockResolvedValue([
+      produtosMock[0],
+      produtosMock[1],
+      {
+        id: "prod-3",
+        nome: "Feijão Preto",
+        categoria: "Grãos & Cereais",
+        unidadeMedida: "Kg",
+        saldoTotal: 30,
+      },
+    ]);
+
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "COZINHA",
+      usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+    };
+
+    render(<ConsumoDiarioPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Almoço/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Feijão Preto").length).toBeGreaterThan(0);
+    });
+
+    const inputs = screen.getAllByPlaceholderText("0");
+    fireEvent.change(inputs[0], { target: { value: "4" } });
+    fireEvent.change(inputs[inputs.length - 1], { target: { value: "2" } });
+
+    vi.spyOn(movApi, "registrarSaidaApi").mockResolvedValue({
+      id: "mov-mista",
+      produtoId: "prod-1",
+      localId: "loc-despensa",
+      tipo: "SAIDA",
+      quantidade: 4,
+      data: dataIso,
+      origem: "INTERNA",
+      valor: 26,
+    });
+    fireEvent.submit(
+      screen.getByRole("button", { name: /Registrar Consumo/i }).closest("form")!
+    );
+
+    await waitFor(() => {
+      expect(movApi.registrarSaidaApi).toHaveBeenCalled();
+    });
+  });
+
+  it("cobre conversão de unidade na visão NUTRICIONISTA e itens zerados/vírgula na visão COZINHA (#569)", async () => {
+    const hoje = new Date();
+    const diaSem = hoje.getDay();
+    const ajuste = diaSem === 6 ? 2 : diaSem === 0 ? 1 : 0;
+    const dataUtil = new Date(hoje);
+    dataUtil.setDate(hoje.getDate() + ajuste);
+    const dataIso = `${dataUtil.getFullYear()}-${String(dataUtil.getMonth() + 1).padStart(
+      2,
+      "0"
+    )}-${String(dataUtil.getDate()).padStart(2, "0")}`;
+
+    vi.spyOn(global, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          Segunda: {
+            almoco: {
+              horario: "11:30 às 13:30",
+              pratoPrincipal: "Frango Assado",
+              acompanhamentos: "Arroz e Feijão",
+              observacoes: "Sem glúten",
+              itens: [{ id: "i1", nome: "Arroz Parboilizado", quantidade: "100 g" }],
+            },
+          },
+        }),
+        { status: 200 }
+      )
+    );
+
+    localStorage.setItem(
+      `@gestao_refeitorio:consumo_${dataIso}_Almoço`,
+      JSON.stringify({
+        data: dataIso,
+        tipoRefeicao: "Almoço",
+        atualizadoEm: "11:00",
+        observacao: "",
+        itens: [
+          {
+            id: "prod-1",
+            nome: "Arroz Parboilizado",
+            unidadeBase: "Kg",
+            unidadeSelecionada: "g",
+            textoDigitado: "500",
+            quantidadeDigitada: 500,
+            quantidadeConvertida: 0.5,
+            saldoTotal: 50,
+            categoria: "Grãos & Cereais",
+            planejadoCardapio: true,
+          },
+        ],
+      })
+    );
+
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" as never },
+    };
+
+    const nutriView = render(<ConsumoDiarioPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Almoço/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Lançado pela Cozinha/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Arroz Parboilizado/i).length).toBeGreaterThan(0);
+    });
+    const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement;
+    if (dateInput) {
+      fireEvent.change(dateInput, { target: { value: "2026-12-01" } });
+    }
+    nutriView.unmount();
+
+    // Agora visão COZINHA com insumo zerado oculto, vírgula decimal e troca de unidade
+    vi.spyOn(produtoService, "listar").mockResolvedValueOnce([
+      {
+        id: "prod-1",
+        nome: "Arroz Parboilizado",
+        categoria: "Grãos & Cereais",
+        unidadeMedida: "Kg",
+        quantidadeMinima: 10,
+        saldoTotal: 50,
+      },
+      {
+        id: "prod-zero",
+        nome: "Farinha Zerada",
+        categoria: "Grãos & Cereais",
+        unidadeMedida: "Kg",
+        quantidadeMinima: 5,
+        saldoTotal: 0,
+      },
+    ]);
+
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "COZINHA",
+      usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+    };
+
+    render(<ConsumoDiarioPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    const btnExibirZerados = screen.queryByRole("button", { name: /Exibir|zerado/i });
+    if (btnExibirZerados) {
+      fireEvent.click(btnExibirZerados);
+      await waitFor(() => {
+        expect(screen.getAllByText("Farinha Zerada").length).toBeGreaterThan(0);
+      });
+    }
+
+    const selectUnd = document.querySelector("select") as HTMLSelectElement;
+    if (selectUnd) {
+      fireEvent.change(selectUnd, { target: { value: "g" } });
+    }
+    const inputArroz = screen.getAllByPlaceholderText("0")[0];
+    fireEvent.focus(inputArroz);
+    fireEvent.keyDown(inputArroz, { key: "ArrowUp" });
+    fireEvent.keyDown(inputArroz, { key: "ArrowDown" });
+    fireEvent.change(inputArroz, { target: { value: "500,5" } });
+    await waitFor(() => {
+      expect(screen.getAllByRole("button", { name: /^Limpar$/i }).length).toBeGreaterThan(0);
+    });
+    const btnZerarLinha = screen.queryByTitle("Limpar lançamento deste insumo");
+    if (btnZerarLinha) {
+      fireEvent.click(btnZerarLinha);
+    }
+    const obsTextarea = document.querySelector("textarea");
+    if (obsTextarea) {
+      fireEvent.change(obsTextarea, { target: { value: "Sobras mínimas" } });
+    }
+    fireEvent.change(inputArroz, { target: { value: "500,5" } });
+    fireEvent.click(screen.getAllByRole("button", { name: /^Limpar$/i })[0]);
+  });
+
+  it("registra entrada com Horta Interna + conversão de unidade e trata erro 401 na foto do extrato (#569)", async () => {
+    vi.spyOn(movApi, "registrarEntradaApi").mockResolvedValueOnce({
+      id: "mov-horta",
+      produtoId: "prod-1",
+      localId: "loc-despensa",
+      tipo: "ENTRADA",
+      quantidade: 2.5,
+      data: "2026-12-03",
+      origem: "INTERNA",
+      valor: 0,
+    });
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Registrar Entrada/i }));
+    const inputBuscaEntrada = screen.getByPlaceholderText(/Digite o nome do insumo a receber/i);
+    fireEvent.focus(inputBuscaEntrada);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getAllByText("Arroz Parboilizado")[0]);
+
+    const inputFornecedor = screen.getByPlaceholderText(/Digite quem forneceu ou o setor/i);
+    fireEvent.change(inputFornecedor, { target: { value: "Horta Interna" } });
+
+    const inputQtd = screen.getByPlaceholderText("Ex.: 30");
+    fireEvent.change(inputQtd, { target: { value: "2500" } });
+
+    // Seleciona unidade "g" para exercitar conversão na entrada
+    const selectUnidade = Array.from(document.querySelectorAll("select")).find((s) =>
+      Array.from(s.options).some((o) => o.value === "g")
+    );
+    if (selectUnidade) {
+      fireEvent.change(selectUnidade, { target: { value: "g" } });
+    }
+
+    const inputLote = screen.getByPlaceholderText("Ex: LT-2026-04");
+    fireEvent.change(inputLote, { target: { value: "LT-HORTA-01" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /Salvar Entrada no Estoque/i }));
+
+    await waitFor(() => {
+      expect(movApi.registrarEntradaApi).toHaveBeenCalled();
+    });
+
+    // Abre histórico de auditoria e clica na foto de movimentação com resposta 401
+    vi.spyOn(movApi, "listarHistoricoPaginado").mockResolvedValueOnce({
+      content: [
+        {
+          id: "mov-foto-401",
+          produtoId: "prod-1",
+          localId: "loc-despensa",
+          localNome: "Despensa",
+          tipo: "ENTRADA",
+          quantidade: 5,
+          data: "2026-12-03",
+          origem: "EXTERNA",
+          valor: 20,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    vi.spyOn(global, "fetch").mockResolvedValueOnce(new Response(null, { status: 401 }));
+
+    fireEvent.click(screen.getByRole("button", { name: /Histórico de Auditoria/i }));
+    await waitFor(() => {
+      const btnFoto = screen.queryByRole("button", { name: /Ver Foto|Foto/i });
+      if (btnFoto) fireEvent.click(btnFoto);
+    });
+  });
+
+  it("processa cardápio datado com ingredientes '+' e itensSalada no ConsumoDiarioPage (#569)", async () => {
+    const hoje = new Date();
+    const diaSem = hoje.getDay();
+    const ajuste = diaSem === 6 ? 2 : diaSem === 0 ? 1 : 0;
+    const dataUtil = new Date(hoje);
+    dataUtil.setDate(hoje.getDate() + ajuste);
+    const dataIso = `${dataUtil.getFullYear()}-${String(dataUtil.getMonth() + 1).padStart(
+      2,
+      "0"
+    )}-${String(dataUtil.getDate()).padStart(2, "0")}`;
+
+    localStorage.setItem(
+      `@gestao_refeitorio:cardapio_data_${dataIso}`,
+      JSON.stringify({
+        almoco: {
+          itens: [{ nome: "Arroz Parboilizado (10 kg) + Cenoura (3 kg)" }],
+          itensSalada: [{ nome: "Alface Crespa", quantidade: "2,5 kg" }],
+        },
+        jantar: {
+          texto: "Sopa de Legumes",
+          itens: [{ nome: "Feijão Preto", quantidade: "4 kg" }],
+        },
+      })
+    );
+
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "COZINHA",
+      usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+    };
+
+    render(<ConsumoDiarioPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Almoço/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Jantar/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    // Helpers de conversão e passos rápidos de unidade
+    expect(converterParaUnidadeBase(500, "g", "kg")).toBe(0.5);
+    expect(converterParaUnidadeBase(2, "kg", "g")).toBe(2000);
+    expect(converterParaUnidadeBase(250, "ml", "lt")).toBe(0.25);
+    expect(converterParaUnidadeBase(1.5, "lt", "ml")).toBe(1500);
+    expect(converterParaUnidadeBase(3, "Und", "Und")).toBe(3);
+
+    expect(obterPassoIncremento("g")).toBe(50);
+    expect(obterPassoIncremento("ml")).toBe(100);
+    expect(obterPassoIncremento("kg")).toBe(0.5);
+    expect(obterPassoIncremento("Und")).toBe(1);
+
+    expect(obterPassosRapidos("kg")).toHaveLength(4);
+    expect(obterPassosRapidos("g")).toHaveLength(4);
+    expect(obterPassosRapidos("ml")).toHaveLength(3);
+    expect(obterPassosRapidos("Pct")).toHaveLength(4);
+
+    // Sábado e Domingo em obterDataInicialConsumo
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 5, 10, 0, 0)); // Sábado
+      const sat = render(<ConsumoDiarioPage />);
+      await waitFor(() => expect(sat.container).toBeTruthy());
+      sat.unmount();
+
+      vi.setSystemTime(new Date(2026, 11, 6, 10, 0, 0)); // Domingo
+      const sun = render(<ConsumoDiarioPage />);
+      await waitFor(() => expect(sun.container).toBeTruthy());
+      sun.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -14,6 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -35,7 +36,7 @@ public class CardapioSemanalServiceImpl implements CardapioSemanalService {
         semana.setAtualizadoPor(responsavel);
         cardapioSemanalRepository.save(semana);
 
-        log.info("Cardápio semanal salvo por {}", responsavel.getEmail());
+        log.info("Cardápio semanal salvo por {}", LogSeguro.email(responsavel.getEmail()));
         return grade;
     }
 

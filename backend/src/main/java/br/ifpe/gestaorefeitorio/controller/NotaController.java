@@ -60,9 +60,9 @@ public class NotaController {
     @PreAuthorize("hasRole('NUTRICIONISTA')")
     public ResponseEntity<byte[]> buscarDocumento(@PathVariable UUID id) {
         NotaDocumento documento = notaDocumentoService.buscarPorNota(id);
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(documento.getContentType()))
-                .body(documento.getConteudo());
+        String nomeArquivo = "nota-" + id + "." + Downloads.extensao(documento.getContentType());
+        return Downloads.inline(documento.getConteudo(), MediaType.parseMediaType(documento.getContentType()),
+                nomeArquivo);
     }
 
     // Só a NUTRICIONISTA registra entrada (#202), então só ela registra a nota que comprova a entrada.

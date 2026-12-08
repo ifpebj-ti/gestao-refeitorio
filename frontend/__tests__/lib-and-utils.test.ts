@@ -40,6 +40,7 @@ import {
   cadastrarUsuario,
   editarUsuario,
   desativarUsuario,
+  reativarUsuario,
   definirSenhaUsuario,
   removerSenhaUsuario,
   reenviarConviteUsuario,
@@ -69,7 +70,12 @@ import {
   listarLocaisArmazenamento,
   resolverLocalIdPorCategoria,
 } from "@/lib/locais";
-import { validarCardapioSemanal } from "@/app/cardapio/page";
+import {
+  validarCardapioSemanal,
+  parseTextoParaItens,
+  extrairTextoRefeicao,
+  limparQuantidadesParaRefeitorio,
+} from "@/app/cardapio/page";
 import { api } from "@/lib/api";
 import nextConfig from "../next.config.js";
 
@@ -290,15 +296,29 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(removerSenhaUsuario("2")).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("/usuarios/2/senha?confirmacao=true"),
+      expect.objectContaining({ method: "DELETE" })
+    );
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(reenviarConviteUsuario("2")).resolves.toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "2", nome: "Novo", email: "n@ifpe.edu.br", perfil: "COZINHA", ativo: true }), { status: 200 })
+    );
+    const reativado = await reativarUsuario("2");
+    expect(reativado.ativo).toBe(true);
 
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ id: "2", nome: "Novo", email: "n@ifpe.edu.br", perfil: "COZINHA", ativo: false }), { status: 200 })
     );
     const desativado = await desativarUsuario("2");
     expect(desativado.ativo).toBe(false);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("/usuarios/2/desativar?confirmacao=true"),
+      expect.objectContaining({ method: "PATCH" })
+    );
   });
 
   it("trata erros HTTP nas operações de usuários", async () => {
@@ -312,6 +332,7 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     await expect(cadastrarUsuario({ nome: "A", email: "a@b.com", perfil: "ADMIN" })).rejects.toThrow("Falha de validação");
     await expect(editarUsuario("1", { nome: "A", perfil: "ADMIN" })).rejects.toThrow("Falha de validação");
     await expect(desativarUsuario("1")).rejects.toThrow("Falha de validação");
+    await expect(reativarUsuario("1")).rejects.toThrow("Falha de validação");
     await expect(definirSenhaUsuario("1")).rejects.toThrow("Falha de validação");
     await expect(removerSenhaUsuario("1")).rejects.toThrow("Falha de validação");
     await expect(reenviarConviteUsuario("1")).rejects.toThrow("Falha de validação");
@@ -678,5 +699,88 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
 
     vi.spyOn(api, "get").mockResolvedValueOnce({ data: env });
     expect((await produtoService.listarPaginado({ page: 0, size: 20 })).totalElements).toBe(1);
+
+    // Caminhos de erro 401/403/500 sem corpo nos endpoints paginados
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await expect(listarUsuariosPaginado()).rejects.toThrow(/403/);
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await expect(listarHistoricoPaginado()).rejects.toThrow();
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await expect(listarNotasPaginado()).rejects.toThrow();
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await expect(listarRemetentesPaginado(false)).rejects.toThrow(/500/);
+
+    // Erros 500 sem corpo JSON nos mutators de usuários
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(null, { status: 500 })));
+    await expect(cadastrarUsuario({ nome: "A", email: "a@b.com", perfil: "ADMIN" })).rejects.toThrow(/500/);
+    await expect(editarUsuario("1", { nome: "A", perfil: "ADMIN" })).rejects.toThrow(/500/);
+    await expect(desativarUsuario("1")).rejects.toThrow(/500/);
+    await expect(reativarUsuario("1")).rejects.toThrow(/500/);
+    await expect(removerSenhaUsuario("1")).rejects.toThrow(/500/);
+    await expect(reenviarConviteUsuario("1")).rejects.toThrow(/500/);
+
+    // Erros 500 sem corpo JSON nos serviços de remetentes
+    const remApi = await import("@/lib/remetentes");
+    await expect(remApi.listarRemetentes()).rejects.toThrow(/500/);
+    await expect(remApi.buscarRemetentePorId("1")).rejects.toThrow(/500/);
+    await expect(remApi.cadastrarRemetente({ nome: "Fornecedor" })).rejects.toThrow(/500/);
+    await expect(remApi.editarRemetente("1", { nome: "Fornecedor" })).rejects.toThrow(/500/);
+    await expect(remApi.inativarRemetente("1")).rejects.toThrow(/500/);
+    await expect(remApi.reativarRemetente("1")).rejects.toThrow(/500/);
+
+    // Erros adicionais em movimentacoes e locais sem corpo JSON
+    const movApi = await import("@/lib/movimentacoes");
+    await expect(
+      movApi.registrarEntradaApi({
+        produtoId: "p1",
+        localId: "l1",
+        quantidade: 5,
+        data: "2026-12-03",
+        origem: "EXTERNA",
+        valor: 25,
+      })
+    ).rejects.toThrow();
+    await expect(
+      movApi.registrarSaidaApi({
+        produtoId: "p1",
+        localId: "l1",
+        quantidade: 2,
+        data: "2026-12-03",
+        tipoSaida: "CONSUMO",
+      })
+    ).rejects.toThrow();
+    await expect(listarLocaisArmazenamento()).rejects.toThrow(/500/);
+  });
+
+  it("cobre ramos completos de unidades, paginação e helpers de cardápio (#569)", () => {
+    expect(converterParaUnidadeBase(0, "kg", "g")).toBe(0);
+    expect(converterParaUnidadeBase(500, "g", "quilograma")).toBe(0.5);
+    expect(converterParaUnidadeBase(2, "quilo", "g")).toBe(2000);
+    expect(converterParaUnidadeBase(500, "ml", "litros")).toBe(0.5);
+    expect(converterParaUnidadeBase(2, "litro", "ml")).toBe(2000);
+    expect(converterParaUnidadeBase(2, "dúzia", "unidade")).toBe(24);
+    expect(converterParaUnidadeBase(2, "duzia", "und")).toBe(24);
+    expect(converterParaUnidadeBase(5, "Pct", "Kg")).toBe(5);
+
+    const qs = montarQueryPaginacao({ page: 1, size: 15, sort: " nome,asc " });
+    expect(qs.get("page")).toBe("1");
+    expect(qs.get("size")).toBe("15");
+    expect(qs.get("sort")).toBe("nome,asc");
+    expect(normalizarPagina(null as never).content).toEqual([]);
+
+    const parsed = parseTextoParaItens("Arroz (5 kg)\nSalada: Alface, Tomate\nFeijão");
+    expect(parsed.itens.length).toBeGreaterThan(0);
+    expect(limparQuantidadesParaRefeitorio("Arroz (5 kg)\nFeijão (3 kg)")).not.toContain("5 kg");
+    expect(extrairTextoRefeicao(undefined)).toBe("");
+    expect(extrairTextoRefeicao({ texto: "Cuscuz" })).toBe("Cuscuz");
+    expect(
+      extrairTextoRefeicao({
+        itens: [{ id: "1", nome: "Arroz", quantidade: "5 kg" }],
+        itensSalada: [{ id: "2", nome: "Alface" }],
+      })
+    ).toContain("Arroz");
   });
 });

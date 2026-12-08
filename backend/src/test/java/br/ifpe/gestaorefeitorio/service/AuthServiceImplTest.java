@@ -18,6 +18,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,6 +40,9 @@ class AuthServiceImplTest {
 
     @Mock
     private JwtService jwtService;
+
+    @Mock
+    private AuditoriaService auditoriaService;
 
     @InjectMocks
     private AuthServiceImpl authService;
@@ -152,5 +156,27 @@ class AuthServiceImplTest {
         assertThat(dto.nome()).isEqualTo("Ana Cozinha");
         assertThat(dto.email()).isEqualTo("ana.cozinha@ifpe.edu.br");
         assertThat(dto.perfil()).isEqualTo(Perfil.COZINHA);
+    }
+
+    // O primeiro acesso só é gravado uma vez: nos logins seguintes, o usuário não é salvo de novo.
+    @Test
+    void naoDeveRegravarPrimeiroAcessoNosLoginsSeguintes() {
+        String email = "nutricionista@ifpe.edu.br";
+        Instant primeiroAcesso = Instant.parse("2026-11-01T10:00:00Z");
+        Usuario usuario = new Usuario();
+        usuario.setNome("Maria Nutricionista");
+        usuario.setEmail(email);
+        usuario.setPerfil(Perfil.NUTRICIONISTA);
+        usuario.setAtivo(true);
+        usuario.setPrimeiroAcessoEm(primeiroAcesso);
+
+        when(googleTokenValidator.validar("id-token")).thenReturn(payloadComEmail(email));
+        when(usuarioRepository.findByEmail(email)).thenReturn(Optional.of(usuario));
+        when(jwtService.gerarToken(usuario)).thenReturn("jwt-gerado");
+
+        authService.autenticarComGoogle("id-token");
+
+        assertThat(usuario.getPrimeiroAcessoEm()).isEqualTo(primeiroAcesso);
+        verify(usuarioRepository, never()).save(any());
     }
 }

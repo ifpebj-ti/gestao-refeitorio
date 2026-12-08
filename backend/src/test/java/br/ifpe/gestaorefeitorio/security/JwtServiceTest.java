@@ -108,6 +108,13 @@ class JwtServiceTest {
     }
 
     @Test
+    void deveRecusarSegredoAusente() {
+        assertThatThrownBy(() -> new JwtService(null, VINTE_E_QUATRO_HORAS_MS, DOZE_HORAS_MS))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("JWT_SECRET");
+    }
+
+    @Test
     void deveRecusarSegredoComMenosDe32Bytes() {
         assertThatThrownBy(() -> new JwtService("segredo-curto", VINTE_E_QUATRO_HORAS_MS, DOZE_HORAS_MS))
                 .isInstanceOf(IllegalStateException.class)

@@ -7,7 +7,6 @@ import br.ifpe.gestaorefeitorio.dto.ItemCardapioResponseDTO;
 import br.ifpe.gestaorefeitorio.dto.ProjecaoConsumoDTO;
 import br.ifpe.gestaorefeitorio.exception.CardapioJaCadastradoException;
 import br.ifpe.gestaorefeitorio.exception.CardapioNaoEncontradoException;
-import br.ifpe.gestaorefeitorio.exception.PeriodoInvalidoException;
 import br.ifpe.gestaorefeitorio.exception.ProdutoNaoEncontradoException;
 import br.ifpe.gestaorefeitorio.exception.ProdutoRepetidoNoCardapioException;
 import br.ifpe.gestaorefeitorio.model.Cardapio;
@@ -151,9 +150,7 @@ public class CardapioServiceImpl implements CardapioService {
     @Override
     @Transactional(readOnly = true)
     public List<ProjecaoConsumoDTO> projetarConsumoPorPeriodo(LocalDate dataInicio, LocalDate dataFim) {
-        if (dataFim.isBefore(dataInicio)) {
-            throw new PeriodoInvalidoException();
-        }
+        Periodos.validarConsulta(dataInicio, dataFim);
         return itemCardapioRepository.projetarConsumoPorPeriodo(dataInicio, dataFim).stream()
                 .map(projecao -> new ProjecaoConsumoDTO(projecao.produtoId(), projecao.produtoNome(),
                         comEscalaDeQuantidade(projecao.quantidadeEstimada())))
@@ -163,7 +160,7 @@ public class CardapioServiceImpl implements CardapioService {
     // Mesma escala da coluna (3 casas) nas duas projeções, para o mesmo valor não voltar como 10 numa resposta
     // e 10.000 na outra (#477). Com os limites do DTO, o maior valor possível é 100 × 10000.
     private static BigDecimal comEscalaDeQuantidade(BigDecimal valor) {
-        return valor == null ? null : valor.setScale(3, RoundingMode.HALF_UP);
+        return valor.setScale(3, RoundingMode.HALF_UP);
     }
 
     private CardapioResponseDTO paraDTO(Cardapio cardapio, List<ItemCardapio> itens) {

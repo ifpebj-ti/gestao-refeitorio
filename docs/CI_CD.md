@@ -174,7 +174,7 @@ bash scripts/tests/production-security-smoke-test.sh "$PRODUCTION_URL" "$REPORT_
 
 O teste é somente leitura, exceto pelo logout idempotente usado para validar os atributos do cookie.
 Ele não cria massa, não usa credenciais e não consulta dados autenticados. São gates críticos:
-HTTPS, redirect seguro, política única de headers, cookie `Secure`/`HttpOnly`/`SameSite=Lax`, recusa
+HTTPS, redirect seguro, política única de headers, cookie `Secure`/`HttpOnly`/`SameSite=Strict`, recusa
 de Host/SNI/IP arbitrário, portas 3000/8080 fechadas, Swagger/Actuator não públicos, bloqueios do WAF
 e ausência de banners/stack traces. O artifact `production-security-smoke-report` é publicado mesmo
 quando o teste falha e fica retido por 30 dias.

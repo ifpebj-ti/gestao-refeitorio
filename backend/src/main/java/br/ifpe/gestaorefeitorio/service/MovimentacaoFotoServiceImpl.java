@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Set;
 import java.util.UUID;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -37,7 +38,7 @@ public class MovimentacaoFotoServiceImpl implements MovimentacaoFotoService {
                 .orElseThrow(() -> new MovimentacaoNaoEncontradaException(movimentacaoId));
         if (!podeAcessar(movimentacao, responsavel)) {
             log.info("Anexo de foto negado: movimentação {} de outro usuário, por {}",
-                    movimentacaoId, responsavel.getEmail());
+                    movimentacaoId, LogSeguro.email(responsavel.getEmail()));
             throw new MovimentacaoNaoEncontradaException(movimentacaoId);
         }
 
@@ -52,7 +53,7 @@ public class MovimentacaoFotoServiceImpl implements MovimentacaoFotoService {
         // Grava o tipo detectado nos bytes, não o declarado, pra o GET da foto servir o tipo real.
         String contentTypeReal = AssinaturaImagem.detectarContentType(conteudo).orElseThrow(() -> {
             log.warn("Foto rejeitada por assinatura inválida: movimentação {}, content-type declarado {}, por {}",
-                    movimentacaoId, arquivo.getContentType(), responsavel.getEmail());
+                    movimentacaoId, arquivo.getContentType(), LogSeguro.email(responsavel.getEmail()));
             return new ArquivoInvalidoException("Conteúdo do arquivo não corresponde a uma imagem JPEG/PNG");
         });
 
@@ -66,7 +67,7 @@ public class MovimentacaoFotoServiceImpl implements MovimentacaoFotoService {
         foto = movimentacaoFotoRepository.save(foto);
 
         log.info("Foto anexada: movimentação {}, {} bytes, por {}",
-                movimentacaoId, foto.getTamanhoBytes(), responsavel.getEmail());
+                movimentacaoId, foto.getTamanhoBytes(), LogSeguro.email(responsavel.getEmail()));
 
         return new MovimentacaoFotoResponseDTO(
                 movimentacaoId, foto.getContentType(), foto.getTamanhoBytes(), foto.getCriadoEm());
@@ -77,7 +78,7 @@ public class MovimentacaoFotoServiceImpl implements MovimentacaoFotoService {
         Movimentacao movimentacao = movimentacaoRepository.findById(movimentacaoId)
                 .orElseThrow(() -> new MovimentacaoNaoEncontradaException(movimentacaoId));
         if (!podeAcessar(movimentacao, usuario)) {
-            log.info("Acesso à foto negado: movimentação {} de outro usuário, por {}", movimentacaoId, usuario.getEmail());
+            log.info("Acesso à foto negado: movimentação {} de outro usuário, por {}", movimentacaoId, LogSeguro.email(usuario.getEmail()));
             throw new MovimentacaoFotoNaoEncontradaException(movimentacaoId);
         }
         return movimentacaoFotoRepository.findByMovimentacaoId(movimentacaoId)
@@ -90,8 +91,7 @@ public class MovimentacaoFotoServiceImpl implements MovimentacaoFotoService {
         if (usuario.getPerfil() == Perfil.NUTRICIONISTA) {
             return true;
         }
-        Usuario dono = movimentacao.getResponsavel();
-        return dono != null && dono.getId() != null && dono.getId().equals(usuario.getId());
+        return movimentacao.getResponsavel().getId().equals(usuario.getId());
     }
 
     private void validar(MultipartFile arquivo) {

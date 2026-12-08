@@ -206,12 +206,13 @@ Armazena as identidades autorizadas a utilizar o sistema.
 | `senha_hash` | `VARCHAR(100)` | Opcional; sempre nulo em conta `GOOGLE` (`ck_usuarios_senha_so_local`, V32) | Hash BCrypt da senha local (V25). |
 | `provedor_autenticacao` | `VARCHAR(10)` | `NOT NULL`, padrão `GOOGLE`, `CHECK` (`GOOGLE` ou `LOCAL`) | Por onde a conta entra: `GOOGLE` só pelo Google, `LOCAL` só com e-mail e senha (V32). |
 | `versao_sessao` | `INTEGER` | `NOT NULL`, padrão `0` | Contador de sessão gravado em cada token. Sobe quando a senha é redefinida ou removida, a conta é desativada ou o perfil muda, e então todos os tokens anteriores do usuário param de valer (V34). |
+| `anonimizado_em` | `TIMESTAMPTZ` | Opcional | Quando o ADMIN anonimizou a conta: nome e e-mail já foram substituídos e a conta não pode mais ser reativada nem editada (V36). |
 
 Valores válidos na aplicação para `perfil`: `ADMIN`, `NUTRICIONISTA` e `COZINHA`.
 
 A V30 normalizou os e-mails já gravados. Onde dois cadastros tinham o mesmo e-mail em combinações diferentes de maiúsculas, ficou com o e-mail a conta ativa que já tinha acessado (ou a mais antiga). As demais foram desativadas e receberam o e-mail marcado com `#duplicado-` seguido do início do `id`, sem apagar o histórico ligado a elas.
 
-A senha local nunca é armazenada em texto: só o hash BCrypt, definido ou removido pelo ADMIN (`PUT`/`DELETE /api/usuarios/{id}/senha`) ou pelo ADMIN local criado a partir das variáveis de ambiente.
+A senha local nunca é armazenada em texto: só o hash BCrypt, definido ou removido pelo ADMIN (`PUT /api/usuarios/{id}/senha` ou `DELETE /api/usuarios/{id}/senha?confirmacao=true`) ou pelo ADMIN local criado a partir das variáveis de ambiente.
 
 ### 4.2. `produtos`
 
@@ -241,7 +242,7 @@ Representa os locais físicos onde os produtos são mantidos.
 | `nome` | `VARCHAR(100)` | `NOT NULL`, `UNIQUE` | Nome do local de armazenamento. |
 | `criado_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()` | Data e hora de criação. |
 
-Os dados iniciais criados pelas migrations são `Despensa` e `Congelados/Refrigerados`, com UUIDs fixos que o frontend referencia. A V4 cria os dois locais. A V29 os recria, com os mesmos UUIDs, onde a tabela tiver sido esvaziada, e não altera nada onde eles já existem. A lista fica disponível em `GET /api/locais-armazenamento` para qualquer perfil autenticado.
+Os dados iniciais criados pelas migrations são `Despensa` e `Congelados/Refrigerados`, com UUIDs fixos. A V4 cria os dois locais com UUIDs aleatórios, porque o arquivo não pode ser alterado depois de aplicado. A V29 os recria onde a tabela tiver sido esvaziada. A V37 passa os dois para os UUIDs fixos e leva junto as movimentações ligadas a eles. A lista fica disponível em `GET /api/locais-armazenamento` para qualquer perfil autenticado.
 
 ### 4.4. `movimentacoes`
 
@@ -450,6 +451,20 @@ Guarda as sessões encerradas pelo logout (V34). Cada linha é o identificador (
 
 Um job diário, às 03:00, apaga as linhas cujo `expira_em` já passou, porque esses tokens já são recusados pela própria expiração. Por isso a tabela continua pequena. Tokens emitidos antes da V34 não têm `jti` e não entram aqui: valem até expirar.
 
+### 4.17. `auditoria`
+
+Trilha de auditoria das ações administrativas e de login (V36). Só aceita inclusão: o trigger `trg_auditoria_somente_inclusao` recusa `UPDATE` e `DELETE`. Guarda só IDs, nunca nome ou e-mail. A política está em [POLITICA_DADOS.md](POLITICA_DADOS.md).
+
+| Coluna | Tipo | Restrições | Descrição |
+|---|---|---|---|
+| `id` | `UUID` | PK, `DEFAULT gen_random_uuid()` | Identificador do registro. |
+| `ocorrido_em` | `TIMESTAMPTZ` | `NOT NULL`, padrão `now()`, índice `idx_auditoria_ocorrido_em` | Quando a ação aconteceu. |
+| `acao` | `VARCHAR(50)` | `NOT NULL` | Ação registrada, como `USUARIO_DESATIVADO` ou `LOGIN_FALHA`. |
+| `ator_id` | `UUID` | FK para `usuarios`, opcional, índice `idx_auditoria_ator_id` | Quem fez a ação. Nulo na falha e no bloqueio de login. |
+| `alvo_tipo` | `VARCHAR(30)` | `NOT NULL` | Tipo do registro afetado; hoje sempre `USUARIO`. |
+| `alvo_id` | `UUID` | Opcional, índice `idx_auditoria_alvo_id` | ID do registro afetado. Sem FK, para a trilha poder apontar para outros tipos de registro no futuro. |
+| `detalhe` | `VARCHAR(255)` | Opcional | Resumo sem dado pessoal, como "perfil COZINHA para NUTRICIONISTA". |
+
 ## 5. Relacionamentos e cardinalidades
 
 | Origem | Destino | Cardinalidade | Chave estrangeira |
@@ -520,7 +535,7 @@ O saldo não é uma coluna: é sempre a soma das entradas menos as saídas do pr
 
 ## 8. Evolução do banco de dados
 
-O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V35`.
+O Flyway executa as migrations em ordem crescente. As migrations existentes vão de `V1` a `V37`.
 
 Migrations que alteraram a estrutura do banco:
 
@@ -541,12 +556,13 @@ Migrations que alteraram a estrutura do banco:
 | `V33` | Tabela `cardapio_semanal` (grade da semana vigente em `JSONB`, linha única). |
 | `V34` | `usuarios.versao_sessao` e tabela `tokens_revogados`, para encerrar sessões antes de o token expirar. |
 | `V35` | Nomes de produtos com os espaços acertados, coluna `produtos.nome_normalizado` com índice único; duplicados já existentes renomeados com sufixo (`" (2)"`), sem apagar o histórico. |
+| `V36` | Tabela `auditoria`, só de inclusão (trigger recusa `UPDATE` e `DELETE`), e coluna `usuarios.anonimizado_em`. |
 
-As demais migrations só mexem em dados: carga e revisão do catálogo de produtos (`V8`, `V13` a `V17` e `V20`), usuários iniciais de homologação (`V18`), remoção dos que ficaram sem vínculo (`V24`) e restauração dos locais de armazenamento padrão (`V29`).
+As demais migrations só mexem em dados: carga e revisão do catálogo de produtos (`V8`, `V13` a `V17` e `V20`), usuários iniciais de homologação (`V18`), remoção dos que ficaram sem vínculo (`V24`) restauração dos locais de armazenamento padrão (`V29`) e troca dos IDs desses locais pelos UUIDs fixos (`V37`).
 
 Para evoluir o modelo:
 
-1. não altere uma migration já aplicada em qualquer ambiente compartilhado;
+1. não altere uma migration já aplicada em qualquer ambiente compartilhado: o checksum deixa de bater e o deploy falha. O `FlywayValidationIntegrationTest` confere o checksum da `V4`, que já passou por isso (#547);
 2. crie uma nova migration usando o padrão `V<numero>__<descricao>.sql`;
 3. mantenha a migration compatível com dados já existentes;
 4. atualize a entidade JPA correspondente;
@@ -556,7 +572,7 @@ Para evoluir o modelo:
 Exemplo:
 
 ```text
-V36__adicionar_indice_movimentacao_local.sql
+V38__adicionar_indice_movimentacao_local.sql
 ```
 
 ## 9. Considerações de segurança e privacidade
@@ -566,7 +582,8 @@ V36__adicionar_indice_movimentacao_local.sql
 - O conteúdo de `movimentacao_fotos` e de `nota_documentos` deve ser entregue apenas a usuários autorizados; o documento da nota só é servido à NUTRICIONISTA.
 - Backups do PostgreSQL devem ser criptografados e ter acesso restrito.
 - Credenciais do banco devem ser fornecidas por variáveis de ambiente ou secrets do ambiente de execução.
-- Operações administrativas e movimentações devem preservar a identificação do usuário responsável.
+- Operações administrativas e movimentações devem preservar a identificação do usuário responsável. As ações administrativas e de login ficam na tabela `auditoria`, só com IDs.
+- Uma conta encerrada não é apagada: o ADMIN a anonimiza, trocando nome e e-mail, e o histórico continua ligado ao mesmo ID (ver [POLITICA_DADOS.md](POLITICA_DADOS.md)).
 
 ## 10. Fontes de verdade
 

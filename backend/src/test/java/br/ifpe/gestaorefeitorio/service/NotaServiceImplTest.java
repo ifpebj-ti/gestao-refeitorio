@@ -290,6 +290,27 @@ class NotaServiceImplTest {
         return usuario;
     }
 
+    // Observação só com espaços é gravada como nula, e não como texto vazio na ficha da nota.
+    @Test
+    void deveGravarObservacaoEmBrancoComoNula() {
+        Movimentacao entrada = movimentacao(TipoMovimentacao.ENTRADA);
+        Nota nota = notaExistente(StatusNota.PENDENTE, entrada);
+
+        when(notaRepository.findById(nota.getId())).thenReturn(Optional.of(nota));
+        when(remetenteRepository.findById(remetente.getId())).thenReturn(Optional.of(remetente));
+        when(notaRepository.existsByRemetenteIdAndNumeroAndIdNot(remetente.getId(), "NF-1", nota.getId()))
+                .thenReturn(false);
+        when(movimentacaoRepository.findById(entrada.getId())).thenReturn(Optional.of(entrada));
+        when(notaRepository.existsByMovimentacaoIdAndNotaIdNot(any(), eq(nota.getId()))).thenReturn(false);
+        when(notaRepository.save(any(Nota.class))).thenAnswer(chamada -> chamada.getArgument(0));
+
+        NotaResponseDTO resposta = notaService.editar(nota.getId(),
+                new NotaRequestDTO("NF-1", LocalDate.now(), remetente.getId(), List.of(entrada.getId()), "   "),
+                outroUsuario());
+
+        assertThat(resposta.observacoes()).isNull();
+    }
+
     @Test
     void deveEditarNotaPendenteSubstituindoEntradasESemTrocarRegistradoPor() {
         Movimentacao mantida = movimentacao(TipoMovimentacao.ENTRADA);

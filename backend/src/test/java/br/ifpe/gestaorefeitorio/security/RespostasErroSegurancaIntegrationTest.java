@@ -10,7 +10,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -50,6 +53,9 @@ class RespostasErroSegurancaIntegrationTest {
 
     @Autowired
     private JwtService jwtService;
+
+    @Autowired
+    private AccessDeniedHandler accessDeniedHandler;
 
     private String tokenNutricionista() {
         Usuario usuario = new Usuario();
@@ -96,5 +102,23 @@ class RespostasErroSegurancaIntegrationTest {
                 .andReturn().getResponse();
 
         conferirJsonUtf8(resposta, "Requisição bloqueada pela proteção CSRF");
+    }
+
+    // Hoje só o CSRF nega no nível dos filtros; outra negação ali sai com a mensagem genérica, no mesmo formato.
+    @Test
+    void negacaoNosFiltrosQueNaoEDoCsrfDeveSairComMensagemGenerica() throws Exception {
+        MockHttpServletResponse resposta = new MockHttpServletResponse();
+
+        accessDeniedHandler.handle(new MockHttpServletRequest("GET", "/api/produtos"), resposta,
+                new AccessDeniedException("negado por outra regra"));
+
+        assertThat(resposta.getStatus()).isEqualTo(403);
+        conferirJsonUtf8(resposta, "Acesso negado");
+    }
+
+    // Com o Swagger ligado (padrão fora da produção), a documentação abre sem login.
+    @Test
+    void documentacaoDaApiDeveSerPublicaQuandoOSwaggerEstaLigado() throws Exception {
+        mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk());
     }
 }

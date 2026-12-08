@@ -15,7 +15,6 @@ import br.ifpe.gestaorefeitorio.exception.MovimentacoesRepetidasException;
 import br.ifpe.gestaorefeitorio.exception.NotaJaCadastradaException;
 import br.ifpe.gestaorefeitorio.exception.NotaNaoEncontradaException;
 import br.ifpe.gestaorefeitorio.exception.NotaNaoPendenteException;
-import br.ifpe.gestaorefeitorio.exception.PeriodoInvalidoException;
 import br.ifpe.gestaorefeitorio.exception.RemetenteInativoException;
 import br.ifpe.gestaorefeitorio.exception.RemetenteNaoEncontradoException;
 import br.ifpe.gestaorefeitorio.model.Movimentacao;
@@ -45,6 +44,7 @@ import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -80,7 +80,7 @@ public class NotaServiceImpl implements NotaService {
         nota = notaRepository.save(nota);
 
         log.info("Nota local emitida: {} (número {}), remetente {}, por {}",
-                nota.getId(), nota.getNumero(), nota.getRemetente().getId(), emitidoPor.getEmail());
+                nota.getId(), nota.getNumero(), nota.getRemetente().getId(), LogSeguro.email(emitidoPor.getEmail()));
         return paraDTO(nota);
     }
 
@@ -112,7 +112,7 @@ public class NotaServiceImpl implements NotaService {
 
         log.info("Nota registrada: {} (número {}), remetente {} ({}), {} entrada(s), por {}",
                 nota.getId(), nota.getNumero(), nota.getRemetente().getId(), nota.getRemetente().getNome(),
-                nota.getMovimentacoes().size(), registradoPor.getEmail());
+                nota.getMovimentacoes().size(), LogSeguro.email(registradoPor.getEmail()));
         return paraDTO(nota);
     }
 
@@ -131,7 +131,7 @@ public class NotaServiceImpl implements NotaService {
         nota = notaRepository.save(nota);
 
         log.info("Nota editada: {} (número {}), {} entrada(s), por {}",
-                nota.getId(), nota.getNumero(), nota.getMovimentacoes().size(), editadoPor.getEmail());
+                nota.getId(), nota.getNumero(), nota.getMovimentacoes().size(), LogSeguro.email(editadoPor.getEmail()));
         return paraDTO(nota);
     }
 
@@ -143,7 +143,7 @@ public class NotaServiceImpl implements NotaService {
         registrarDecisao(nota, decidiuPor);
         nota = notaRepository.save(nota);
 
-        log.info("Nota validada: {} (número {}), por {}", nota.getId(), nota.getNumero(), decidiuPor.getEmail());
+        log.info("Nota validada: {} (número {}), por {}", nota.getId(), nota.getNumero(), LogSeguro.email(decidiuPor.getEmail()));
         return paraDTO(nota);
     }
 
@@ -158,7 +158,7 @@ public class NotaServiceImpl implements NotaService {
         nota = notaRepository.save(nota);
 
         // A justificativa não vai para o log: pode conter dados do fornecedor.
-        log.info("Nota cancelada: {} (número {}), por {}", nota.getId(), nota.getNumero(), decidiuPor.getEmail());
+        log.info("Nota cancelada: {} (número {}), por {}", nota.getId(), nota.getNumero(), LogSeguro.email(decidiuPor.getEmail()));
         return paraDTO(nota);
     }
 
@@ -186,10 +186,9 @@ public class NotaServiceImpl implements NotaService {
         return paraDTO(notaRepository.findById(id).orElseThrow(() -> new NotaNaoEncontradaException(id)));
     }
 
+    // Filtros opcionais: confere só as datas informadas, sem limite de intervalo (#478).
     private static void validarPeriodo(LocalDate dataInicio, LocalDate dataFim) {
-        if (dataInicio != null && dataFim != null && dataFim.isBefore(dataInicio)) {
-            throw new PeriodoInvalidoException();
-        }
+        Periodos.validarFiltro(dataInicio, dataFim);
     }
 
     private Nota buscarPendente(UUID id, String operacao) {
@@ -321,7 +320,7 @@ public class NotaServiceImpl implements NotaService {
                 resumo(registradoPor),
                 nota.getObservacoes(),
                 nota.getResponsavelEntrega(),
-                nota.getId() != null && notaDocumentoRepository.existsByNotaId(nota.getId()),
+                notaDocumentoRepository.existsByNotaId(nota.getId()),
                 resumo(nota.getValidadoPor()),
                 nota.getValidadoEm(),
                 nota.getJustificativaCancelamento(),

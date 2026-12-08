@@ -1,8 +1,10 @@
 package br.ifpe.gestaorefeitorio.exception;
 
 import br.ifpe.gestaorefeitorio.model.Usuario;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -70,7 +72,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, Object>> handleAcessoNegadoPorPerfil(HttpServletRequest request) {
         log.info("Acesso negado por perfil insuficiente: {} para {} {}",
-                obterEmailAutenticado(), request.getMethod(), request.getRequestURI());
+                autenticadoParaLog(), request.getMethod(), request.getRequestURI());
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(corpo("Acesso negado para o perfil atual"));
     }
 
@@ -95,7 +97,8 @@ public class GlobalExceptionHandler {
             SaldoInsuficienteException.class, ProdutoComMovimentacoesException.class,
             ConviteNaoPermitidoException.class, RemetenteJaCadastradoException.class,
             RemetenteInativoException.class, NotaJaCadastradaException.class,
-            MovimentacaoJaVinculadaException.class, NotaNaoPendenteException.class })
+            MovimentacaoJaVinculadaException.class, NotaNaoPendenteException.class,
+            AnonimizacaoNaoPermitidaException.class, UsuarioAnonimizadoException.class })
     public ResponseEntity<Map<String, Object>> handleConflito(RuntimeException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(corpo(ex.getMessage()));
     }
@@ -109,6 +112,16 @@ public class GlobalExceptionHandler {
                 "O registro foi alterado por outra operação ao mesmo tempo. Recarregue e tente novamente."));
     }
 
+    // Rede de segurança (#486): os DTOs já limitam os campos às colunas, e os services traduzem os nomes
+    // duplicados para 409. O que ainda escapar (texto ou número além da coluna, constraint) é dado inválido,
+    // não erro do servidor. A mensagem do banco cita tabela, constraint e valores, então não vai ao cliente nem ao log.
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleIntegridadeDados(DataIntegrityViolationException ex) {
+        log.warn("Dados recusados pelo banco: {}", ex.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(corpo(
+                "Dados inválidos: confira o tamanho e o formato dos campos"));
+    }
+
     @ExceptionHandler({ ArquivoInvalidoException.class, MaxUploadSizeExceededException.class })
     public ResponseEntity<Map<String, Object>> handleArquivoInvalido(Exception ex) {
         String mensagem = ex instanceof MaxUploadSizeExceededException
@@ -119,7 +132,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({ DataValidadeInvalidaException.class, PeriodoInvalidoException.class,
             MovimentacaoNaoEntradaException.class, MovimentacoesRepetidasException.class,
-            ProdutoRepetidoNoCardapioException.class, PaginacaoInvalidaException.class })
+            ProdutoRepetidoNoCardapioException.class, PaginacaoInvalidaException.class,
+            ConfirmacaoObrigatoriaException.class })
     public ResponseEntity<Map<String, Object>> handleDataValidadeInvalida(RuntimeException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(corpo(ex.getMessage()));
     }
@@ -160,10 +174,10 @@ public class GlobalExceptionHandler {
         return corpo;
     }
 
-    private String obterEmailAutenticado() {
+    private String autenticadoParaLog() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() instanceof Usuario usuario) {
-            return usuario.getEmail();
+            return LogSeguro.email(usuario.getEmail());
         }
         return "desconhecido";
     }

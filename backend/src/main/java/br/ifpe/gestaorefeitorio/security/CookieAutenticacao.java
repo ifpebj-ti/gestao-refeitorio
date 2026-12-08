@@ -9,9 +9,14 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
-/** Cookie HttpOnly "token" com o JWT, gravado nos dois logins (Google e local) e apagado no logout. */
+/**
+ * Cookie HttpOnly "token" com o JWT, gravado nos dois logins (Google e local) e apagado no logout. É o único
+ * cookie aceito como sessão: o nome legado "jwt_token" deixou de valer (#461).
+ */
 @Component
 public class CookieAutenticacao {
+
+    public static final String NOME = "token";
 
     private final boolean cookieSeguro;
     private final JwtService jwtService;
@@ -31,11 +36,13 @@ public class CookieAutenticacao {
     }
 
     private void adicionar(HttpServletResponse response, String valor, Duration maxAge) {
-        ResponseCookie cookie = ResponseCookie.from("token", valor)
+        ResponseCookie cookie = ResponseCookie.from(NOME, valor)
                 .httpOnly(true)
                 .secure(cookieSeguro)
                 .path("/")
-                .sameSite("Lax")
+                // Strict (#461): o navegador não envia o JWT em nenhuma requisição vinda de outro site. Abrir uma
+                // tela por link externo continua funcionando porque o middleware do front aceita o auth_session.
+                .sameSite("Strict")
                 .maxAge(maxAge)
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());

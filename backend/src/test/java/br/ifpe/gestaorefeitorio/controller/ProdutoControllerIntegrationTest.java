@@ -1,13 +1,18 @@
 package br.ifpe.gestaorefeitorio.controller;
 
+import br.ifpe.gestaorefeitorio.model.Cardapio;
+import br.ifpe.gestaorefeitorio.model.ItemCardapio;
 import br.ifpe.gestaorefeitorio.model.LocalArmazenamento;
 import br.ifpe.gestaorefeitorio.model.Produto;
 import br.ifpe.gestaorefeitorio.model.Usuario;
 import br.ifpe.gestaorefeitorio.model.enums.Perfil;
+import br.ifpe.gestaorefeitorio.repository.CardapioRepository;
+import br.ifpe.gestaorefeitorio.repository.ItemCardapioRepository;
 import br.ifpe.gestaorefeitorio.repository.LocalArmazenamentoRepository;
 import br.ifpe.gestaorefeitorio.repository.ProdutoRepository;
 import br.ifpe.gestaorefeitorio.repository.UsuarioRepository;
 import br.ifpe.gestaorefeitorio.security.JwtService;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -15,13 +20,19 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -55,6 +66,12 @@ class ProdutoControllerIntegrationTest {
 
     @Autowired
     private LocalArmazenamentoRepository localArmazenamentoRepository;
+
+    @Autowired
+    private CardapioRepository cardapioRepository;
+
+    @Autowired
+    private ItemCardapioRepository itemCardapioRepository;
 
     @Autowired
     private JwtService jwtService;
@@ -498,6 +515,20 @@ class ProdutoControllerIntegrationTest {
                 .andExpect(jsonPath("$[?(@.nome == 'Arroz')]").exists());
     }
 
+    // Categoria vazia (?categoria=) é tratada como sem filtro.
+    @Test
+    void deveListarTodosQuandoCategoriaVazia() throws Exception {
+        String token = tokenPara(Perfil.NUTRICIONISTA);
+        criarProduto("Leite", "Frios", "L");
+        criarProduto("Arroz", "Secos", "kg");
+
+        mockMvc.perform(get("/api/produtos").param("categoria", "")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.nome == 'Leite')]").exists())
+                .andExpect(jsonPath("$[?(@.nome == 'Arroz')]").exists());
+    }
+
     @Test
     void deveRetornarListaVaziaQuandoCategoriaSemCorrespondencia() throws Exception {
         String token = tokenPara(Perfil.NUTRICIONISTA);
@@ -698,5 +729,69 @@ class ProdutoControllerIntegrationTest {
         mockMvc.perform(delete("/api/produtos/" + produto.getId())
                         .header("Authorization", "Bearer " + tokenCozinha))
                 .andExpect(status().isForbidden());
+    }
+
+    // #573: a listagem calcula saldo e "pode excluir" em lote; o resultado tem de bater com a busca por ID,
+    // que continua no cálculo produto a produto.
+    @Test
+    void deveListarSaldoEPodeExcluirIguaisAosDaBuscaPorId() throws Exception {
+        String token = tokenPara(Perfil.COZINHA);
+        String categoria = "Lote573-" + UUID.randomUUID();
+        LocalArmazenamento local = criarLocal();
+        Produto comSaldo = criarProduto("Arroz 573", categoria, "kg");
+        Produto saldoZerado = criarProduto("Feijão 573", categoria, "kg");
+        Produto emCardapio = criarProduto("Leite 573", categoria, "L");
+        Produto semUso = criarProduto("Sal 573", categoria, "kg");
+        registrarEntrada(comSaldo.getId(), local.getId(), "10");
+        registrarSaida(token, comSaldo.getId(), local.getId(), "4");
+        registrarEntrada(saldoZerado.getId(), local.getId(), "5");
+        registrarSaida(token, saldoZerado.getId(), local.getId(), "5");
+        colocarEmCardapio(emCardapio);
+
+        String lista = lerJson(get("/api/produtos").param("categoria", categoria), token);
+        String pagina = lerJson(get("/api/produtos").param("categoria", categoria)
+                .param("page", "0").param("size", "10"), token);
+        assertThat(JsonPath.<Integer>read(pagina, "$.totalElements")).isEqualTo(4);
+
+        Object[][] esperados = {
+                {comSaldo, "6", false},
+                {saldoZerado, "0", false},
+                {emCardapio, "0", false},
+                {semUso, "0", true},
+        };
+        for (Object[] esperado : esperados) {
+            Produto produto = (Produto) esperado[0];
+            String porId = lerJson(get("/api/produtos/" + produto.getId()), token);
+            String filtro = "[?(@.id == '%s')]".formatted(produto.getId());
+
+            for (Object item : List.of(
+                    JsonPath.<List<Object>>read(lista, "$" + filtro).get(0),
+                    JsonPath.<List<Object>>read(pagina, "$.content" + filtro).get(0),
+                    JsonPath.read(porId, "$"))) {
+                Map<?, ?> dto = (Map<?, ?>) item;
+                assertThat(new BigDecimal(dto.get("saldoTotal").toString()))
+                        .as("saldo de %s", produto.getNome()).isEqualByComparingTo((String) esperado[1]);
+                assertThat(dto.get("podeExcluir")).as("podeExcluir de %s", produto.getNome()).isEqualTo(esperado[2]);
+            }
+        }
+    }
+
+    private String lerJson(MockHttpServletRequestBuilder requisicao, String token) throws Exception {
+        return mockMvc.perform(requisicao.header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private void colocarEmCardapio(Produto produto) {
+        Cardapio cardapio = new Cardapio();
+        cardapio.setRefeicao("Almoço");
+        cardapio.setData(LocalDate.of(2026, 1, 12));
+        cardapio.setPessoasEstimadas(100);
+        cardapio = cardapioRepository.save(cardapio);
+        ItemCardapio item = new ItemCardapio();
+        item.setCardapio(cardapio);
+        item.setProduto(produto);
+        item.setQuantidadePorPessoa(new BigDecimal("0.200"));
+        itemCardapioRepository.save(item);
     }
 }

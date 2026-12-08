@@ -4,12 +4,14 @@ import br.ifpe.gestaorefeitorio.exception.LoginBloqueadoException;
 import br.ifpe.gestaorefeitorio.service.TentativasLoginService.ResultadoFalha;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -152,5 +154,26 @@ class TentativasLoginServiceImplTest {
         public Instant instant() {
             return agora;
         }
+    }
+
+    // Acima de 10 mil registros, os vencidos são descartados, inclusive os bloqueios que já expiraram.
+    @Test
+    void deveDescartarRegistrosVencidosQuandoPassaDoLimite() {
+        falhar(IP, 5);
+        for (int i = 0; i < 10_000; i++) {
+            service.registrarFalha("conta-" + i + "@ifpe.edu.br", IP);
+        }
+        assertThat(registros("porIp")).hasSize(10_001);
+
+        relogio.avancar(Duration.ofMinutes(16));
+        service.registrarFalha("nova@ifpe.edu.br", IP);
+
+        assertThat(registros("porIp")).containsOnlyKeys("nova@ifpe.edu.br|" + IP);
+        assertThat(registros("porConta")).containsOnlyKeys("nova@ifpe.edu.br");
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, ?> registros(String campo) {
+        return (Map<String, ?>) ReflectionTestUtils.getField(service, campo);
     }
 }

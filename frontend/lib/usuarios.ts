@@ -11,6 +11,7 @@ export interface UsuarioDTO {
   primeiroAcessoEm?: string | null;
   possuiSenhaLocal?: boolean;
   provedorAutenticacao?: ProvedorAutenticacao;
+  anonimizadoEm?: string | null;
   conviteEnviado?: boolean;
 }
 
@@ -143,8 +144,9 @@ export async function editarUsuario(
   return res.json();
 }
 
+// O backend exige a confirmação explícita nas operações destrutivas (#467); a tela já pede a confirmação antes.
 export async function desativarUsuario(id: string): Promise<UsuarioDTO> {
-  const res = await fetch(`${BASE_URL}/usuarios/${id}/desativar`, {
+  const res = await fetch(`${BASE_URL}/usuarios/${id}/desativar?confirmacao=true`, {
     method: "PATCH",
     headers: obterHeaders(),
     credentials: "include",
@@ -157,6 +159,26 @@ export async function desativarUsuario(id: string): Promise<UsuarioDTO> {
       errorData?.mensagem ||
         errorData?.message ||
         `Erro ao desativar usuário (${res.status})`
+    );
+  }
+
+  return res.json();
+}
+
+export async function reativarUsuario(id: string): Promise<UsuarioDTO> {
+  const res = await fetch(`${BASE_URL}/usuarios/${id}/reativar`, {
+    method: "PATCH",
+    headers: obterHeaders(),
+    credentials: "include",
+  });
+
+  if (!res.ok) {
+    tratarSessaoExpiradaSe401(res.status);
+    const errorData = await res.json().catch(() => null);
+    throw new Error(
+      errorData?.mensagem ||
+        errorData?.message ||
+        `Erro ao reativar usuário (${res.status})`
     );
   }
 
@@ -203,7 +225,7 @@ export async function reenviarConviteUsuario(id: string): Promise<void> {
 }
 
 export async function removerSenhaUsuario(id: string): Promise<void> {
-  const res = await fetch(`${BASE_URL}/usuarios/${id}/senha`, {
+  const res = await fetch(`${BASE_URL}/usuarios/${id}/senha?confirmacao=true`, {
     method: "DELETE",
     headers: obterHeaders(),
     credentials: "include",

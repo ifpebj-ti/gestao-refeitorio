@@ -101,4 +101,16 @@ class CsrfIntegrationTest {
         mockMvc.perform(get("/api/produtos").cookie(new Cookie("token", token)))
                 .andExpect(status().isOk());
     }
+
+    // Só o esquema Bearer dispensa o CSRF: um "Authorization: Basic" junto com o cookie continua exigindo o token.
+    @Test
+    void deveExigirTokenCsrfQuandoOCabecalhoNaoEBearer() throws Exception {
+        String token = tokenNutricionista();
+
+        mockMvc.perform(delete(urlProdutoInexistente())
+                        .header("Authorization", "Basic dXN1YXJpbzpzZW5oYQ==")
+                        .cookie(new Cookie("token", token)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.mensagem").value("Requisição bloqueada pela proteção CSRF"));
+    }
 }

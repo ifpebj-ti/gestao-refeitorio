@@ -45,7 +45,7 @@ Além do Google, a aplicação aceita login com **e-mail e senha** em todos os a
 2. O ADMIN cadastra os usuários de teste como **contas locais** (`POST /api/usuarios` com `"provedorAutenticacao": "LOCAL"`). O sistema gera a senha inicial e a envia só para o e-mail da conta: nem o ADMIN a conhece, e ela nunca aparece na resposta da API. Se o e-mail falhar, a resposta traz `conviteEnviado: false` e o ADMIN usa `POST /api/usuarios/{id}/convite`, que gera e envia uma senha nova. Cada conta entra por um provedor só: conta local entra só com senha, e conta do Google (o padrão quando o campo não vem) não pode ter senha (409).
 3. O professor recebe a senha no e-mail da conta de teste.
 4. Se o professor perder a senha, o ADMIN usa `PUT /api/usuarios/{id}/senha`, sem corpo: o sistema gera uma senha nova, envia ao e-mail da conta e a anterior deixa de funcionar.
-5. Ao fim dos testes, o ADMIN revoga o acesso desativando a conta ou com `DELETE /api/usuarios/{id}/senha`. Sem senha, a conta local fica sem nenhum acesso até ganhar uma senha nova.
+5. Ao fim dos testes, o ADMIN revoga o acesso desativando a conta ou com `DELETE /api/usuarios/{id}/senha?confirmacao=true`. Sem senha, a conta local fica sem nenhum acesso até ganhar uma senha nova.
 
 ### Como obter o token
 
@@ -86,7 +86,7 @@ $resposta.token
 - **401:** a requisição não tem token válido (ausente, inválido ou expirado).
 - **403:** o token é válido, mas o perfil não tem permissão para o endpoint.
 
-Em endpoints que recebem um corpo (`POST`/`PUT`/`PATCH`), a validação dos dados acontece antes da checagem de perfil. Por isso, um corpo inválido devolve 400 mesmo para quem não tem permissão. Para ver o 403 nesses endpoints, envie um corpo válido.
+A checagem de perfil acontece antes da leitura e da validação do corpo. Quem não tem permissão recebe 403 com qualquer corpo, mesmo vazio ou malformado, sem as mensagens de validação. Só quem tem permissão recebe o 400 com os campos inválidos.
 
 ### Paginação e limite de requisições
 
@@ -123,8 +123,10 @@ A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpo
 | `/api/notas/**` | `NUTRICIONISTA` |
 | `/api/remetentes/**` | `NUTRICIONISTA` |
 | `/api/relatorios/**` (mensal, PDF, Excel e consumo) | `NUTRICIONISTA` |
-| `PUT /api/usuarios/{id}/senha` (gera uma senha nova e envia por e-mail), `DELETE /api/usuarios/{id}/senha` (remove a senha local); só para conta local | `ADMIN` |
-| `PATCH /api/usuarios/{id}/desativar`, `PATCH /api/usuarios/{id}/reativar` | `ADMIN` (o ADMIN não pode desativar a própria conta) |
+| `PUT /api/usuarios/{id}/senha` (gera uma senha nova e envia por e-mail), `DELETE /api/usuarios/{id}/senha?confirmacao=true` (remove a senha local); só para conta local | `ADMIN` |
+| `PATCH /api/usuarios/{id}/desativar?confirmacao=true`, `PATCH /api/usuarios/{id}/reativar` | `ADMIN` (o ADMIN não pode desativar a própria conta) |
+| `POST /api/usuarios/{id}/anonimizar` (só conta desativada; troca nome e e-mail, sem volta) | `ADMIN` |
+| `GET /api/auditoria` (trilha de auditoria, paginada, com filtros por período, ação, ator e alvo) | `ADMIN` |
 | `/api/usuarios/**` | `ADMIN` |
 
 ---
@@ -139,7 +141,7 @@ A autorização é validada sempre no backend, com `@PreAuthorize` em cada endpo
 - Alertas de estoque baixo e de validade próxima, por job diário e, opcionalmente, por e-mail.
 - Cardápio com projeção de consumo (quantidade por pessoa × pessoas estimadas) e tela para TV.
 - Notas de recebimento vinculadas às entradas, com cadastro de remetentes.
-- Relatório mensal consolidado, exportação em PDF e Excel e gráfico de consumo por período.
+- Relatório mensal consolidado, exportação em PDF e Excel e gráfico de consumo por período. Relatórios e projeção de consumo aceitam até 366 dias por consulta, e qualquer consulta por data aceita de 01/01/2020 até o fim do ano seguinte (fora disso, 400).
 - Gestão de usuários pelo ADMIN, com convite por e-mail, controle do primeiro acesso, desativação e reativação. O ADMIN não consegue desativar a própria conta nem tirar de si o perfil de administrador, para o sistema não ficar sem ADMIN.
 
 ## Perfis de acesso
@@ -224,7 +226,7 @@ O modelo de dados, com diagrama, dicionário e regras de integridade, está em [
 ## Como rodar localmente
 
 ```bash
-cp .env.example .env      # defina ao menos JWT_SECRET (32+ caracteres)
+cp .env.example .env      # defina ao menos JWT_SECRET (32+ caracteres) e DB_PASSWORD
 docker compose up -d --build
 ```
 
@@ -246,8 +248,8 @@ Os valores ficam no `.env`, que não é versionado. O modelo é o [.env.example]
 
 | Variável | Uso |
 |---|---|
-| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Banco PostgreSQL |
-| `JWT_SECRET` | Assinatura dos tokens (obrigatório, 32+ caracteres) |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Banco PostgreSQL (`DB_PASSWORD` obrigatória: não há senha padrão) |
+| `JWT_SECRET` | Assinatura dos tokens (obrigatório em qualquer profile, 32+ caracteres) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Login com Google |
 | `APP_URL_FRONTEND` | Origens aceitas no CORS (separadas por vírgula) |
 | `APP_URL_LOGIN` | Link da tela de login enviado no convite |
@@ -262,17 +264,23 @@ Os valores ficam no `.env`, que não é versionado. O modelo é o [.env.example]
 
 - Login via Google (o backend valida o `id_token` junto ao Google) ou com e-mail e senha, guardada só como hash BCrypt, com bloqueio de 15 minutos após 5 tentativas erradas do mesmo IP (ou 20 vindas de vários IPs, com aviso ao ADMIN). O IP vem do `X-Real-IP` repassado pelo Nginx, aceito só quando a conexão chega da rede interna. Nos dois casos o backend emite o próprio JWT. A senha local é definida e revogada apenas pelo ADMIN. A decisão de aceitar os dois formatos de login está registrada no [ADR 0001](docs/adr/0001-autenticacao-hibrida-google-oidc-e-jwt-local.md).
 - Respostas diferentes para requisição não autenticada (401) e para perfil sem permissão (403). E-mail não cadastrado e usuário inativo recebem a mesma resposta genérica, para não revelar quais contas existem.
-- Entrada validada por Bean Validation nos DTOs. Consultas sempre parametrizadas (JPA). Fotos aceitas só em JPEG ou PNG, com o tipo conferido pela assinatura do arquivo (e não pelo nome ou pelo `Content-Type` declarado), e guardadas no banco, nunca em caminho de disco escolhido pelo cliente.
+- Entrada validada por Bean Validation nos DTOs, com tamanhos e valores máximos alinhados às colunas do banco. O que ainda for recusado pelo banco responde 400 com mensagem genérica, sem detalhes internos. Consultas sempre parametrizadas (JPA). Fotos aceitas só em JPEG ou PNG, com o tipo conferido pela assinatura do arquivo (e não pelo nome ou pelo `Content-Type` declarado), e guardadas no banco, nunca em caminho de disco escolhido pelo cliente.
+- Downloads (relatórios em PDF e Excel, documento da nota e foto da movimentação) saem com `Content-Disposition` cujo nome é gerado pelo servidor, entre aspas e também em `filename*` UTF-8, além de `X-Content-Type-Options: nosniff` e `Cache-Control: no-store`, para o navegador não reinterpretar o tipo do arquivo nem guardá-lo em cache. Os relatórios são baixados como anexo; o documento e a foto, exibidos na tela.
 - Sessão por cookie e proteção CSRF:
   - Os dois logins (Google e local) gravam o JWT no cookie `token` (`HttpOnly`) e emitem o cookie `XSRF-TOKEN`. O `GET /api/auth/me` autenticado também emite o `XSRF-TOKEN`, para restaurar a sessão numa aba nova.
   - Uma requisição que altera dados e se autentica só pelo cookie precisa enviar o cabeçalho `X-XSRF-TOKEN` com o valor do cookie `XSRF-TOKEN`. Sem ele, ou com outro valor, a resposta é 403. Chamadas com `Authorization: Bearer` não são afetadas.
   - O `XSRF-TOKEN` é o único cookie sem `HttpOnly`, porque o frontend precisa lê-lo. Ele não autentica ninguém sozinho, é trocado a cada login e só é emitido para quem está autenticado ou acabou de fazer login.
-  - Em produção, os cookies são `SameSite=Lax` e `Secure`.
+  - O cookie `token` é `SameSite=Strict`: o navegador não o envia em requisições vindas de outro site. O `XSRF-TOKEN` continua `SameSite=Lax`. Em produção, os dois são `Secure`.
+  - Só o cookie `token` autentica. O nome antigo `jwt_token` não é mais aceito.
 - Duração e encerramento da sessão:
   - A sessão da COZINHA dura 12 horas, e a dos demais perfis, 24 horas. O cookie `token` dura o mesmo que o token.
   - O logout encerra só a sessão do aparelho que saiu. Outros aparelhos logados na mesma conta continuam.
   - Redefinir ou remover a senha, desativar a conta ou mudar o perfil encerra todas as sessões do usuário, em todos os aparelhos.
-- Segredos só por variáveis de ambiente. Tokens, senhas e `id_token` nunca vão para os logs.
+- Alterações do ADMIN em outras contas:
+  - Desativar a conta e remover a senha tiram o acesso de alguém, então exigem `confirmacao=true`. Sem isso, a resposta é 400 e nada muda.
+  - O dono da conta recebe um e-mail quando o perfil muda, quando a conta é desativada e quando a senha é removida ou redefinida. Se o e-mail falhar, a alteração continua valendo e a falha fica no log.
+- Trilha de auditoria: as ações do ADMIN sobre contas e os logins (sucesso, falha e bloqueio) ficam numa tabela que o banco não deixa alterar nem apagar, só com IDs, consultável pelo ADMIN em `GET /api/auditoria`. Uma conta encerrada é anonimizada (nome e e-mail trocados), sem perder o histórico de estoque. Detalhes em [docs/POLITICA_DADOS.md](docs/POLITICA_DADOS.md).
+- Segredos só por variáveis de ambiente, sem valor padrão no código: sem `JWT_SECRET` ou `DB_PASSWORD` o backend não sobe. Tokens, senhas e `id_token` nunca vão para os logs, e os e-mails aparecem mascarados (`m***@ifpe.edu.br`).
 - Em produção, o Swagger fica desligado e as portas do backend e do frontend ficam restritas à própria VM, atrás do Nginx com TLS.
 - A política de segurança e o canal de reporte de vulnerabilidades estão em [SECURITY.md](SECURITY.md). A modelagem de ameaças está na [Wiki](https://github.com/ifpebj-ti/gestao-refeitorio/wiki).
 
@@ -297,7 +305,9 @@ Os detalhes estão em [docs/CI_CD.md](docs/CI_CD.md). O histórico de versões e
 - [GUIA_EXECUCAO.md](GUIA_EXECUCAO.md): execução, configuração, testes e solução de problemas.
 - [docs/CI_CD.md](docs/CI_CD.md): esteira, releases, deploy e rollback.
 - [docs/TESTES.md](docs/TESTES.md): testes automatizados, relatório de cobertura (JaCoCo) e gate de 70%.
+- [docs/TESTES_CARGA.md](docs/TESTES_CARGA.md): testes de carga com k6, resultados e análise de desempenho.
 - [docs/MODELAGEM_DADOS.md](docs/MODELAGEM_DADOS.md): modelo de dados.
+- [docs/POLITICA_DADOS.md](docs/POLITICA_DADOS.md): dados pessoais guardados, trilha de auditoria e anonimização de contas (LGPD).
 - [docs/BACKUP_POSTGRES.md](docs/BACKUP_POSTGRES.md): backup e restauração do banco.
 - [docs/OBSERVABILIDADE.md](docs/OBSERVABILIDADE.md): logs, traces e métricas com OpenTelemetry e LGTM.
 - [SECURITY.md](SECURITY.md): política de segurança.

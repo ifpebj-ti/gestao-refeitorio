@@ -23,7 +23,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -185,6 +184,41 @@ class RelatorioControllerIntegrationTest {
                 .andExpect(jsonPath("$[?(@.produtoId == '%s')]", produtoSemMovimentacao.getId()).isEmpty());
     }
 
+    // Limite de período (#478): no máximo 366 dias e datas de 01/01/2020 até o fim do ano seguinte.
+    private org.springframework.test.web.servlet.ResultActions relatorio(String caminho, String inicio, String fim)
+            throws Exception {
+        return mockMvc.perform(get("/api/relatorios" + caminho)
+                .param("dataInicio", inicio)
+                .param("dataFim", fim)
+                .header("Authorization", "Bearer " + tokenPara(Perfil.NUTRICIONISTA)));
+    }
+
+    @Test
+    void deveRecusarPeriodoAcimaDe366DiasEmTodosOsRelatorios() throws Exception {
+        for (String caminho : new String[] { "/mensal", "/mensal/pdf", "/mensal/excel", "/consumo" }) {
+            relatorio(caminho, "2025-01-01", "2026-01-02")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O período pode ter no máximo 366 dias"));
+        }
+    }
+
+    @Test
+    void deveAceitarExatamente366Dias() throws Exception {
+        // 2024 é bissexto: 01/01 a 31/12 são 366 dias.
+        relatorio("/mensal", "2024-01-01", "2024-12-31").andExpect(status().isOk());
+        relatorio("/consumo", "2024-01-01", "2024-12-31").andExpect(status().isOk());
+    }
+
+    @Test
+    void deveRecusarDatasForaDaFaixaAceita() throws Exception {
+        relatorio("/mensal", "1900-01-01", "1900-01-31")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value(org.hamcrest.Matchers.startsWith("As datas devem estar entre 01/01/2020")));
+        relatorio("/mensal", "3000-01-01", "3000-01-31").andExpect(status().isBadRequest());
+        relatorio("/mensal", "2019-12-31", "2020-01-10").andExpect(status().isBadRequest());
+        relatorio("/mensal", "2020-01-01", "2020-01-10").andExpect(status().isOk());
+    }
+
     @Test
     void deveRetornar400QuandoDataFimAnteriorADataInicio() throws Exception {
         String token = tokenPara(Perfil.NUTRICIONISTA);
@@ -251,8 +285,11 @@ class RelatorioControllerIntegrationTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF))
-                .andExpect(header().string("Content-Disposition", containsString("attachment")))
-                .andExpect(header().string("Content-Disposition", containsString(".pdf")))
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"relatorio-mensal-2026-01-01-a-2026-01-31.pdf\"; "
+                                + "filename*=UTF-8''relatorio-mensal-2026-01-01-a-2026-01-31.pdf"))
+                .andExpect(header().stringValues("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().stringValues("Cache-Control", "no-store"))
                 .andReturn();
 
         assertThat(resultado.getResponse().getContentAsByteArray()).isNotEmpty();
@@ -272,8 +309,11 @@ class RelatorioControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .andExpect(header().string("Content-Disposition", containsString("attachment")))
-                .andExpect(header().string("Content-Disposition", containsString(".xlsx")))
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"relatorio-mensal-2026-01-01-a-2026-01-31.xlsx\"; "
+                                + "filename*=UTF-8''relatorio-mensal-2026-01-01-a-2026-01-31.xlsx"))
+                .andExpect(header().stringValues("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().stringValues("Cache-Control", "no-store"))
                 .andReturn();
 
         assertThat(resultado.getResponse().getContentAsByteArray()).isNotEmpty();

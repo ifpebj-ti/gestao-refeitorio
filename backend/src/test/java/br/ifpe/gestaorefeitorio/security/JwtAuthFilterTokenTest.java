@@ -1,0 +1,45 @@
+package br.ifpe.gestaorefeitorio.security;
+
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** De onde o JwtAuthFilter lê o JWT: cabeçalho Bearer primeiro, depois o cookie HttpOnly. */
+class JwtAuthFilterTokenTest {
+
+    private static MockHttpServletRequest requisicao(String authorization, Cookie... cookies) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/produtos");
+        if (authorization != null) {
+            request.addHeader("Authorization", authorization);
+        }
+        if (cookies.length > 0) {
+            request.setCookies(cookies);
+        }
+        return request;
+    }
+
+    @Test
+    void cabecalhoBearerTemPrioridadeSobreOCookie() {
+        assertThat(JwtAuthFilter.tokenDaRequisicao(
+                requisicao("Bearer do-cabecalho", new Cookie(CookieAutenticacao.NOME, "do-cookie"))))
+                .isEqualTo("do-cabecalho");
+    }
+
+    // Outro esquema (Basic, por exemplo) não é JWT: vale o cookie, se houver.
+    @Test
+    void cabecalhoQueNaoEBearerUsaOCookie() {
+        assertThat(JwtAuthFilter.tokenDaRequisicao(
+                requisicao("Basic dXN1YXJpbzpzZW5oYQ==", new Cookie("outro", "x"),
+                        new Cookie(CookieAutenticacao.NOME, "do-cookie"))))
+                .isEqualTo("do-cookie");
+    }
+
+    @Test
+    void semCabecalhoNemCookieDeAutenticacaoNaoHaToken() {
+        assertThat(JwtAuthFilter.tokenDaRequisicao(requisicao(null))).isNull();
+        assertThat(JwtAuthFilter.tokenDaRequisicao(requisicao(null, new Cookie("outro", "x")))).isNull();
+        assertThat(JwtAuthFilter.possuiCookieDeAutenticacao(requisicao(null))).isFalse();
+    }
+}

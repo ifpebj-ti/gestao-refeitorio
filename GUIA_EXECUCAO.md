@@ -41,8 +41,8 @@ Depois, edite o `.env` e ajuste:
 | Variável | O que é | Precisa mudar? |
 |---|---|---|
 | `DB_NAME`, `DB_USER` | Nome do banco e usuário do Postgres | Não, salvo preferência |
-| `DB_PASSWORD` | Senha do Postgres | **Sim** — troque o valor de exemplo |
-| `JWT_SECRET` | Segredo usado pra assinar os JWTs próprios da aplicação | **Sim, principalmente em produção** — mínimo 32 caracteres. Com o profile `prod`, o backend **não sobe** se a variável faltar, estiver vazia ou for mais curta que isso |
+| `DB_PASSWORD` | Senha do Postgres | **Sim** — troque o valor de exemplo. É obrigatória: o backend não tem senha padrão e **não sobe** sem ela (#509) |
+| `JWT_SECRET` | Segredo usado pra assinar os JWTs próprios da aplicação | **Sim** — mínimo 32 caracteres. Em qualquer profile, o backend **não sobe** se a variável faltar (#509); com o profile `prod`, também não sobe se ela estiver vazia ou for mais curta que isso |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Credenciais OAuth2 do Google (login via Google; o login com e-mail e senha não depende delas, ver ADR 0001) | **Sim** — sem isso o login não valida o `id_token` de verdade. Cria em https://console.cloud.google.com/apis/credentials |
 | `NEXT_PUBLIC_API_URL` | URL que o frontend usa pra chamar o backend | Não, em dev local (já aponta pro `localhost:8080/api`) |
 | `APP_URL_FRONTEND` | Origem do frontend que o backend aceita no CORS (várias separadas por vírgula, ex: `http://localhost:3000,http://136.248.103.235:3000`) | Não, em dev local. **Sim, no servidor** — tem que ser exatamente o endereço que aparece na barra do navegador ao abrir o front (esquema + host + porta, sem barra no final), senão o navegador bloqueia todas as chamadas à API |
@@ -173,16 +173,10 @@ exposto em `localhost:5432` com as credenciais do seu `.env`.
 
 **4.2. Rode o backend apontando pro Postgres do Docker:**
 
-O `application.yml` já tem defaults (`localhost:5432`, banco `estoque_cozinha`, usuário/senha
-`postgres`/`postgres`) — se o seu `.env` usa esses mesmos valores default, basta:
-
-```powershell
-cd backend
-mvn spring-boot:run
-```
-
-Se você mudou `DB_PASSWORD` (o que é recomendado — ver seção 2), precisa exportar as variáveis
-antes, pra baterem com o que está no `.env`:
+O `application.yml` já tem padrões para o endereço do banco (`localhost:5432`, banco
+`estoque_cozinha`, usuário `postgres`), mas **não** para a senha do banco nem para o segredo do JWT
+(#509): sem essas duas variáveis o backend não sobe. Exporte as variáveis antes, com os mesmos valores
+do `.env`:
 
 ```powershell
 $env:DB_PASSWORD = "sua-senha-do-.env"
@@ -259,6 +253,12 @@ docker run --rm `
 ```
 
 ## 7. Troubleshooting (Windows)
+
+**O backend não sobe: `Migration checksum mismatch for migration version 4`**
+O banco local foi criado entre 25/09 e a correção da #547, com uma versão da `V4` que foi alterada depois
+de aplicada. A `V4` voltou ao conteúdo original, o mesmo de produção, e a `V37` faz a troca dos IDs. Em dev,
+recrie o banco com `docker compose down -v` seguido de `docker compose up -d`. Isso apaga os dados locais.
+Nunca rode `flyway repair` nem altere o checksum no banco de produção.
 
 **`mvn` trava ou não é reconhecido**
 Maven não está instalado / não está no `PATH`. Confirme com `Get-Command mvn` no PowerShell — se

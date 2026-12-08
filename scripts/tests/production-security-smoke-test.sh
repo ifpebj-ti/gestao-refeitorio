@@ -203,10 +203,10 @@ pass "Swagger e Actuator não estão públicos"
 assert_status '^204$' -X POST "$base/api/auth/logout"
 cookie="$(grep -i '^Set-Cookie:[[:space:]]*token=' "$headers" || true)"
 [[ -n "$cookie" ]] || fail "logout não devolveu cookie de sessão"
-for attribute in Secure HttpOnly 'SameSite=Lax'; do
+for attribute in Secure HttpOnly 'SameSite=Strict'; do
   grep -Fqi "$attribute" <<<"$cookie" || fail "cookie sem atributo $attribute"
 done
-pass "cookie de sessão possui Secure, HttpOnly e SameSite=Lax"
+pass "cookie de sessão possui Secure, HttpOnly e SameSite=Strict"
 
 http_base="http://$authority"
 assert_status '^(301|308)$' "$http_base/healthz"

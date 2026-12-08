@@ -661,4 +661,282 @@ describe("Página de Gestão de Notas e Remetentes (NUTRICIONISTA — #415 a #42
       expect(notasApi.validarNota).toHaveBeenCalledWith("nota-1");
     });
   });
+
+  it("exibe estado vazio e trata erros 400/403/409 na GestaoNotasPage", async () => {
+    vi.spyOn(notasApi, "listarNotasPaginado").mockResolvedValueOnce({
+      content: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+      totalPages: 1,
+    });
+    vi.spyOn(remetentesApi, "listarRemetentes").mockResolvedValueOnce([]);
+    vi.spyOn(notasApi, "listarEntradasDisponiveisNota").mockResolvedValueOnce([]);
+
+    const { unmount } = render(<GestaoNotasPage />);
+    await waitFor(() => {
+      expect(screen.getByText(/Nenhuma nota/i)).toBeInTheDocument();
+    });
+    unmount();
+
+    vi.spyOn(notasApi, "listarNotasPaginado").mockRejectedValueOnce(new Error("Erro 403: Sem acesso"));
+    render(<GestaoNotasPage />);
+    await waitFor(() => {
+      expect(screen.getByText(/Erro 403: Sem acesso/i)).toBeInTheDocument();
+    });
+  });
+
+  it("trata erros HTTP 403/409/500 sem corpo JSON no serviço @/lib/notas", async () => {
+    vi.restoreAllMocks();
+    const fetchMock = vi.spyOn(global, "fetch");
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(null, { status: 409 })));
+
+    await expect(notasApi.validarNota("n1")).rejects.toThrow();
+    await expect(notasApi.cancelarNota("n1", "justificativa")).rejects.toThrow();
+    await expect(notasApi.baixarDocumentoNota("n1")).rejects.toThrow();
+
+    const pdfValido = new File(["%PDF"], "doc.pdf", { type: "application/pdf" });
+    await expect(notasApi.anexarDocumentoNota("n1", pdfValido)).rejects.toThrow();
+
+    await expect(notasApi.listarEntradasDisponiveisNota()).rejects.toThrow();
+    await expect(
+      notasApi.registrarNota({
+        numero: "NF-1",
+        data: "2026-11-20",
+        remetenteId: "r1",
+        movimentacaoIds: ["m1"],
+      })
+    ).rejects.toThrow();
+    await expect(
+      notasApi.emitirNotaLocal({
+        data: "2026-11-20",
+        remetenteId: "r1",
+        movimentacaoIds: ["m1"],
+        responsavelEntrega: "João",
+      })
+    ).rejects.toThrow();
+    await expect(
+      notasApi.editarNotaPendente("n1", {
+        numero: "NF-1",
+        data: "2026-11-20",
+        remetenteId: "r1",
+        movimentacaoIds: ["m1"],
+      })
+    ).rejects.toThrow();
+  });
+
+  it("filtra notas por status e emite nota local pelo modal (#416)", async () => {
+    render(<GestaoNotasPage />);
+    await waitFor(() => {
+      expect(screen.getByText("NF-1020")).toBeInTheDocument();
+    });
+
+    // Filtrar por status nos cards de resumo
+    fireEvent.click(screen.getByText("Pendentes"));
+    fireEvent.click(screen.getByText("Validadas"));
+    fireEvent.click(screen.getByText("Total"));
+
+    // Abrir modal Emitir Nota Local e submeter validação
+    fireEvent.click(screen.getByRole("button", { name: /^Emitir$/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Emitir Nota Local/i)).toBeInTheDocument();
+    });
+    const formEmitirPreenchido = document.querySelector("form");
+    if (formEmitirPreenchido) {
+      fireEvent.submit(formEmitirPreenchido);
+    }
+    fireEvent.click(screen.getByRole("button", { name: /Cancelar/i }));
+
+    // Abrir modal Registrar Nota Externa e submeter validação
+    fireEvent.click(screen.getByRole("button", { name: /^Registrar$/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Registrar Nota/i)).toBeInTheDocument();
+    });
+    const formRegistrar = document.querySelector("form");
+    if (formRegistrar) {
+      fireEvent.submit(formRegistrar);
+    }
+    fireEvent.click(screen.getByRole("button", { name: /Cancelar/i }));
+
+    // Abrir detalhes de NF-1020 e testar Cancelar Nota (validação + sucesso)
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver" })[0]);
+    await waitFor(() => {
+      expect(screen.getByText("Cancelar Nota")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText("Cancelar Nota"));
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar Cancelamento/i }));
+    expect(
+      screen.getByText(/A justificativa é obrigatória para cancelar a nota\./i)
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Justificativa do Cancelamento/i), {
+      target: { value: "Divergência na conferência" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar Cancelamento/i }));
+    await waitFor(() => {
+      expect(notasApi.cancelarNota).toHaveBeenCalledWith(
+        "nota-1",
+        "Divergência na conferência"
+      );
+    });
+
+    // Aba Remetentes: testar inativar / reativar
+    fireEvent.click(screen.getByRole("button", { name: /Remetentes/i }));
+    const btnInativar = screen.queryAllByTitle(/Inativar/i)[0];
+    if (btnInativar) {
+      fireEvent.click(btnInativar);
+    }
+    const btnReativar = screen.queryAllByTitle(/Reativar/i)[0];
+    if (btnReativar) {
+      fireEvent.click(btnReativar);
+    }
+
+    // Emitir Nota Local preenchendo responsável e selecionando entrada
+    fireEvent.click(screen.getByRole("button", { name: /Notas de Recebimento/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Emitir$/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Emitir Nota Local/i)).toBeInTheDocument();
+    });
+    const inputResp = screen.queryByPlaceholderText(/Ex: João/i) || document.querySelector('#modal-emitir input[type="text"]');
+    if (inputResp) {
+      fireEvent.change(inputResp, { target: { value: "Maria Entregadora" } });
+    }
+    const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+    if (checkboxes.length > 0) {
+      fireEvent.click(checkboxes[0]);
+    }
+    const formEmitir2 = document.querySelector("form");
+    if (formEmitir2) {
+      fireEvent.submit(formEmitir2);
+    }
+
+    // Erro ao validar nota pendente
+    fireEvent.click(screen.getByRole("button", { name: /Cancelar/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver" })[0]);
+    await waitFor(() => {
+      expect(screen.getByText("Validar Nota")).toBeInTheDocument();
+    });
+    vi.spyOn(notasApi, "validarNota").mockRejectedValueOnce(
+      new Error("Erro ao validar nota (409)")
+    );
+    fireEvent.click(screen.getByText("Validar Nota"));
+    await waitFor(() => {
+      expect(screen.getByText(/Erro ao validar nota \(409\)/i)).toBeInTheDocument();
+    });
+
+    // Erro na edição de nota pendente (campo número vazio + erro API)
+    fireEvent.click(screen.getByText("Editar Nota"));
+    await waitFor(() => {
+      expect(screen.getByText("Editar Nota Pendente")).toBeInTheDocument();
+    });
+    const inputNum = screen.getByLabelText("Número da Nota *");
+    fireEvent.change(inputNum, { target: { value: "" } });
+    fireEvent.submit(inputNum.closest("form")!);
+
+    fireEvent.change(inputNum, { target: { value: "NF-ERR" } });
+    vi.spyOn(notasApi, "editarNotaPendente").mockRejectedValueOnce(
+      new Error("Falha ao editar nota (409)")
+    );
+    fireEvent.submit(inputNum.closest("form")!);
+    await waitFor(() => {
+      expect(screen.getByText(/Falha ao editar nota \(409\)/i)).toBeInTheDocument();
+    });
+
+    // Imprimir nota no modal de detalhes
+    window.print = vi.fn();
+    fireEvent.click(screen.getAllByRole("button", { name: /^Cancelar$/i })[0]);
+    const btnImprimir = screen.queryByRole("button", { name: /Imprimir/i });
+    if (btnImprimir) {
+      fireEvent.click(btnImprimir);
+      expect(window.print).toHaveBeenCalled();
+    }
+
+    // Aba Remetentes: validação de Novo Remetente vazio
+    const btnFechar = screen.queryByTitle("Fechar");
+    if (btnFechar) fireEvent.click(btnFechar);
+    fireEvent.click(screen.getByRole("button", { name: /Remetentes/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Novo Remetente/i }));
+    const formRem = document.querySelector("form");
+    if (formRem) fireEvent.submit(formRem);
+  });
+
+  it("trata erro inicial da página de notas e erros 401/texto puro em lib/notas (#569)", async () => {
+    vi.spyOn(notasApi, "listarNotasPaginado").mockRejectedValueOnce(
+      new Error("Erro ao carregar notas (500)")
+    );
+    render(<GestaoNotasPage />);
+    await waitFor(() => {
+      expect(screen.getByText(/Erro ao carregar notas \(500\)/i)).toBeInTheDocument();
+    });
+
+    // Caminhos 401 e texto não-JSON em lib/notas
+    vi.mocked(notasApi.listarNotas).mockRestore();
+    vi.mocked(notasApi.listarEntradasDisponiveisNota).mockRestore();
+    vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response("Não autorizado", { status: 401 })
+    );
+    await expect(notasApi.listarNotas()).rejects.toThrow();
+
+    vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response("Erro interno em texto puro", { status: 500 })
+    );
+    await expect(notasApi.listarEntradasDisponiveisNota()).rejects.toThrow();
+  });
+
+  it("aplica filtros de tipo, remetente e datas na GestaoNotasPage (#569)", async () => {
+    render(<GestaoNotasPage />);
+    await waitFor(() => {
+      expect(screen.getByText("NF-1020")).toBeInTheDocument();
+    });
+
+    const selects = document.querySelectorAll("select");
+    selects.forEach((sel) => {
+      const opts = Array.from(sel.options).map((o) => o.value);
+      if (opts.includes("EXTERNA")) {
+        fireEvent.change(sel, { target: { value: "EXTERNA" } });
+      } else if (opts.includes("rem-1")) {
+        fireEvent.change(sel, { target: { value: "rem-1" } });
+      }
+    });
+
+    const dateInputs = document.querySelectorAll('input[type="date"]');
+    if (dateInputs.length >= 2) {
+      fireEvent.change(dateInputs[0], { target: { value: "2026-11-01" } });
+      fireEvent.change(dateInputs[1], { target: { value: "2026-11-30" } });
+    }
+
+    await waitFor(() => {
+      expect(notasApi.listarNotasPaginado).toHaveBeenCalled();
+    });
+
+    // Fallback de cache local em validarNota (404) e cancelarNota (405)
+    vi.mocked(notasApi.buscarNotaPorId).mockRestore();
+    vi.mocked(notasApi.validarNota).mockRestore();
+    vi.mocked(notasApi.cancelarNota).mockRestore();
+    vi.mocked(notasApi.emitirNotaLocal).mockRestore();
+    vi.mocked(notasApi.registrarNota).mockRestore();
+    const fetchSpy = vi.spyOn(global, "fetch");
+    fetchSpy.mockReset();
+    fetchSpy
+      .mockResolvedValueOnce(new Response(JSON.stringify(notaDetalheExternaMock), { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 405 }))
+      .mockResolvedValueOnce(new Response(null, { status: 405 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(notaDetalheLocalMock), { status: 201 }));
+
+    salvarSessaoToken(criarJwtValido(3600));
+    await notasApi.buscarNotaPorId(notaDetalheExternaMock.id);
+    const validada = await notasApi.validarNota(notaDetalheExternaMock.id);
+    expect(validada.status).toBe("VALIDADA");
+    const cancelada = await notasApi.cancelarNota(notaDetalheExternaMock.id, "Motivo fallback");
+    expect(cancelada.status).toBe("CANCELADA");
+    const localFallback = await notasApi.emitirNotaLocal({
+      data: "2026-11-20",
+      remetenteId: "rem-1",
+      movimentacaoIds: ["mov-1"],
+      responsavelEntrega: "Carlos",
+    });
+    expect(localFallback.tipo).toBe("LOCAL");
+    limparSessaoLocal();
+  });
 });

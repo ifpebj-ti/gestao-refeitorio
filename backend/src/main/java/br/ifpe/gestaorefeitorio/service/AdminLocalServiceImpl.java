@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -58,22 +59,22 @@ public class AdminLocalServiceImpl implements AdminLocalService {
         Usuario usuario = existente.get();
         if (usuario.getPerfil() != Perfil.ADMIN) {
             log.error("ADMIN_LOCAL_EMAIL {} pertence a um usuário com perfil {}; nada foi alterado",
-                    email, usuario.getPerfil());
+                    LogSeguro.email(email), usuario.getPerfil());
             return;
         }
         // Reiniciar a aplicação nunca sobrescreve uma senha trocada depois pela gestão de usuários.
         if (usuario.getSenhaHash() != null) {
-            log.debug("ADMIN local {} já tem senha; nada foi alterado", email);
+            log.debug("ADMIN local {} já tem senha; nada foi alterado", LogSeguro.email(email));
             return;
         }
 
         usuario.setSenhaHash(passwordEncoder.encode(senha));
         usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
         usuarioRepository.save(usuario);
-        log.info("Senha local definida para o ADMIN {}", email);
+        log.info("Senha local definida para o ADMIN {}", LogSeguro.email(email));
         if (!usuario.isAtivo()) {
             // Não reativa: a desativação foi uma decisão de um ADMIN e precisa ser desfeita por ele.
-            log.warn("ADMIN local {} está inativo e continua sem conseguir entrar até ser reativado", email);
+            log.warn("ADMIN local {} está inativo e continua sem conseguir entrar até ser reativado", LogSeguro.email(email));
         }
     }
 
@@ -114,6 +115,6 @@ public class AdminLocalServiceImpl implements AdminLocalService {
         usuario.setSenhaHash(passwordEncoder.encode(senha));
         usuario.setProvedorAutenticacao(ProvedorAutenticacao.LOCAL);
         usuarioRepository.save(usuario);
-        log.info("ADMIN local criado: {}", email);
+        log.info("ADMIN local criado: {}", LogSeguro.email(email));
     }
 }

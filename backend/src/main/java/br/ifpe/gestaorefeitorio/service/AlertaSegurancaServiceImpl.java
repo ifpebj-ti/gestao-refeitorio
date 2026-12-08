@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import br.ifpe.gestaorefeitorio.util.LogSeguro;
 
 @Slf4j
 @Service
@@ -52,7 +53,7 @@ public class AlertaSegurancaServiceImpl implements AlertaSegurancaService {
             try {
                 emailService.enviar(admin.getEmail(), ASSUNTO, corpo);
             } catch (EnvioEmailException e) {
-                log.error("Aviso de conta bloqueada não enviado para o ADMIN {}", admin.getEmail());
+                log.error("Aviso de conta bloqueada não enviado para o ADMIN {}", LogSeguro.email(admin.getEmail()));
             }
         }
     }

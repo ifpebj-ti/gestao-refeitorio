@@ -26,6 +26,8 @@
         <guava.version>33.8.0-jre</guava.version>
         <tomcat.version>11.0.25</tomcat.version>
         <pdfbox.version>3.0.8</pdfbox.version>
+        <!-- Mínimo de branches cobertas no gate do JaCoCo (#568). -->
+        <jacoco.minimo.branches>0.95</jacoco.minimo.branches>
         <poi.version>6.0.0</poi.version>
     </properties>
 
@@ -238,6 +240,12 @@
                                             <counter>LINE</counter>
                                             <value>COVEREDRATIO</value>
                                             <minimum>0.70</minimum>
+                                        </limit>
+                                        <!-- Branches (#568): só com o mínimo de linhas, um caminho de decisão sem teste passava despercebido. -->
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.minimo.branches}</minimum>
                                         </limit>
                                     </limits>
                                 </rule>

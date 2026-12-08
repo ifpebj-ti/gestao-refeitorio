@@ -1,0 +1,15 @@
+package br.ifpe.gestaorefeitorio.model.enums;
+
+public enum AcaoAuditoria {
+    USUARIO_CADASTRADO,
+    USUARIO_EDITADO,
+    USUARIO_DESATIVADO,
+    USUARIO_REATIVADO,
+    USUARIO_ANONIMIZADO,
+    CONVITE_REENVIADO,
+    SENHA_REDEFINIDA,
+    SENHA_REMOVIDA,
+    LOGIN_SUCESSO,
+    LOGIN_FALHA,
+    LOGIN_BLOQUEADO
+}

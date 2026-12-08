@@ -54,9 +54,18 @@ class JwtSecretProfileTest {
         }
     }
 
+    // Sem segredo padrão fora do prod também (#509). O profile dev evita o application-default.yml dos testes.
     @Test
-    void deveSubirSemProfileProdUsandoSegredoPadraoDeDesenvolvimento() {
-        try (ConfigurableApplicationContext contexto = iniciar(Map.of())) {
+    void naoDeveSubirNoProfileDevSemJwtSecret() {
+        assertThatThrownBy(() -> iniciar(Map.of(), "dev").close())
+                .rootCause()
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Could not resolve placeholder 'JWT_SECRET'");
+    }
+
+    @Test
+    void deveSubirNoProfileDevComJwtSecretForte() {
+        try (ConfigurableApplicationContext contexto = iniciar(Map.of("JWT_SECRET", SEGREDO_FORTE), "dev")) {
             assertThat(contexto.getBean(JwtService.class)).isNotNull();
         }
     }
