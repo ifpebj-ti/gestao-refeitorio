@@ -27,6 +27,8 @@ public final class FlywayValidateMain {
                     .dataSource(jdbcUrl, user, password)
                     .locations("classpath:db/migration")
                     .validateMigrationNaming(true)
+                    // O preflight deve validar o histórico aplicado sem bloquear migrations novas.
+                    .ignoreMigrationPatterns("*:pending")
                     .load()
                     .validate();
             System.out.println("Histórico e checksums das migrations Flyway validados.");
