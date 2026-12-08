@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.25.1](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.25.0...gestao-refeitorio-v0.25.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* permitir migrations pendentes no deploy ([ad7afb6](https://github.com/ifpebj-ti/gestao-refeitorio/commit/ad7afb6b4b233a428ac48406c1166c1fbe5f3263))
+* permitir migrations pendentes no deploy ([a89cd90](https://github.com/ifpebj-ti/gestao-refeitorio/commit/a89cd90c13365a7fa6c81493b3d6533ad5de7cff))
+
 ## [0.25.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.24.1...gestao-refeitorio-v0.25.0) (2026-12-04)
 
 
