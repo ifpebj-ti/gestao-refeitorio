@@ -71,6 +71,9 @@ jobs:
       - name: Test workflow configuration safeguards
         run: bash scripts/tests/pipeline-config-test.sh
 
+      - name: Test k6 report consolidation
+        run: bash scripts/tests/k6-report-test.sh
+
       - name: Test coverage badge generation
         run: bash scripts/tests/coverage-badges-test.sh
 

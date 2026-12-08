@@ -1,8 +1,8 @@
 # Testes de carga do backend (k6)
 
-Resultados dos testes de carga da #567, feitos com o [k6](https://k6.io). Os scripts e o passo a passo para rodar
-estão em [tests/k6/README.md](../tests/k6/README.md). A execução no servidor, com o consumo de recursos acompanhado no
-Grafana, é a #566.
+Scripts criados na #567 e execução controlada consolidada na #566, feitos com o [k6](https://k6.io). Os scripts e o
+passo a passo para rodar estão em [tests/k6/README.md](../tests/k6/README.md). A suíte automatizada coleta CPU e
+memória do backend e do PostgreSQL durante cada fluxo e gera um relatório Markdown junto aos resultados do k6.
 
 ## Objetivo
 
@@ -36,11 +36,25 @@ limite, e não para passar.
 | Backend | Imagem do `docker-compose.yml` (OpenJDK 25.0.5), sem limite de CPU ou memória no container |
 | Banco | PostgreSQL 16.15, com as migrations do Flyway e o catálogo inicial (86 produtos) |
 | Pool de conexões | Padrão do HikariCP (10 conexões), sem ajuste no `application.yml` |
-| k6 | `grafana/k6:2.4.0`, em container, **na mesma máquina** do backend |
+| k6 | `grafana/k6:2.4.0`, fixado por digest e executado em container **na mesma máquina** do backend |
 | Data | 03/12/2026 |
 
 O k6 e o backend disputaram as mesmas 4 CPUs. No servidor, os números tendem a ser melhores. Já os valores
 relativos, como qual endpoint é mais lento e em que ponto o tempo sobe, valem para os dois ambientes.
+
+### Validação da automação da #566 (08/12/2026)
+
+A suíte automatizada foi validada com o cenário `smoke` em ambiente Docker isolado. Os três fluxos passaram nos
+thresholds, com 0% de erros HTTP e 100% dos checks aprovados:
+
+| Fluxo | Requisições | req/s | p95 | p99 | CPU máxima do backend | Memória máxima do backend |
+|---|---:|---:|---:|---:|---:|---:|
+| login | 27 | 0,9 | 160,3 ms | 536,3 ms | 68,2% | 535,6 MiB |
+| leitura | 85 | 2,8 | 53,3 ms | 139,6 ms | 127,7% | 546,1 MiB |
+| escrita | 60 | 1,9 | 149,7 ms | 245,3 ms | 82,4% | 552,0 MiB |
+
+O pico de CPU da leitura indica trabalho paralelo em mais de um núcleo, sem impacto nos thresholds do smoke. O
+relatório também registrou CPU e memória do PostgreSQL, throughput, latências e os resumos JSON de cada fluxo.
 
 ### O que foi desligado e por quê
 
@@ -181,6 +195,15 @@ desta issue.
 
 ## Como reproduzir
 
-Siga o [tests/k6/README.md](../tests/k6/README.md). Para repetir as condições deste documento, rode os cenários na
+Siga o [tests/k6/README.md](../tests/k6/README.md), preferencialmente com
+`bash scripts/run-k6-load-tests.sh full`. Para repetir as condições deste documento, rode os cenários na
 mesma ordem (`smoke`, depois `carga` e depois `pico`, cada um com `login`, `leitura` e `escrita`) num banco recém-criado.
 Como a escrita aumenta o volume de movimentações, a ordem muda os números da leitura.
+
+Cada execução grava os seguintes artefatos, próprios para anexar à issue ou a uma execução do GitHub Actions:
+
+- `relatorio.md`: throughput, p95, p99, erros, checks, CPU, memória e gargalos detectados;
+- `recursos.csv`: série temporal de CPU e memória por container, coletada a cada 2 segundos;
+- `<fluxo>-<cenario>.json`: resumo completo produzido pelo k6;
+- `<fluxo>-<cenario>.log`: saída legível da execução;
+- `execucao.txt`: cenário, revisão Git, imagem do k6 e informações do ambiente.

@@ -1,0 +1,60 @@
+name: Load Test / k6
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Cenário controlado a executar
+        required: true
+        type: choice
+        default: smoke
+        options:
+          - smoke
+          - carga
+          - pico
+          - full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-test-k6
+  cancel-in-progress: false
+
+jobs:
+  load-test:
+    name: Load Test / ${{ inputs.scenario }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      K6_SUITE_SCENARIO: ${{ inputs.scenario }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Configure isolated test environment
+        run: |
+          cat > .env <<'ENV'
+          DB_NAME=estoque_cozinha
+          DB_USER=postgres
+          DB_PASSWORD=k6-controlled-environment
+          DB_SSLMODE=prefer
+          JWT_SECRET=k6-controlled-environment-jwt-secret-with-32-chars
+          GOOGLE_CLIENT_SECRET=
+          APP_URL_FRONTEND=http://localhost:3000
+          NEXT_PUBLIC_API_URL=http://localhost:8080/api
+          ENV
+
+      - name: Run k6 suite with resource monitoring
+        run: bash scripts/run-k6-load-tests.sh "$K6_SUITE_SCENARIO"
+
+      - name: Upload load-test evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4.6.2
+        with:
+          name: k6-${{ inputs.scenario }}-${{ github.run_id }}
+          path: tests/k6/resultados/execucao-*/
+          if-no-files-found: error
+          retention-days: 30

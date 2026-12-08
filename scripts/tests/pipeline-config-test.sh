@@ -5,6 +5,7 @@ readonly project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 readonly ci="${project_dir}/.github/workflows/ci.yml"
 readonly security="${project_dir}/.github/workflows/security.yml"
 readonly cd="${project_dir}/.github/workflows/cd.yml"
+readonly load_test="${project_dir}/.github/workflows/load-test.yml"
 readonly legacy_pipeline="${project_dir}/.github/workflows/pipeline.yml"
 readonly dependabot="${project_dir}/.github/dependabot.yml"
 readonly compose_prod="${project_dir}/docker-compose.prod.yml"
@@ -41,6 +42,7 @@ assert_file_contains() {
 for workflow in "$ci" "$security" "$cd"; do
   [[ -s "$workflow" ]] || fail "workflow ausente: $workflow"
 done
+[[ -s "$load_test" ]] || fail "workflow de carga ausente: $load_test"
 [[ ! -e "$legacy_pipeline" ]] || fail "workflow consolidado ainda existe"
 
 assert_file_contains "$ci" "name: CI"
@@ -48,6 +50,14 @@ assert_file_contains "$security" "name: Security"
 assert_file_contains "$cd" "name: CD / Release"
 assert_file_contains "$ci" "name: CI / Required"
 assert_file_contains "$security" "name: Security / Required"
+assert_file_contains "$load_test" "name: Load Test / k6"
+assert_file_contains "$load_test" "workflow_dispatch:"
+assert_file_contains "$load_test" "scripts/run-k6-load-tests.sh"
+assert_file_contains "$load_test" "Upload load-test evidence"
+assert_file_contains "$project_dir/scripts/run-k6-load-tests.sh" "grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276"
+if grep -Eq '^[[:space:]]+(push|pull_request|schedule):' "$load_test"; then
+  fail "teste de carga deve executar somente por acionamento manual"
+fi
 assert_file_contains "$security" "name: Security / Governança do PR"
 assert_file_contains "$security" "types: [opened, synchronize, reopened, edited]"
 assert_file_contains "$security" 'cron: "0 6 * * *"'
@@ -87,7 +97,7 @@ assert_file_contains "$cd" '--repo "$GITHUB_REPOSITORY"'
 assert_file_contains "$cd" 'bash scripts/wait-for-workflow.sh ci.yml'
 assert_file_contains "$cd" 'bash scripts/wait-for-workflow.sh security.yml'
 
-for workflow in "$ci" "$security" "$cd"; do
+for workflow in "$ci" "$security" "$cd" "$load_test"; do
   if grep -E '^[[:space:]]*uses:' "$workflow" |
     grep -Ev 'uses:[[:space:]]+[^[:space:]@]+@[a-f0-9]{40}([[:space:]]+#.*)?$' >/dev/null; then
     fail "action sem pin por SHA em $workflow"
