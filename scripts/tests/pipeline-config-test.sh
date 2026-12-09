@@ -198,6 +198,7 @@ assert_file_contains "$cd" "infra/nginx"
 assert_file_contains "$cd" 'bash /opt/gestao-refeitorio/deploy-remote.sh'
 assert_file_contains "$cd" 'sudo -n bash /opt/gestao-refeitorio/deploy-proxy.sh'
 assert_file_contains "$deploy_proxy_script" 'up -d --force-recreate proxy'
+assert_file_contains "$deploy_proxy_script" 'wait_for_proxy_ready "$target_dir"'
 assert_file_contains "$deploy_proxy_script" 'Configuração anterior do proxy restaurada.'
 assert_file_contains "$log_exporter" 'OCI_LOG_RETENTION_DAYS:-90'
 assert_file_contains "$log_exporter" 'retention_days >= 90'

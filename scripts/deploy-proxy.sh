@@ -24,6 +24,37 @@ compose_at() {
     "$@"
 }
 
+wait_for_proxy_ready() {
+  local directory="$1"
+  local max_attempts="${PROXY_READY_ATTEMPTS:-30}"
+  local delay_seconds="${PROXY_READY_DELAY_SECONDS:-2}"
+
+  [[ "$max_attempts" =~ ^[1-9][0-9]*$ ]] || {
+    echo "PROXY_READY_ATTEMPTS deve ser um inteiro positivo." >&2
+    return 1
+  }
+  [[ "$delay_seconds" =~ ^[0-9]+$ ]] || {
+    echo "PROXY_READY_DELAY_SECONDS deve ser um inteiro não negativo." >&2
+    return 1
+  }
+
+  for ((attempt = 1; attempt <= max_attempts; attempt++)); do
+    if compose_at "$directory" exec -T proxy nginx -t >/dev/null 2>&1; then
+      echo "Proxy pronto após ${attempt} tentativa(s)."
+      return 0
+    fi
+
+    if (( attempt < max_attempts )); then
+      echo "Aguardando inicialização do proxy (${attempt}/${max_attempts})..."
+      sleep "$delay_seconds"
+    fi
+  done
+
+  echo "O proxy não ficou pronto após ${max_attempts} tentativas." >&2
+  compose_at "$directory" logs --tail 100 proxy >&2 || true
+  return 1
+}
+
 for file in "${managed_files[@]}"; do
   [[ -s "${source_dir}/${file}" ]] || {
     echo "Arquivo obrigatório do proxy ausente ou vazio: ${source_dir}/${file}" >&2
@@ -62,7 +93,7 @@ rollback_proxy() {
     compose_at "$target_dir" config --quiet
     compose_at "$target_dir" run --rm --no-deps proxy nginx -t
     compose_at "$target_dir" up -d --force-recreate proxy
-    compose_at "$target_dir" exec -T proxy nginx -t
+    wait_for_proxy_ready "$target_dir"
     echo "Configuração anterior do proxy restaurada." >&2
   fi
 
@@ -79,7 +110,7 @@ done
 compose_at "$target_dir" config --quiet
 compose_at "$target_dir" run --rm --no-deps proxy nginx -t
 compose_at "$target_dir" up -d --force-recreate proxy
-compose_at "$target_dir" exec -T proxy nginx -t
+wait_for_proxy_ready "$target_dir"
 
 curl --noproxy '*' --fail --silent --show-error --max-time 20 \
   --resolve "${domain}:443:127.0.0.1" \
