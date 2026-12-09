@@ -224,9 +224,14 @@ assert_file_contains "$frontend_dockerfile" "ARG SECURITY_REFRESH=local"
 assert_file_contains "$backend_dockerfile" "ARG SECURITY_REFRESH=local"
 assert_file_contains "$frontend_dockerfile" "HEALTHCHECK"
 assert_file_contains "$backend_dockerfile" "HEALTHCHECK"
-assert_file_contains "$backend_dockerfile" "--mount=type=cache,target=/root/.m2,sharing=locked"
+if grep -Fq -- '--mount=type=cache,target=/root/.m2' "$backend_dockerfile"; then
+  fail "dependências Maven do backend não devem ficar em cache mount efêmero"
+fi
+repo_local_count="$(grep -Fc -- '-Dmaven.repo.local=/app/.m2repo' "$backend_dockerfile")"
+[[ "$repo_local_count" -eq 2 ]] || fail "go-offline e package devem compartilhar /app/.m2repo"
 assert_file_contains "$backend_dockerfile" "for delay in 0 30 60 120 240"
-assert_file_contains "$backend_dockerfile" "mvn -B -ntp dependency:go-offline"
+assert_file_contains "$backend_dockerfile" "mvn -B -ntp -Dmaven.repo.local=/app/.m2repo dependency:go-offline"
+assert_file_contains "$backend_dockerfile" "mvn -B -ntp -Dmaven.repo.local=/app/.m2repo package -DskipTests"
 if grep -Fq 'mvn -B -U' "$backend_dockerfile"; then fail "backend não deve usar Maven -U"; fi
 
 if compgen -G "${project_dir}/.github/workflows/*codeql*.yml" >/dev/null; then
