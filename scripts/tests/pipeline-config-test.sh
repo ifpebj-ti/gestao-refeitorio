@@ -25,6 +25,9 @@ readonly workflow_waiter="${project_dir}/scripts/wait-for-workflow.sh"
 readonly deploy_script="${project_dir}/scripts/deploy-remote.sh"
 readonly pr_validator="${project_dir}/scripts/validate-pr-metadata.sh"
 readonly deploy_proxy_script="${project_dir}/scripts/deploy-proxy.sh"
+readonly log_exporter="${project_dir}/scripts/export-logs-oci.sh"
+readonly log_export_test="${project_dir}/scripts/tests/log-export-test.sh"
+readonly external_logs_doc="${project_dir}/docs/LOGS_EXTERNOS_OCI.md"
 readonly readme="${project_dir}/README.md"
 readonly zap_rules="${project_dir}/.zap/rules.tsv"
 readonly zap_ephemeral_rules="${project_dir}/.zap/rules-ephemeral.tsv"
@@ -137,6 +140,7 @@ assert_file_contains "$security" "scripts/tests/coverage-badges-test.sh"
 assert_file_contains "$security" "scripts/tests/workflow-wait-test.sh"
 assert_file_contains "$security" "scripts/tests/nginx-config-test.sh"
 assert_file_contains "$security" "scripts/tests/nginx-security-test.sh"
+assert_file_contains "$security" "scripts/tests/log-export-test.sh"
 assert_file_contains "$security" "actions/dependency-review-action"
 assert_file_contains "$security" "semgrep/semgrep:1.158.0"
 assert_file_contains "$security" "Trivy / repository and images"
@@ -188,11 +192,24 @@ assert_file_contains "$deploy_script" ".github/workflows/cd.yml@refs/heads/main"
 if grep -Fq 'tag=sha-' "$cd"; then fail "deploy ainda possui fallback para imagem sha-*"; fi
 assert_file_contains "$cd" "scripts/deploy-remote.sh"
 assert_file_contains "$cd" "scripts/deploy-proxy.sh"
+assert_file_contains "$cd" "scripts/export-logs-oci.sh"
+assert_file_contains "$cd" "infra/systemd"
 assert_file_contains "$cd" "infra/nginx"
 assert_file_contains "$cd" 'bash /opt/gestao-refeitorio/deploy-remote.sh'
 assert_file_contains "$cd" 'sudo -n bash /opt/gestao-refeitorio/deploy-proxy.sh'
 assert_file_contains "$deploy_proxy_script" 'up -d --force-recreate proxy'
 assert_file_contains "$deploy_proxy_script" 'Configuração anterior do proxy restaurada.'
+assert_file_contains "$log_exporter" 'OCI_LOG_RETENTION_DAYS:-90'
+assert_file_contains "$log_exporter" 'retention_days >= 90'
+assert_file_contains "$log_exporter" '--auth instance_principal'
+assert_file_contains "$log_exporter" 'nginx-access-error.log'
+assert_file_contains "$log_export_test" 'cursor avançou mesmo com falha no upload'
+assert_file_contains "$external_logs_doc" 'preservar-logs-90-dias'
+assert_file_contains "$external_logs_doc" 'logs/producao/<host>/'
+assert_file_contains "$compose_prod" 'driver: local'
+assert_file_contains "$project_dir/infra/nginx/docker-compose.yml" 'driver: local'
+assert_file_contains "$project_dir/infra/nginx/nginx.waf.conf" 'access_log /dev/stdout combined;'
+assert_file_contains "$project_dir/infra/nginx/nginx.waf.conf" 'error_log /dev/stderr warn;'
 assert_file_contains "$cd" "environment:"
 assert_file_contains "$cd" "name: production"
 assert_file_contains "$cd" "Run production security smoke tests"

@@ -1,0 +1,12 @@
+[Unit]
+Description=Envia logs externos a cada cinco minutos
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30
+Persistent=true
+Unit=gestao-log-export.service
+
+[Install]
+WantedBy=timers.target

@@ -1,6 +1,12 @@
 # Uso explícito, NÃO é carregado sozinho:
 # docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 
+x-production-logging: &production-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   db:
     image: postgres:16-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab
@@ -32,6 +38,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    logging: *production-logging
     deploy:
       resources:
         limits:
@@ -50,6 +57,7 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       APP_VERSION: ${IMAGE_TAG}
       DB_SSLMODE: ${DB_SSLMODE:-require}
+    logging: *production-logging
     deploy:
       resources:
         limits:
@@ -66,6 +74,7 @@ services:
       - "127.0.0.1:3000:3000"
     environment:
       NODE_ENV: production
+    logging: *production-logging
     deploy:
       resources:
         limits:

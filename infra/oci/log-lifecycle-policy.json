@@ -1,0 +1,13 @@
+[
+  {
+    "action": "DELETE",
+    "is-enabled": true,
+    "name": "excluir-logs-apos-91-dias",
+    "object-name-filter": {
+      "inclusion-prefixes": ["logs/producao/"]
+    },
+    "target": "objects",
+    "time-amount": 91,
+    "time-unit": "DAYS"
+  }
+]
