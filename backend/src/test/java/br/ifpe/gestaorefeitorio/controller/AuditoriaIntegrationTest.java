@@ -32,6 +32,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,6 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuditoriaIntegrationTest {
 
     private static final String SENHA = "senha-correta-123";
+    private static final ZoneId FUSO = ZoneId.of("America/Recife");
 
     @Container
     @ServiceConnection
@@ -196,12 +198,12 @@ class AuditoriaIntegrationTest {
                 .andExpect(jsonPath("$.content", hasSize(1)))
                 .andExpect(jsonPath("$.content[0].alvoId").value(cozinha.getId().toString()));
 
-        String hoje = LocalDate.now().toString();
+        LocalDate hoje = LocalDate.now(FUSO);
         comoAdmin(get("/api/auditoria").param("alvoId", cozinha.getId().toString())
-                .param("dataInicio", hoje).param("dataFim", hoje))
+                .param("dataInicio", hoje.toString()).param("dataFim", hoje.toString()))
                 .andExpect(jsonPath("$.content", hasSize(1)));
         comoAdmin(get("/api/auditoria").param("alvoId", cozinha.getId().toString())
-                .param("dataInicio", LocalDate.now().plusDays(1).toString()))
+                .param("dataInicio", hoje.plusDays(1).toString()))
                 .andExpect(jsonPath("$.content", hasSize(0)));
 
         comoAdmin(get("/api/auditoria").param("acao", "ACAO_INEXISTENTE")).andExpect(status().isBadRequest());
