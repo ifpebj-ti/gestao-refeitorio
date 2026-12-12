@@ -2179,4 +2179,102 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("cobre validação de foto (tamanho/MIME), origens de fornecedor e extrairMensagemErro no Estoque (#588)", async () => {
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Raphaela Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+    const item = {
+      id: "p-val",
+      nome: "Açúcar Cristal",
+      categoria: "Grãos & Cereais",
+      unidadeMedida: "Kg",
+      saldoTotal: 0,
+      quantidadeMinima: 5,
+      valorReferencia: 0,
+    };
+    vi.spyOn(produtoService, "listar").mockReset();
+    vi.spyOn(produtoService, "listar").mockResolvedValue([item]);
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValue({
+      content: [item],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    const entradaSpy = vi.spyOn(movApi, "registrarEntradaApi").mockResolvedValue({ id: "m-ok" } as never);
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => expect(screen.getAllByText("Açúcar Cristal").length).toBeGreaterThan(0));
+
+    // Abrir modal Registrar Entrada
+    fireEvent.click(screen.getByRole("button", { name: /Registrar Entrada/i }));
+    const inputBusca = screen.getByPlaceholderText(/Digite o nome do insumo a receber/i);
+    fireEvent.focus(inputBusca);
+    fireEvent.change(inputBusca, { target: { value: "Açúcar" } });
+    fireEvent.click((await screen.findAllByText("Açúcar Cristal"))[0]);
+
+    const inputQtd = document.querySelector('input[type="number"]') as HTMLInputElement;
+    fireEvent.change(inputQtd, { target: { value: "10" } });
+
+    const inputForn = screen.getByPlaceholderText(/Fazenda IFPE|Distribuidora/i);
+    const btnSalvar = screen.getByRole("button", { name: /Confirmar Entrada|Salvar Entrada/i });
+
+    // Foto com MIME inválido e foto > 5MB (cobre ambas as validações no onChange)
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement | null;
+    if (fileInput) {
+      const txtFile = new File(["texto"], "nota.txt", { type: "text/plain" });
+      fireEvent.change(fileInput, { target: { files: [txtFile] } });
+      const bigPng = new File(["x"], "grande.png", { type: "image/png" });
+      Object.defineProperty(bigPng, "size", { value: 6 * 1024 * 1024 });
+      fireEvent.change(fileInput, { target: { files: [bigPng] } });
+      fireEvent.change(fileInput, { target: { files: [] } });
+    }
+
+    // Origem AGROPECUARIA / fazenda
+    entradaSpy.mockRejectedValueOnce(new Error("Erro fazenda"));
+    fireEvent.change(inputForn, { target: { value: "Fazenda Escola" } });
+    fireEvent.click(btnSalvar);
+    await waitFor(() =>
+      expect(entradaSpy.mock.calls.some(([p]) => p.origem === "AGROPECUARIA")).toBe(true)
+    );
+
+    // Origem INTERNA / horta
+    entradaSpy.mockRejectedValueOnce(new Error("Erro horta"));
+    fireEvent.change(inputForn, { target: { value: "Horta Comunitária" } });
+    fireEvent.click(btnSalvar);
+    await waitFor(() =>
+      expect(entradaSpy.mock.calls.some(([p]) => p.origem === "INTERNA")).toBe(true)
+    );
+
+    // Origem AGROINDUSTRIA + erro não-Error fallback
+    entradaSpy.mockRejectedValueOnce("falha_bruta");
+    fireEvent.change(inputForn, { target: { value: "Agroindústria IFPE" } });
+    fireEvent.click(btnSalvar);
+    await waitFor(() =>
+      expect(entradaSpy.mock.calls.some(([p]) => p.origem === "AGROINDUSTRIA")).toBe(true)
+    );
+
+    // extrairMensagemErro via modal Novo Insumo (mensagem, erros[], fallback)
+    const cadastrarSpy = vi.spyOn(produtoService, "cadastrar");
+    fireEvent.click(screen.getByRole("button", { name: /Novo Insumo/i }));
+    const inputNome = screen.getByPlaceholderText(/Arroz|Nome do insumo/i);
+    fireEvent.change(inputNome, { target: { value: "Sal Refinado" } });
+    const btnCad = screen.getByRole("button", { name: /Cadastrar Insumo/i });
+
+    cadastrarSpy.mockRejectedValueOnce({ response: { data: { mensagem: "Erro via mensagem" } } });
+    fireEvent.click(btnCad);
+    await waitFor(() => expect(screen.getByText(/Erro via mensagem/i)).toBeInTheDocument());
+
+    cadastrarSpy.mockRejectedValueOnce({ response: { data: { erros: ["Campo A inválido", "Campo B inválido"] } } });
+    fireEvent.click(btnCad);
+    await waitFor(() => expect(screen.getByText(/Campo A inválido, Campo B inválido/i)).toBeInTheDocument());
+
+    cadastrarSpy.mockRejectedValueOnce("falha_bruta");
+    fireEvent.click(btnCad);
+    await waitFor(() => expect(screen.getByText(/Erro ao cadastrar insumo/i)).toBeInTheDocument());
+  });
 });
