@@ -75,7 +75,13 @@ import {
   parseTextoParaItens,
   extrairTextoRefeicao,
   limparQuantidadesParaRefeitorio,
+  converterParaItensLinha,
+  converterParaItensLinhaSalada,
 } from "@/app/cardapio/page";
+import {
+  obterUnidadesDisponiveis as obterUnidadesConsumo,
+  converterParaUnidadeBase as converterConsumo,
+} from "@/app/consumo/page";
 import { api } from "@/lib/api";
 import nextConfig from "../next.config.js";
 
@@ -782,5 +788,45 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
         itensSalada: [{ id: "2", nome: "Alface" }],
       })
     ).toContain("Arroz");
+
+    // converterParaItensLinha e converterParaItensLinhaSalada (#588)
+    expect(converterParaItensLinha(undefined)).toEqual([]);
+    expect(
+      converterParaItensLinha({
+        itens: [{ id: "", nome: "Cuscuz" }],
+      })[0].id
+    ).toMatch(/^item-gen-/);
+    expect(
+      converterParaItensLinha({
+        saladaSobremesa: "Melancia",
+        pratoPrincipal: "Frango",
+        acompanhamentos: "Arroz",
+        bebida: "Suco",
+        insumosPlanejados: [{ produtoId: "p1", nome: "Óleo", quantidadeTotal: 2, unidadeMedida: "L" }],
+      })
+    ).toHaveLength(5);
+    expect(converterParaItensLinhaSalada(undefined)).toEqual([]);
+    expect(
+      converterParaItensLinhaSalada({ itensSalada: [{ id: "", nome: "Tomate" }] })[0].id
+    ).toMatch(/^sal-gen-/);
+    expect(converterParaItensLinhaSalada({})).toEqual([]);
+
+    // obterUnidadesDisponiveis e converterParaUnidadeBase de consumo (#588)
+    expect(obterUnidadesConsumo("kg")).toEqual(["Kg", "g"]);
+    expect(obterUnidadesConsumo("g")).toEqual(["g", "Kg"]);
+    expect(obterUnidadesConsumo("lt")).toEqual(["Lt", "ml"]);
+    expect(obterUnidadesConsumo("pct")).toEqual(["Pct", "Und", "g", "Kg"]);
+    expect(obterUnidadesConsumo("und")).toEqual(["Und", "Pct", "Cx"]);
+    expect(obterUnidadesConsumo("maço")).toEqual(["Maço", "Und"]);
+    expect(obterUnidadesConsumo("lata")).toEqual(["Lata", "Und"]);
+    expect(obterUnidadesConsumo("vidro")).toEqual(["Vidro", "Und"]);
+    expect(obterUnidadesConsumo("caixa")).toEqual(["caixa", "g", "Kg"]);
+    expect(obterUnidadesConsumo("")).toEqual(["Und", "g", "Kg"]);
+    expect(converterConsumo(0, "g", "kg")).toBe(0);
+    expect(converterConsumo(500, "g", "quilograma")).toBe(0.5);
+    expect(converterConsumo(2, "quilo", "g")).toBe(2000);
+    expect(converterConsumo(500, "ml", "litro")).toBe(0.5);
+    expect(converterConsumo(1, "l", "ml")).toBe(1000);
+    expect(converterConsumo(3, "", "")).toBe(3);
   });
 });

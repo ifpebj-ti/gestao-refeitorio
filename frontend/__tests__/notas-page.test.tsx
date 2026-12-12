@@ -937,6 +937,23 @@ describe("Página de Gestão de Notas e Remetentes (NUTRICIONISTA — #415 a #42
       responsavelEntrega: "Carlos",
     });
     expect(localFallback.tipo).toBe("LOCAL");
+
+    // Fallback 405 em listarNotasPaginado cobrindo todos os filtros do cache local (#588)
+    vi.mocked(notasApi.listarNotasPaginado).mockRestore();
+    fetchSpy.mockImplementation(() => Promise.resolve(new Response(null, { status: 405 })));
+    await notasApi.listarNotasPaginado({
+      status: "PENDENTE",
+      tipo: "EXTERNA",
+      remetenteId: "rem-1",
+      dataInicio: "2026-01-01",
+      dataFim: "2026-12-31",
+    });
+    await notasApi.listarNotasPaginado({ status: "VALIDADA" });
+    await notasApi.listarNotasPaginado({ tipo: "LOCAL" });
+    await notasApi.listarNotasPaginado({ remetenteId: "inexistente" });
+    await notasApi.listarNotasPaginado({ dataInicio: "2099-01-01" });
+    await notasApi.listarNotasPaginado({ dataFim: "2000-01-01" });
+    await notasApi.listarNotasPaginado({});
     limparSessaoLocal();
 
     // Fechar modal de cancelar nota via Voltar e modal de remetente
