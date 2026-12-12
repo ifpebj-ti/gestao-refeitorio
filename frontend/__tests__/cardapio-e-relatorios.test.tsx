@@ -962,4 +962,47 @@ describe("Telas de Cardápio Semanal e Relatórios (#505)", () => {
     fireEvent.click(topRow);
     fireEvent.mouseLeave(topRow);
   });
+
+  it("cobre mock antigo, JSON inválido, seleção de fim de semana e botão Hoje no CardapioSemanalPage (#588)", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(new Response(JSON.stringify(null), { status: 200 }));
+    vi.spyOn(produtoService, "listar").mockResolvedValue([]);
+
+    // 1. Mock antigo (seg-c1) é removido do localStorage
+    localStorage.setItem(
+      "@gestao_refeitorio:cardapio_semanal",
+      JSON.stringify({ Segunda: { cafe: { itens: [{ id: "seg-c1", nome: "Antigo" }] } } })
+    );
+    const r1 = render(<CardapioSemanalPage />);
+    await waitFor(() => expect(r1.container).toBeTruthy());
+    expect(localStorage.getItem("@gestao_refeitorio:cardapio_semanal")).toBeNull();
+    r1.unmount();
+
+    // 2. JSON inválido no localStorage cai no catch sem quebrar
+    const spyErr = vi.spyOn(console, "error").mockImplementation(() => {});
+    localStorage.setItem("@gestao_refeitorio:cardapio_semanal", "{quebrado");
+    const r2 = render(<CardapioSemanalPage />);
+    await waitFor(() => expect(r2.container).toBeTruthy());
+    r2.unmount();
+    spyErr.mockRestore();
+
+    // 3. Mudar data para sábado, domingo e quarta + clicar Hoje no domingo
+    localStorage.removeItem("@gestao_refeitorio:cardapio_semanal");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 13, 10, 0, 0)); // Domingo
+      const r3 = render(<CardapioSemanalPage />);
+      const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement;
+      if (dateInput) {
+        fireEvent.change(dateInput, { target: { value: "2026-12-12" } }); // Sábado
+        fireEvent.change(dateInput, { target: { value: "2026-12-13" } }); // Domingo
+        fireEvent.change(dateInput, { target: { value: "2026-12-16" } }); // Quarta
+        fireEvent.change(dateInput, { target: { value: "" } });
+      }
+      const btnHoje = screen.queryByRole("button", { name: /Hoje/i });
+      if (btnHoje) fireEvent.click(btnHoje);
+      r3.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

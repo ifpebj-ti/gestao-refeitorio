@@ -1909,4 +1909,125 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
     fireEvent.change(inputFornNovo, { target: { value: "FornecedorNovoXYZ" } });
     fireEvent.blur(inputFornNovo);
   });
+
+  it("cobre todas as origens, tipos de saída e perfis no Extrato de Estoque e raízes/unidades no Consumo (#588)", async () => {
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValueOnce({
+      content: [
+        { id: "p-1", nome: "Feijão Preto", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 10 },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    vi.spyOn(movApi, "listarHistoricoPaginado").mockResolvedValueOnce({
+      content: [
+        { id: "h1", produtoId: "p-1", localId: "l1", tipo: "ENTRADA", quantidade: 5, data: "2026-12-01", origem: "AGROINDUSTRIA", valor: 10, responsavelNome: "Ana", responsavelPerfil: "COZINHA", saldoAtual: 5 },
+        { id: "h2", produtoId: "p-1", localId: "l1", tipo: "ENTRADA", quantidade: 3, data: "2026-12-02", origem: "AGROPECUARIA", valor: 12, responsavelNome: "João" },
+        { id: "h3", produtoId: "p-1", localId: "l1", tipo: "ENTRADA", quantidade: 2, data: "2026-12-03", origem: "INTERNA", valor: 0, responsavelPerfil: "NUTRICIONISTA" },
+        { id: "h4", produtoId: "p-1", localId: "l1", tipo: "SAIDA", quantidade: 1, data: "2026-12-04", origem: "EXTERNA", valor: 0, tipoSaida: "PERDA", responsavelPerfil: "COZINHA" },
+        { id: "h5", produtoId: "p-1", localId: "l1", tipo: "SAIDA", quantidade: 1, data: "2026-12-04", origem: "EXTERNA", valor: 0, tipoSaida: "DESCARTE" },
+        { id: "h6", produtoId: "p-1", localId: "l1", tipo: "SAIDA", quantidade: 1, data: "2026-12-04", origem: "EXTERNA", valor: 0, tipoSaida: "OUTRO" },
+        { id: "h7", produtoId: "p-1", localId: "l1", tipo: "SAIDA", quantidade: 1, data: "2026-12-04", origem: "EXTERNA", valor: 0, tipoSaida: "CONSUMO" },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 7,
+      totalPages: 1,
+    });
+
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+    const est = render(<EstoqueGeralPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Histórico de Auditoria/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/Perda Registrada/i).length).toBeGreaterThan(0);
+    });
+    est.unmount();
+
+    // ConsumoDiarioPage: todas as raízes de casamento + storage event + conversão intuitiva de unidade
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 14, 12, 0, 0)); // Segunda
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-14",
+        JSON.stringify({
+          almoco: {
+            itens: [
+              { nome: "Feijão Carioca", quantidade: "2 kg" },
+              { nome: "Feijão Macassar", quantidade: "2 kg" },
+              { nome: "Batata Doce", quantidade: "3 kg" },
+              { nome: "Macaxeira", quantidade: "3 kg" },
+              { nome: "Jerimum", quantidade: "2 kg" },
+              { nome: "Pepino", quantidade: "1 kg" },
+              { nome: "Beterraba", quantidade: "1 kg" },
+              { nome: "Cenoura", quantidade: "1 kg" },
+              { nome: "Azeitona", quantidade: "0.5 kg" },
+              { nome: "Picadinho Suíno", quantidade: "4 kg" },
+              { nome: "Isca de Frango", quantidade: "5 kg" },
+              { nome: "Pão", quantidade: "100 und" },
+              { nome: "Farofa", quantidade: "1 kg" },
+              { nome: "Mungunzá", quantidade: "2 kg" },
+              { nome: "Ovo", quantidade: "30 und" },
+            ],
+          },
+        })
+      );
+      vi.spyOn(produtoService, "listar").mockReset();
+      vi.spyOn(produtoService, "listar").mockResolvedValueOnce([
+        { id: "c1", nome: "Feijão Carioca", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c2", nome: "Feijão Macassar", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c3", nome: "Batata Doce", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c4", nome: "Macaxeira", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c5", nome: "Jerimum", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c6", nome: "Pepino", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c7", nome: "Beterraba", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c8", nome: "Cenoura", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c9", nome: "Azeitona", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c10", nome: "Carne Suína", categoria: "Proteínas & Frios", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c11", nome: "Isca de Frango", categoria: "Proteínas & Frios", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c12", nome: "Pão Francês", categoria: "Grãos & Cereais", unidadeMedida: "Und", saldoTotal: 100 },
+        { id: "c13", nome: "Farofa Temperada", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c14", nome: "Mungunzá", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c15", nome: "Ovo Branco", categoria: "Proteínas & Frios", unidadeMedida: "Und", saldoTotal: 60 },
+        { id: "c16", nome: "Leite Líquido", categoria: "Laticínios", unidadeMedida: "Lt", saldoTotal: 20 },
+      ]);
+      mockAuthState = {
+        autenticado: true,
+        carregando: false,
+        perfil: "COZINHA",
+        usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+      };
+      const coz = render(<ConsumoDiarioPage />);
+      await waitFor(() => {
+        expect(screen.getAllByText("Feijão Carioca").length).toBeGreaterThan(0);
+      });
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "@gestao_refeitorio:cardapio_semanal" })
+      );
+
+      // Troca intuitiva de unidade: Kg -> g -> Kg e Lt -> ml -> Lt
+      const selects = document.querySelectorAll("select");
+      const inputs = screen.getAllByPlaceholderText("0");
+      if (inputs[0] && selects[0]) {
+        fireEvent.change(inputs[0], { target: { value: "1" } });
+        fireEvent.change(selects[0], { target: { value: "g" } });
+        fireEvent.change(selects[0], { target: { value: "Kg" } });
+      }
+      const selLt = Array.from(selects).find((s) =>
+        Array.from(s.options).some((o) => o.value === "ml")
+      );
+      if (selLt) {
+        fireEvent.change(selLt, { target: { value: "ml" } });
+        fireEvent.change(selLt, { target: { value: "Lt" } });
+      }
+      coz.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
