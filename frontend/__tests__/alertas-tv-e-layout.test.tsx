@@ -624,4 +624,59 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
 
     mockAuthState.perfil = "NUTRICIONISTA";
   });
+
+  it("cobre cache datado, fallback de horário padrão e exitFullscreen em TvRefeitorioPage (#588)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 14, 12, 0, 0)); // Segunda 12:00 -> Almoço
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-14",
+        JSON.stringify({
+          almoco: {
+            horario: "   ",
+            itens: [{ id: "1", nome: "Feijão Carioca (5 kg)" }],
+          },
+        })
+      );
+      vi.spyOn(global, "fetch").mockRejectedValueOnce(new Error("Offline"));
+
+      const origRequest = document.documentElement.requestFullscreen;
+      const origExit = document.exitFullscreen;
+      document.documentElement.requestFullscreen = vi.fn().mockResolvedValue(undefined);
+      document.exitFullscreen = vi.fn().mockResolvedValue(undefined);
+
+      const { unmount } = render(<TvRefeitorioPage />);
+      await waitFor(() => {
+        expect(screen.getAllByText(/11:30 às 13:30/i).length).toBeGreaterThan(0);
+      });
+
+      const btnFs = screen.getByTitle(/Tela Cheia/i);
+      fireEvent.click(btnFs);
+      Object.defineProperty(document, "fullscreenElement", {
+        configurable: true,
+        value: document.documentElement,
+      });
+      fireEvent.click(btnFs);
+      Object.defineProperty(document, "fullscreenElement", {
+        configurable: true,
+        value: null,
+      });
+      unmount();
+
+      // JSON inválido em salvoDatado e salvoSemanal
+      localStorage.setItem("@gestao_refeitorio:cardapio_data_2026-12-14", "{invalido");
+      localStorage.setItem("@gestao_refeitorio:cardapio_semanal", "{invalido");
+      vi.spyOn(global, "fetch").mockRejectedValueOnce(new Error("Offline"));
+      const r2 = render(<TvRefeitorioPage />);
+      await waitFor(() => {
+        expect(screen.getAllByText(/REFEITÓRIO/i).length).toBeGreaterThan(0);
+      });
+      r2.unmount();
+
+      document.documentElement.requestFullscreen = origRequest;
+      document.exitFullscreen = origExit;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -938,5 +938,17 @@ describe("Página de Gestão de Notas e Remetentes (NUTRICIONISTA — #415 a #42
     });
     expect(localFallback.tipo).toBe("LOCAL");
     limparSessaoLocal();
+
+    // Fechar modal de cancelar nota via Voltar e modal de remetente
+    const btnVer = screen.queryAllByRole("button", { name: "Ver" })[0];
+    if (btnVer) {
+      fireEvent.click(btnVer);
+      await waitFor(() => {
+        const btnCanc = screen.queryByRole("button", { name: /Cancelar Nota/i });
+        if (btnCanc) fireEvent.click(btnCanc);
+      });
+      const btnVoltar = screen.queryByRole("button", { name: /^Voltar$/i });
+      if (btnVoltar) fireEvent.click(btnVoltar);
+    }
   });
 });

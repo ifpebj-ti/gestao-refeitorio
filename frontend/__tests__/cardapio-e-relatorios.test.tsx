@@ -897,5 +897,69 @@ describe("Telas de Cardápio Semanal e Relatórios (#505)", () => {
     fireEvent.click(screen.getAllByTitle("Excluir cardápio")[0]);
     const btnsCancel = screen.getAllByRole("button", { name: /^Cancelar$/i });
     fireEvent.click(btnsCancel[btnsCancel.length - 1]);
+
+    // Validações de pessoas inválidas e nenhum insumo válido
+    fireEvent.click(screen.getByRole("button", { name: /Novo Cardápio/i }));
+    const inputPessoas = screen.getByDisplayValue("300") as HTMLInputElement;
+    fireEvent.change(inputPessoas, { target: { value: "0" } });
+    fireEvent.submit(inputPessoas.closest("form")!);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Informe uma quantidade de pessoas estimadas válida/i)
+      ).toBeInTheDocument();
+    });
+    fireEvent.change(inputPessoas, { target: { value: "100" } });
+    fireEvent.change(screen.getAllByPlaceholderText("Qtd/pessoa")[0], {
+      target: { value: "0" },
+    });
+    fireEvent.submit(inputPessoas.closest("form")!);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Adicione ao menos um insumo com quantidade por pessoa positiva/i)
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("cobre hover/click em categorias e top 5 insumos na RelatoriosPage (#588)", async () => {
+    vi.spyOn(relatoriosApi, "buscarRelatorioMensal").mockResolvedValue([
+      {
+        produtoId: "1",
+        produtoNome: "Arroz Parboilizado",
+        quantidadeEntradas: 100,
+        quantidadeSaidas: 40,
+        quantidadeProducaoInterna: 0,
+        valorEntradas: 600,
+        saldoFinal: 60,
+      },
+      {
+        produtoId: "2",
+        produtoNome: "Peito de Frango",
+        quantidadeEntradas: 50,
+        quantidadeSaidas: 30,
+        quantidadeProducaoInterna: 0,
+        valorEntradas: 900,
+        saldoFinal: 20,
+      },
+    ]);
+    vi.spyOn(relatoriosApi, "buscarGraficoConsumo").mockResolvedValue([
+      { data: "2026-11-01", quantidade: 45 },
+    ]);
+
+    render(<RelatoriosPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Peito de Frango").length).toBeGreaterThan(0);
+    });
+
+    const catRow = screen.getAllByText(/Proteínas|Grãos/i)[0];
+    fireEvent.mouseEnter(catRow);
+    fireEvent.click(catRow);
+    fireEvent.click(catRow);
+    fireEvent.mouseLeave(catRow);
+
+    const topRow = screen.getAllByText("Peito de Frango")[0];
+    fireEvent.mouseEnter(topRow);
+    fireEvent.click(topRow);
+    fireEvent.click(topRow);
+    fireEvent.mouseLeave(topRow);
   });
 });

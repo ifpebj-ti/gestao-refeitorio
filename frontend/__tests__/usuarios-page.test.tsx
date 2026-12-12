@@ -435,5 +435,21 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
         expect(screen.getByText(/Erro ao redefinir senha/i)).toBeInTheDocument();
       });
     }
+
+    // Cancelar no modal Remover Senha Local
+    const btnsCancelar = screen.queryAllByRole("button", { name: /^Cancelar$/i });
+    if (btnsCancelar.length > 0) fireEvent.click(btnsCancelar[btnsCancelar.length - 1]);
+    const btnRedef = screen.queryByText("Redefinir senha");
+    if (btnRedef) {
+      fireEvent.click(btnRedef);
+      const btnRem = screen.queryByRole("button", { name: /Remover Senha/i });
+      if (btnRem) {
+        fireEvent.click(btnRem);
+        const btnCancelRem = screen.queryAllByRole("button", { name: /^Cancelar$/i });
+        if (btnCancelRem.length > 0) {
+          fireEvent.click(btnCancelRem[btnCancelRem.length - 1]);
+        }
+      }
+    }
   });
 });

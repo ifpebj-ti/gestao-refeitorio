@@ -798,5 +798,87 @@ describe("Tela de Login e Contexto de Autenticação (AuthContext + LoginPage)",
     expect(screen.getByTestId("banner-state")).toHaveTextContent("false");
     fireEvent.click(screen.getByText("Sair"));
   });
+
+  it("cobre useAuth fora do provider, visibilitychange, focus e erros 500/não-JSON no AuthContext (#588)", async () => {
+    const spyErr = vi.spyOn(console, "error").mockImplementation(() => {});
+    function SemProvider() {
+      useAuth();
+      return null;
+    }
+    expect(() => render(<SemProvider />)).toThrow(
+      "useAuth deve ser utilizado dentro de um AuthProvider"
+    );
+    spyErr.mockRestore();
+
+    function AcoesLogin() {
+      const { loginComGoogle, loginComCredenciais, logout } = useAuth();
+      const [msg, setMsg] = React.useState("");
+      return (
+        <div>
+          <span data-testid="acao-msg">{msg}</span>
+          <button
+            type="button"
+            onClick={() =>
+              loginComGoogle("tok").catch((e: Error) => setMsg(e.message))
+            }
+          >
+            G
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              loginComCredenciais("a@b.com", "123").catch((e: Error) => setMsg(e.message))
+            }
+          >
+            L
+          </button>
+          <button type="button" onClick={() => logout()}>
+            O
+          </button>
+        </div>
+      );
+    }
+
+    salvarSessaoToken(criarJwtValido(3600));
+    localStorage.setItem(
+      STORAGE_USER_KEY,
+      JSON.stringify({ nome: "Admin", email: "a@ifpe.edu.br", perfil: "ADMIN" })
+    );
+    localStorage.setItem(STORAGE_PERFIL_KEY, "ADMIN");
+
+    vi.spyOn(global, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/auth/google")) {
+        return Promise.resolve(new Response(JSON.stringify({ mensagem: "Google negado" }), { status: 403 }));
+      }
+      if (url.includes("/auth/local")) {
+        return Promise.resolve(new Response("erro bruto", { status: 500 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+    });
+
+    render(
+      <AuthProvider>
+        <AcoesLogin />
+      </AuthProvider>
+    );
+
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    window.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: STORAGE_USER_KEY, newValue: null })
+    );
+
+    fireEvent.click(screen.getByText("G"));
+    await waitFor(() => expect(screen.getByTestId("acao-msg")).toHaveTextContent("Google negado"));
+
+    fireEvent.click(screen.getByText("L"));
+    await waitFor(() =>
+      expect(screen.getByTestId("acao-msg")).toHaveTextContent("E-mail ou senha inválidos.")
+    );
+
+    fireEvent.click(screen.getByText("O"));
+  });
 });
 
