@@ -22,11 +22,14 @@ let mockAuthValues = {
   versaoApp: null as string | null,
 };
 
+let mockPathname = "/consumo";
+const mockReplace = vi.fn();
+
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/consumo",
+  usePathname: () => mockPathname,
   useRouter: () => ({
     push: vi.fn(),
-    replace: vi.fn(),
+    replace: mockReplace,
   }),
 }));
 
@@ -366,6 +369,51 @@ describe("Componente CardapioCard", () => {
     );
     expect(screen.getByText(/Sopa de Legumes/i)).toBeInTheDocument();
     expect(screen.getByText(/Pão Francês/i)).toBeInTheDocument();
+  });
+
+  it("cobre redirecionamentos RBAC, rotas públicas TV e login no AppShell (#588)", () => {
+    mockAuthValues.carregando = false;
+    mockAuthValues.autenticado = true;
+    mockReplace.mockClear();
+
+    // TV pública
+    mockPathname = "/tv";
+    const { rerender, unmount } = render(
+      <AppShell clientId="cid"><span>TV</span></AppShell>
+    );
+    expect(screen.getByText("TV")).toBeInTheDocument();
+
+    // Auth page logado como ADMIN -> /usuarios
+    mockPathname = "/login";
+    mockAuthValues.perfil = "ADMIN";
+    rerender(<AppShell clientId="cid"><span>Login</span></AppShell>);
+    expect(mockReplace).toHaveBeenCalledWith("/usuarios");
+
+    // Auth page logado como COZINHA -> /consumo
+    mockAuthValues.perfil = "COZINHA";
+    rerender(<AppShell clientId="cid"><span>Login</span></AppShell>);
+    expect(mockReplace).toHaveBeenCalledWith("/consumo");
+
+    // COZINHA em rota restrita /estoque -> /consumo
+    mockPathname = "/estoque";
+    rerender(<AppShell clientId="cid"><span>Restrito</span></AppShell>);
+    expect(mockReplace).toHaveBeenCalledWith("/consumo");
+
+    // NUTRICIONISTA em /usuarios -> /consumo
+    mockAuthValues.perfil = "NUTRICIONISTA";
+    mockPathname = "/usuarios";
+    rerender(<AppShell clientId="cid"><span>Users</span></AppShell>);
+    expect(mockReplace).toHaveBeenCalledWith("/consumo");
+
+    // ADMIN em rota não-/usuarios -> /usuarios
+    mockAuthValues.perfil = "ADMIN";
+    mockPathname = "/estoque";
+    rerender(<AppShell clientId="cid"><span>AdminOut</span></AppShell>);
+    expect(mockReplace).toHaveBeenCalledWith("/usuarios");
+
+    // Restaura pathname
+    mockPathname = "/consumo";
+    unmount();
   });
 });
 

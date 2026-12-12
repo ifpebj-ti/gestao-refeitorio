@@ -2223,14 +2223,24 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
     const inputForn = screen.getByPlaceholderText(/Fazenda IFPE|Distribuidora/i);
     const btnSalvar = screen.getByRole("button", { name: /Confirmar Entrada|Salvar Entrada/i });
 
-    // Foto com MIME inválido e foto > 5MB (cobre ambas as validações no onChange)
+    // Foto com MIME inválido e foto > 5MB (cobre ambas as validações no onChange e exibe o erro)
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement | null;
     if (fileInput) {
       const txtFile = new File(["texto"], "nota.txt", { type: "text/plain" });
       fireEvent.change(fileInput, { target: { files: [txtFile] } });
+      await waitFor(() =>
+        expect(
+          screen.getByText("Formato inválido! Envie apenas fotos nos formatos .jpg, .jpeg ou .png.")
+        ).toBeInTheDocument()
+      );
       const bigPng = new File(["x"], "grande.png", { type: "image/png" });
       Object.defineProperty(bigPng, "size", { value: 6 * 1024 * 1024 });
       fireEvent.change(fileInput, { target: { files: [bigPng] } });
+      await waitFor(() =>
+        expect(
+          screen.getByText("Arquivo muito grande! O tamanho máximo permitido para a foto é de 5 MB.")
+        ).toBeInTheDocument()
+      );
       fireEvent.change(fileInput, { target: { files: [] } });
     }
 

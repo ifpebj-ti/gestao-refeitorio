@@ -720,4 +720,56 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
       vi.useRealTimers();
     }
   });
+
+  it("cobre horários, localStorage datado/semanal, erro JSON e clipboard no CardapioTvPage (#588)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const origClipboard = navigator.clipboard;
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: vi.fn().mockRejectedValueOnce(new Error("Sem permissão")) },
+      });
+
+      // Manhã (cafe) com cardápio datado
+      vi.setSystemTime(new Date(2026, 11, 14, 8, 0, 0));
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-14",
+        JSON.stringify({
+          cafe: { horario: "07:15 às 08:15", texto: "Cuscuz (5 Kg)\nCafé" },
+        })
+      );
+      const r1 = render(<CardapioTvPage />);
+      await waitFor(() => expect(screen.getAllByText(/07:15/i).length).toBeGreaterThan(0));
+      // Troca para aba refeitorio (cobre limparQuantidadesParaRefeitorio) e clica copiar (erro clipboard)
+      const tabRef = screen.queryByRole("button", { name: /Refeitório/i });
+      if (tabRef) fireEvent.click(tabRef);
+      const btnCopiar = screen.queryByRole("button", { name: /Copiar/i });
+      if (btnCopiar) fireEvent.click(btnCopiar);
+      r1.unmount();
+
+      // Tarde (almoco) com cardápio semanal (sem datado)
+      localStorage.clear();
+      vi.setSystemTime(new Date(2026, 11, 14, 12, 0, 0));
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_semanal",
+        JSON.stringify({
+          Segunda: { almoco: { pratoPrincipal: "Frango Assado", acompanhamentos: "Arroz" } },
+        })
+      );
+      const r2 = render(<CardapioTvPage />);
+      await waitFor(() => expect(screen.getAllByText(/Frango Assado/i).length).toBeGreaterThan(0));
+      r2.unmount();
+
+      // Noite (jantar) com JSON inválido
+      localStorage.setItem("@gestao_refeitorio:cardapio_data_2026-12-14", "{invalido");
+      vi.setSystemTime(new Date(2026, 11, 14, 19, 0, 0));
+      const r3 = render(<CardapioTvPage />);
+      await waitFor(() => expect(screen.getAllByText(/Jantar/i).length).toBeGreaterThan(0));
+      r3.unmount();
+
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: origClipboard });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
