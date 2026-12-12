@@ -663,6 +663,29 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
         dataValidade: new Date(hoje.getTime() + 25 * 86400000).toISOString().split("T")[0],
         lote: "L-OK2",
       } as never,
+      {
+        id: "m8-dup",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 4,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 15,
+        dataValidade: new Date(hoje.getTime() + 25 * 86400000).toISOString().split("T")[0],
+        lote: "L-OK2",
+      } as never,
+      {
+        id: "m9-inv",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 4,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 15,
+        dataValidade: "invalida",
+      } as never,
     ]);
 
     render(<CentralAlertasPage />);
@@ -749,6 +772,52 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
         expect(screen.getAllByText(/REFEITÓRIO/i).length).toBeGreaterThan(0);
       });
       r2.unmount();
+
+      // TvRefeitorioPage recebendo dados direto do backend (#588)
+      vi.setSystemTime(new Date(2026, 11, 14, 12, 0, 0));
+      vi.spyOn(global, "fetch").mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            Segunda: {
+              almoco: { horario: "11:30 às 13:30", texto: "Carne de Sol (10 Kg)\nArroz" },
+            },
+          }),
+          { status: 200 }
+        )
+      );
+      const r3 = render(<TvRefeitorioPage />);
+      await waitFor(() => {
+        expect(screen.getAllByText(/Carne de Sol/i).length).toBeGreaterThan(0);
+      });
+      r3.unmount();
+
+      // TvMuralPage com snapshot datado e JSON inválido (#588)
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-14",
+        JSON.stringify({
+          almoco: {
+            horario: "11:45 às 13:15",
+            quantidadePessoas: "400",
+            observacoes: "Servir quente",
+            texto: "Moqueca (12 Kg)",
+          },
+        })
+      );
+      vi.spyOn(global, "fetch").mockRejectedValueOnce(new Error("Offline"));
+      const r4 = render(<TvMuralPage />);
+      await waitFor(() => {
+        expect(screen.getAllByText(/Moqueca/i).length).toBeGreaterThan(0);
+      });
+      r4.unmount();
+
+      localStorage.setItem("@gestao_refeitorio:cardapio_data_2026-12-14", "{bad");
+      localStorage.setItem("@gestao_refeitorio:cardapio_semanal", "{bad");
+      vi.spyOn(global, "fetch").mockRejectedValueOnce(new Error("Offline"));
+      const r5 = render(<TvMuralPage />);
+      await waitFor(() => {
+        expect(screen.getAllByText(/Almoço/i).length).toBeGreaterThan(0);
+      });
+      r5.unmount();
 
       document.documentElement.requestFullscreen = origRequest;
       document.exitFullscreen = origExit;

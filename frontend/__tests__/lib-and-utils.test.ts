@@ -933,5 +933,89 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
         },
       } as never).valido
     ).toBe(true);
+    expect(
+      validarCardapioSemanal({
+        Segunda: { cafe: { horario: "0".repeat(60) } },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: { cafe: { quantidadePessoas: "0" } },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: { cafe: { quantidadePessoas: "abc" } },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: { cafe: { itens: [{ id: "1", nome: "A".repeat(160), quantidade: "" }] } },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: {
+          cafe: {
+            itens: [
+              { id: "1", nome: "Cuscuz", quantidade: "5 Kg" },
+              { id: "2", nome: "cuscuz", quantidade: "2 Kg" },
+            ],
+          },
+        },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: { cafe: { itens: [{ id: "1", nome: "Café", quantidade: "0" }] } },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: {
+          cafe: {
+            itens: [{ id: "1", nome: "Café", quantidade: "9999999" }],
+          },
+        },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: {
+          cafe: {
+            quantidadePessoas: "99999",
+          },
+        },
+      } as never).valido
+    ).toBe(false);
+    // alertasCount + locais edge cases (#588)
+    const { calcularTotalAlertas: calcAlert } = await import("@/lib/alertasCount");
+    expect(
+      calcAlert(
+        [{ id: "p-u", nome: "Sal", categoria: "Temperos", unidadeMedida: "Kg", saldoTotal: undefined as never }],
+        [{ id: "m-u", produtoId: "p-u", localId: "l1", tipo: "ENTRADA", quantidade: 1, data: "2026-01-01", origem: "EXTERNA", valor: 1, dataValidade: "invalida" }]
+      )
+    ).toBeGreaterThanOrEqual(1);
+    const { resolverLocalIdPorCategoria } = await import("@/lib/locais");
+    expect(resolverLocalIdPorCategoria([{ id: "loc-x", nome: "Outro" }], "Grãos")).toBe("loc-x");
+    expect(() => resolverLocalIdPorCategoria([], "Grãos")).toThrow(/Nenhum local/i);
+
+    // lib/notas.ts cache edge cases (#588)
+    salvarSessaoToken(criarJwtValido(3600));
+    const fNotas = vi.spyOn(global, "fetch");
+    fNotas.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ id: "n-edge", numero: "E-1", data: "2026-06-01", status: "PENDENTE" }),
+        { status: 200 }
+      )
+    );
+    await notasLib.buscarNotaPorId("n-edge");
+    fNotas.mockResolvedValueOnce(new Response(null, { status: 405 }));
+    const resEdge = await notasLib.listarNotas({ tipo: "EXTERNA", status: "PENDENTE" });
+    expect(resEdge.some((n) => n.id === "n-edge")).toBe(true);
+    fNotas.mockResolvedValueOnce(new Response(null, { status: 405 }));
+    expect((await notasLib.listarNotas({ tipo: "LOCAL" })).some((n) => n.id === "n-edge")).toBe(false);
+    fNotas.mockRestore();
+    limparSessaoLocal();
   });
 });

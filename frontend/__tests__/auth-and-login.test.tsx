@@ -39,6 +39,9 @@ vi.mock("@react-oauth/google", () => ({
       <button type="button" onClick={() => onError()}>
         Simular Google Erro
       </button>
+      <button type="button" onClick={() => onSuccess({})}>
+        Simular Google Vazio
+      </button>
     </div>
   ),
 }));
@@ -946,6 +949,10 @@ describe("Tela de Login e Contexto de Autenticação (AuthContext + LoginPage)",
     );
     const btnVoltar = screen.queryAllByRole("button", { name: /Google/i })[0];
     if (btnVoltar) fireEvent.click(btnVoltar);
+    fireEvent.click(screen.getByText("Simular Google Vazio"));
+    await waitFor(() =>
+      expect(screen.getByText(/Nenhuma credencial retornada pelo Google/i)).toBeInTheDocument()
+    );
   });
 
   it("carrega contagem global de alertas via produtoService no AuthContext (#588)", async () => {
