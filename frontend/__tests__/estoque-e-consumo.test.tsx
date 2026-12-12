@@ -2485,4 +2485,72 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
     await waitFor(() => expect(screen.getAllByText("Arroz").length).toBeGreaterThan(0));
     r2.unmount();
   });
+
+  it("cobre todos os casamentos por raiz de insumos planejados no Consumo (#588)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 16, 12, 0, 0)); // Quarta
+      const produtosRaizes = [
+        { id: "r1", nome: "Grão de Arroz", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r2", nome: "Grão de Feijão Preto", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r3", nome: "Grão de Feijão Carioca", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r4", nome: "Grão de Feijão Macassar", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r5", nome: "Raiz de Batata Doce", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r6", nome: "Raiz de Macaxeira", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r7", nome: "Cubo de Jerimum", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r8", nome: "Rodelas de Pepino", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r9", nome: "Ralada de Beterraba", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r10", nome: "Ralada de Cenoura", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r11", nome: "Conserva de Azeitona", categoria: "Enlatados", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r12", nome: "Carne Suína", categoria: "Proteínas", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r13", nome: "Peito de Frango", categoria: "Proteínas", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r14", nome: "Massa de Pão", categoria: "Padaria", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r15", nome: "Pacote de Farofa", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r16", nome: "Milho de Mungunzá", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r17", nome: "Bandeja de Ovo", categoria: "Proteínas", unidadeMedida: "Und", saldoTotal: 30 },
+        { id: "r18", nome: "Sal", categoria: "Condimentos", unidadeMedida: "Kg", saldoTotal: 5 },
+      ];
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-16",
+        JSON.stringify({
+          almoco: {
+            itens: [
+              { id: "c1", nome: "Caldo de Arroz", quantidade: "5 Kg" },
+              { id: "c2", nome: "Caldo de Feijão Preto", quantidade: "5 Kg" },
+              { id: "c3", nome: "Caldo de Feijão Carioca", quantidade: "5 Kg" },
+              { id: "c4", nome: "Caldo de Feijão Macassar", quantidade: "5 Kg" },
+              { id: "c5", nome: "Purê de Batata Doce", quantidade: "5 Kg" },
+              { id: "c6", nome: "Purê de Macaxeira", quantidade: "5 Kg" },
+              { id: "c7", nome: "Purê de Jerimum", quantidade: "5 Kg" },
+              { id: "c8", nome: "Vinagrete de Pepino", quantidade: "2 Kg" },
+              { id: "c9", nome: "Torta de Beterraba", quantidade: "2 Kg" },
+              { id: "c10", nome: "Refogado de Cenoura", quantidade: "2 Kg" },
+              { id: "c11", nome: "Molho de Azeitona", quantidade: "1 Kg" },
+              { id: "c12", nome: "Picadinho Suíno", quantidade: "8 Kg" },
+              { id: "c13", nome: "Isca de Frango", quantidade: "8 Kg" },
+              { id: "c14", nome: "Torrada de Pão", quantidade: "4 Kg" },
+              { id: "c15", nome: "Mistura de Farofa", quantidade: "3 Kg" },
+              { id: "c16", nome: "Doce de Mungunzá", quantidade: "6 Kg" },
+              { id: "c17", nome: "Cozido de Ovo", quantidade: "20 Und" },
+              { id: "c18", nome: "Tempero de Sal", quantidade: "1 Kg" },
+            ],
+          },
+        })
+      );
+      vi.spyOn(produtoService, "listar").mockReset();
+      vi.spyOn(produtoService, "listar").mockResolvedValue(produtosRaizes);
+      mockAuthState = {
+        autenticado: true,
+        carregando: false,
+        perfil: "COZINHA",
+        usuario: { nome: "Coz", email: "coz@ifpe.edu.br", perfil: "COZINHA" as never },
+      };
+
+      const { unmount } = render(<ConsumoDiarioPage />);
+      await waitFor(() => expect(screen.getAllByText("Grão de Feijão Preto").length).toBeGreaterThan(0));
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -931,5 +931,21 @@ describe("Tela de Login e Contexto de Autenticação (AuthContext + LoginPage)",
     window.dispatchEvent(new Event("focus"));
     r2.unmount();
   });
+
+  it("cobre erro de credencial vazia e voltarParaGoogle em LoginPage (#588)", async () => {
+    render(
+      <AuthProvider>
+        <LoginPage />
+      </AuthProvider>
+    );
+    const btnCred = screen.getByRole("button", { name: /usuário e senha|Entrar com senha/i });
+    fireEvent.click(btnCred);
+    fireEvent.submit(screen.getByRole("button", { name: /^Entrar$/i }).closest("form")!);
+    await waitFor(() =>
+      expect(screen.getByText(/Informe seu usuário \(e-mail\) e senha/i)).toBeInTheDocument()
+    );
+    const btnVoltar = screen.queryAllByRole("button", { name: /Google/i })[0];
+    if (btnVoltar) fireEvent.click(btnVoltar);
+  });
 });
 
