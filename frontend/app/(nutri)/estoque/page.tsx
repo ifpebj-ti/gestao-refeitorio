@@ -28,7 +28,8 @@ import {
 } from "lucide-react";
 import { verificarStatusEstoque, CategoriaAlimento } from "@/app/utils/estoqueRules";
 import { produtoService, ProdutoResponse } from "@/lib/produtos";
-import { registrarEntradaApi, listarHistoricoPaginado } from "@/lib/movimentacoes";
+import { registrarEntradaApi, listarHistoricoPaginado, listarHistoricoApi } from "@/lib/movimentacoes";
+import { listarRemetentes } from "@/lib/remetentes";
 import PaginacaoControles from "@/app/components/PaginacaoControles";
 import {
   listarLocaisArmazenamento,
@@ -92,6 +93,7 @@ export default function EstoqueGeralPage() {
 
   // Dados do backend e paginação (#453)
   const [listaEstoque, setListaEstoque] = useState<ProdutoResponse[]>([]);
+  const [catalogoCompleto, setCatalogoCompleto] = useState<ProdutoResponse[]>([]);
   const [locaisArmazenamento, setLocaisArmazenamento] = useState<LocalArmazenamentoDTO[]>([]);
   const [carregandoProdutos, setCarregandoProdutos] = useState<boolean>(true);
   const [erroCarregamento, setErroCarregamento] = useState<string | null>(null);
@@ -117,6 +119,9 @@ export default function EstoqueGeralPage() {
   const [buscaEntradaFocada, setBuscaEntradaFocada] = useState(false);
   const [itemEntradaId, setItemEntradaId] = useState<string>("");
   const [fornecedorEntrada, setFornecedorEntrada] = useState("");
+  const [fornecedorEntradaFocado, setFornecedorEntradaFocado] = useState(false);
+  const [fornecedorNovoFocado, setFornecedorNovoFocado] = useState(false);
+  const [fornecedoresSugeridos, setFornecedoresSugeridos] = useState<string[]>([]);
   const [quantidadeEntrada, setQuantidadeEntrada] = useState("");
   const [unidadeEntrada, setUnidadeEntrada] = useState("");
   const [validadeEntrada, setValidadeEntrada] = useState("");
@@ -193,6 +198,75 @@ export default function EstoqueGeralPage() {
     document.addEventListener("mousedown", handleClickForaEntrada);
     return () => document.removeEventListener("mousedown", handleClickForaEntrada);
   }, []);
+
+  const normalizarChaveFornecedor = (nome: string) =>
+    nome
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+
+  const mesclarFornecedores = useCallback((atuais: string[], novos: string[]) => {
+    const mapa = new Map<string, string>();
+    [...atuais, ...novos].forEach((raw) => {
+      const limpo = (raw || "").trim();
+      if (!limpo) return;
+      const chave = normalizarChaveFornecedor(limpo);
+      if (!mapa.has(chave)) mapa.set(chave, limpo);
+    });
+    return Array.from(mapa.values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, []);
+
+  const salvarFornecedorSugerido = useCallback(
+    (nome: string) => {
+      const limpo = (nome || "").trim();
+      if (!limpo) return;
+      setFornecedoresSugeridos((prev) => {
+        const atualizado = mesclarFornecedores(prev, [limpo]);
+        try {
+          localStorage.setItem(
+            "@gestao_refeitorio:fornecedores_salvos",
+            JSON.stringify(atualizado)
+          );
+        } catch {}
+        return atualizado;
+      });
+    },
+    [mesclarFornecedores]
+  );
+
+  useEffect(() => {
+    if (!autenticado) return;
+    let locais: string[] = [];
+    try {
+      const salvo = localStorage.getItem("@gestao_refeitorio:fornecedores_salvos");
+      if (salvo) {
+        const parsed = JSON.parse(salvo);
+        if (Array.isArray(parsed)) locais = parsed.filter((v) => typeof v === "string");
+      }
+    } catch {}
+    if (locais.length > 0) {
+      setFornecedoresSugeridos((prev) => mesclarFornecedores(prev, locais));
+    }
+    listarRemetentes()
+      .then((rems) => {
+        const nomes = Array.isArray(rems) ? rems.map((r) => r.nome) : [];
+        if (nomes.length > 0) {
+          setFornecedoresSugeridos((prev) => mesclarFornecedores(prev, nomes));
+        }
+      })
+      .catch(() => {});
+    listarHistoricoApi()
+      .then((movs) => {
+        const nomes = Array.isArray(movs)
+          ? movs.map((m) => m.fornecedor || "").filter(Boolean)
+          : [];
+        if (nomes.length > 0) {
+          setFornecedoresSugeridos((prev) => mesclarFornecedores(prev, nomes));
+        }
+      })
+      .catch(() => {});
+  }, [autenticado, mesclarFornecedores]);
 
   const abrirModalNovoInsumo = () => {
     setNovoInsumoNome("");
@@ -299,6 +373,10 @@ export default function EstoqueGeralPage() {
             } catch {}
           }
         }
+      }
+
+      if (novoInsumoFornecedor.trim()) {
+        salvarFornecedorSugerido(novoInsumoFornecedor.trim());
       }
 
       setModalNovoInsumoAberto(false);
@@ -464,6 +542,19 @@ export default function EstoqueGeralPage() {
       setListaEstoque(pagina.content);
       setTotalPaginasProdutos(pagina.totalPages);
       setTotalProdutos(pagina.totalElements);
+      // Mantém o catálogo completo para busca global (independente da página atual) e Registrar Entrada
+      produtoService
+        .listar()
+        .then((todos) => {
+          if (Array.isArray(todos) && todos.length > 0) {
+            setCatalogoCompleto(todos);
+          } else {
+            setCatalogoCompleto(pagina.content);
+          }
+        })
+        .catch(() => {
+          setCatalogoCompleto(pagina.content);
+        });
     } catch (error) {
       console.error("Erro ao carregar catálogo de produtos:", error);
       setErroCarregamento("Não foi possível carregar os produtos do estoque.");
@@ -630,7 +721,10 @@ export default function EstoqueGeralPage() {
     return null;
   }
 
-  const insumoEntradaSelecionado = listaEstoque.find((i) => i.id === itemEntradaId) || null;
+  const baseBuscaGlobal = catalogoCompleto.length > 0 ? catalogoCompleto : listaEstoque;
+
+  const insumoEntradaSelecionado =
+    baseBuscaGlobal.find((i) => i.id === itemEntradaId) || null;
 
   const calcularStatusItem = (item: ProdutoResponse): "NORMAL" | "ATENCAO" => {
     const statusSaldo = verificarStatusEstoque(
@@ -642,18 +736,30 @@ export default function EstoqueGeralPage() {
     return statusSaldo === "ATENCAO" ? "ATENCAO" : "NORMAL";
   };
 
-  const itensFiltrados = listaEstoque
+  const normalizarTextoBusca = (valor: string) =>
+    valor
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+
+  const termoBuscaCatalogo = normalizarTextoBusca(busca);
+  const fonteCatalogo = termoBuscaCatalogo !== "" ? baseBuscaGlobal : listaEstoque;
+  const itensFiltrados = fonteCatalogo
     .filter((item) => {
       const bateCategoria = categoriaFiltro === "Todos" || item.categoria === categoriaFiltro;
-      const bateBusca = busca.trim() === "" || item.nome.toLowerCase().includes(busca.toLowerCase());
+      const bateBusca =
+        termoBuscaCatalogo === "" || normalizarTextoBusca(item.nome).includes(termoBuscaCatalogo);
       return bateCategoria && bateBusca;
     })
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 
-  const insumosEntradaFiltrados = listaEstoque
+  const termoBuscaEntrada = normalizarTextoBusca(buscaEntrada);
+  const insumosEntradaFiltrados = baseBuscaGlobal
     .filter((item) => {
       const bateCategoria = categoriaEntradaAtiva === "Todos" || item.categoria === categoriaEntradaAtiva;
-      const bateBusca = buscaEntrada.trim() === "" || item.nome.toLowerCase().includes(buscaEntrada.toLowerCase());
+      const bateBusca =
+        termoBuscaEntrada === "" || normalizarTextoBusca(item.nome).includes(termoBuscaEntrada);
       return bateCategoria && bateBusca;
     })
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
@@ -781,6 +887,10 @@ export default function EstoqueGeralPage() {
             localStorage.setItem(`@gestao_refeitorio:mov_lote_${res.id}`, loteEntrada.trim());
           }
         } catch {}
+      }
+
+      if (fornecedorFinal) {
+        salvarFornecedorSugerido(fornecedorFinal);
       }
 
       await carregarProdutos();
@@ -1212,7 +1322,7 @@ export default function EstoqueGeralPage() {
               </div>
 
               {/* 2. Fornecedor / Setor de Origem */}
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 relative">
                 <label className="text-xs font-bold text-slate-700 uppercase flex items-center gap-1.5">
                   <Building2 className="w-3.5 h-3.5 text-emerald-700" />
                   <span>Fornecedor / Setor de Origem *</span>
@@ -1221,10 +1331,41 @@ export default function EstoqueGeralPage() {
                   type="text"
                   maxLength={150}
                   value={fornecedorEntrada}
-                  onChange={(e) => setFornecedorEntrada(e.target.value)}
+                  onChange={(e) => {
+                    setFornecedorEntrada(e.target.value);
+                    setFornecedorEntradaFocado(true);
+                  }}
+                  onFocus={() => setFornecedorEntradaFocado(true)}
+                  onBlur={() => setTimeout(() => setFornecedorEntradaFocado(false), 120)}
                   placeholder="Digite quem forneceu ou o setor (ex: Fazenda IFPE, Distribuidora, Cooperativa...)"
+                  autoComplete="off"
                   className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold focus:outline-none focus:border-emerald-600 text-slate-900 placeholder:text-slate-400"
                 />
+                {fornecedorEntradaFocado && (() => {
+                  const termo = normalizarChaveFornecedor(fornecedorEntrada);
+                  const filtrados = fornecedoresSugeridos.filter(
+                    (f) => !termo || normalizarChaveFornecedor(f).includes(termo)
+                  );
+                  if (filtrados.length === 0) return null;
+                  return (
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto z-50 divide-y divide-slate-100">
+                      {filtrados.map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setFornecedorEntrada(f);
+                            setFornecedorEntradaFocado(false);
+                          }}
+                          className="w-full text-left px-3 py-2 text-xs sm:text-sm font-medium text-slate-800 hover:bg-emerald-50 hover:text-emerald-900 transition-colors cursor-pointer"
+                        >
+                          {f}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* 3. Quantidade e Validade */}
@@ -1236,7 +1377,7 @@ export default function EstoqueGeralPage() {
                   <div className="flex items-center gap-2">
                     <input
                       type="number"
-                      step="0.01"
+                      step="any"
                       min="0.001"
                       max="999999.99"
                       value={quantidadeEntrada}
@@ -1841,7 +1982,7 @@ export default function EstoqueGeralPage() {
                 </div>
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1 relative">
                 <label className="text-xs font-bold text-slate-700 uppercase flex items-center gap-1.5">
                   <Building2 className="w-3.5 h-3.5 text-emerald-700" />
                   <span>Fornecedor / Origem da Mercadoria (Opcional)</span>
@@ -1850,10 +1991,41 @@ export default function EstoqueGeralPage() {
                   type="text"
                   maxLength={150}
                   value={novoInsumoFornecedor}
-                  onChange={(e) => setNovoInsumoFornecedor(e.target.value)}
+                  onChange={(e) => {
+                    setNovoInsumoFornecedor(e.target.value);
+                    setFornecedorNovoFocado(true);
+                  }}
+                  onFocus={() => setFornecedorNovoFocado(true)}
+                  onBlur={() => setTimeout(() => setFornecedorNovoFocado(false), 120)}
                   placeholder="Digite quem forneceu ou setor (ex: Fazenda IFPE, Distribuidora, Cooperativa...)"
+                  autoComplete="off"
                   className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold focus:outline-none focus:border-emerald-600 text-slate-900 placeholder:text-slate-400"
                 />
+                {fornecedorNovoFocado && (() => {
+                  const termo = normalizarChaveFornecedor(novoInsumoFornecedor);
+                  const filtrados = fornecedoresSugeridos.filter(
+                    (f) => !termo || normalizarChaveFornecedor(f).includes(termo)
+                  );
+                  if (filtrados.length === 0) return null;
+                  return (
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto z-50 divide-y divide-slate-100">
+                      {filtrados.map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setNovoInsumoFornecedor(f);
+                            setFornecedorNovoFocado(false);
+                          }}
+                          className="w-full text-left px-3 py-2 text-xs sm:text-sm font-medium text-slate-800 hover:bg-emerald-50 hover:text-emerald-900 transition-colors cursor-pointer"
+                        >
+                          {f}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="p-3 bg-emerald-50/60 border border-emerald-200/80 rounded-2xl space-y-3">
@@ -1883,7 +2055,7 @@ export default function EstoqueGeralPage() {
                       <div className="flex items-center gap-1.5">
                         <input
                           type="number"
-                          step="0.01"
+                          step="any"
                           min="0.001"
                           max="999999.99"
                           value={novoInsumoQtdInicial}
