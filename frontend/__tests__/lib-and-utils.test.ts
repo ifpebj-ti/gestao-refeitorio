@@ -885,5 +885,35 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     await expect(notasLib.buscarNotaPorId("n-500")).rejects.toThrow(/500/);
     fetchSpy.mockRestore();
     limparSessaoLocal();
+
+    // extrairTextoRefeicao & parseTextoParaItens (app/cardapio/page.tsx)
+    expect(
+      extrairTextoRefeicao({
+        itensSalada: [
+          { id: "s1", nome: "Alface", quantidade: "2 Kg" },
+          { id: "s2", nome: "Tomate", quantidade: "" },
+          { id: "s3", nome: "  ", quantidade: "" },
+        ],
+        itens: [
+          { id: "i1", nome: "Arroz", quantidade: "10 Kg" },
+          { id: "i2", nome: "Feijão", quantidade: "" },
+          { id: "i3", nome: "   ", quantidade: "" },
+        ],
+      })
+    ).toContain("Alface (2 Kg)");
+    expect(
+      extrairTextoRefeicao({
+        saladaSobremesa: "Melancia",
+        pratoPrincipal: "Peixe",
+        acompanhamentos: "Arroz",
+        insumosPlanejados: [{ produtoId: "p1", nome: "Azeite", quantidadeTotal: 1, unidadeMedida: "L" }],
+        bebida: "Suco",
+      })
+    ).toContain("Azeite (1 L)");
+    const parsedMulti = parseTextoParaItens(
+      "Salada:\nAlface (2 Kg) + + Tomate\nSalada: + Rúcula (1 Kg)\n- Arroz (10 Kg)\n- Feijão"
+    );
+    expect(parsedMulti.itensSalada.length).toBeGreaterThanOrEqual(3);
+    expect(parsedMulti.itens.length).toBeGreaterThanOrEqual(2);
   });
 });

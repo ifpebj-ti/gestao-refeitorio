@@ -947,5 +947,27 @@ describe("Tela de Login e Contexto de Autenticação (AuthContext + LoginPage)",
     const btnVoltar = screen.queryAllByRole("button", { name: /Google/i })[0];
     if (btnVoltar) fireEvent.click(btnVoltar);
   });
+
+  it("carrega contagem global de alertas via produtoService no AuthContext (#588)", async () => {
+    const { produtoService } = await import("@/lib/produtos");
+    const movMod = await import("@/lib/movimentacoes");
+    const prodSpy = vi.spyOn(produtoService, "listar").mockResolvedValueOnce([
+      { id: "p-alert", nome: "Leite", categoria: "Laticínios", unidadeMedida: "L", saldoTotal: 0, quantidadeMinima: 5 },
+    ]);
+    const movSpy = vi.spyOn(movMod, "listarHistoricoApi").mockRejectedValueOnce(new Error("Offline"));
+
+    salvarSessaoToken(criarJwtValido(3600));
+    localStorage.setItem(STORAGE_USER_KEY, JSON.stringify({ nome: "N", email: "n@ifpe.edu.br", perfil: "NUTRICIONISTA" }));
+    localStorage.setItem(STORAGE_PERFIL_KEY, "NUTRICIONISTA");
+
+    const { unmount } = render(
+      <AuthProvider>
+        <span>alertas</span>
+      </AuthProvider>
+    );
+    await waitFor(() => expect(prodSpy).toHaveBeenCalled());
+    await waitFor(() => expect(movSpy).toHaveBeenCalled());
+    unmount();
+  });
 });
 
