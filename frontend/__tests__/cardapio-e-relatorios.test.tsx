@@ -1065,4 +1065,18 @@ describe("Telas de Cardápio Semanal e Relatórios (#505)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("cobre interações de foco/clique no gráfico de rosca e legenda em RelatoriosPage (#588)", async () => {
+    render(<RelatoriosPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText(/Total|Grãos/i).length).toBeGreaterThan(0);
+    });
+    const circles = document.querySelectorAll("svg circle");
+    circles.forEach((c) => {
+      fireEvent.mouseEnter(c);
+      fireEvent.click(c);
+      fireEvent.click(c);
+      fireEvent.mouseLeave(c);
+    });
+  });
 });

@@ -867,5 +867,23 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
         [{ id: "ma", produtoId: "pa", localId: "l1", tipo: "ENTRADA", quantidade: 5, data: hojeIso, origem: "EXTERNA", valor: 10, dataValidade: "2020-01-01" }]
       )
     ).toBeGreaterThan(0);
+
+    // lib/notas.ts filtros e erros residuais
+    const notasLib = await import("@/lib/notas");
+    salvarSessaoToken(criarJwtValido(3600));
+    const fetchSpy = vi.spyOn(global, "fetch");
+    fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+    await notasLib.listarEntradasDisponiveisNota({
+      dataInicio: "2026-01-01",
+      dataFim: "2026-12-31",
+      produtoId: "p-1",
+      fornecedor: "Fazenda",
+    });
+    fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ mensagem: "Nota ausente" }), { status: 404 }));
+    await expect(notasLib.buscarNotaPorId("n-404")).rejects.toThrow("Nota ausente");
+    fetchSpy.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await expect(notasLib.buscarNotaPorId("n-500")).rejects.toThrow(/500/);
+    fetchSpy.mockRestore();
+    limparSessaoLocal();
   });
 });

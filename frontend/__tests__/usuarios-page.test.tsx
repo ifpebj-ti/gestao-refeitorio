@@ -493,4 +493,32 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
     fireEvent.submit(screen.getByText("Salvar Alterações").closest("form")!);
     await waitFor(() => expect(screen.getByText(/Erro ao atualizar usuário/i)).toBeInTheDocument());
   });
+
+  it("cobre redirecionamentos de perfil, filtro ATIVOS e erro não-Error no carregarLista (#588)", async () => {
+    mockAuthState = { autenticado: false, carregando: false, perfil: "COZINHA", usuario: { nome: "", email: "", perfil: "COZINHA" as never } };
+    const r0 = render(<GestaoUsuariosPage />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/"));
+    r0.unmount();
+
+    mockAuthState = { autenticado: true, carregando: false, perfil: "COZINHA", usuario: { nome: "C", email: "c@ifpe.edu.br", perfil: "COZINHA" as never } };
+    const r1 = render(<GestaoUsuariosPage />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/consumo"));
+    r1.unmount();
+
+    mockAuthState = { autenticado: true, carregando: false, perfil: "ADMIN", usuario: { nome: "A", email: "a@ifpe.edu.br", perfil: "ADMIN" as never } };
+    vi.spyOn(usuariosApi, "listarUsuariosPaginado").mockRejectedValueOnce("falha_lista");
+    const r2 = render(<GestaoUsuariosPage />);
+    await waitFor(() => expect(screen.getByText(/Erro ao carregar lista de usuários/i)).toBeInTheDocument());
+    r2.unmount();
+
+    vi.spyOn(usuariosApi, "desativarUsuario").mockRejectedValueOnce("falha_desat");
+    render(<GestaoUsuariosPage />);
+    await waitFor(() => expect(screen.getByDisplayValue("Todos os Status")).toBeInTheDocument());
+    fireEvent.change(screen.getByDisplayValue("Todos os Status"), { target: { value: "ATIVOS" } });
+
+    const btnDesat = screen.getAllByTitle("Desativar usuário")[0];
+    fireEvent.click(btnDesat);
+    fireEvent.click(screen.getByText("Confirmar Desativação"));
+    await waitFor(() => expect(screen.getByText(/Erro ao desativar usuário/i)).toBeInTheDocument());
+  });
 });
