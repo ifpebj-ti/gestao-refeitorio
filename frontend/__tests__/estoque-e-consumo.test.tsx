@@ -2132,4 +2132,51 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
       expect(screen.getByText(/Erro 500 edição/i)).toBeInTheDocument();
     });
   });
+
+  it("cobre dias úteis Terça-Sexta, ArrowUp/ArrowDown desktop e insumosPlanejados legado no Consumo (#588)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      for (const [dia, iso] of [
+        [15, "2026-12-15"], // Terça
+        [16, "2026-12-16"], // Quarta
+        [17, "2026-12-17"], // Quinta
+        [18, "2026-12-18"], // Sexta
+      ] as const) {
+        vi.setSystemTime(new Date(2026, 11, dia, 12, 0, 0));
+        localStorage.setItem(
+          `@gestao_refeitorio:cardapio_data_${iso}`,
+          JSON.stringify({
+            almoco: {
+              pratoPrincipal: "Frango",
+              acompanhamentos: "Arroz",
+              saladaSobremesa: "Alface",
+              bebida: "Suco",
+              insumosPlanejados: [{ nome: "Arroz", quantidadeTotal: 10, unidadeMedida: "Kg" }],
+            },
+          })
+        );
+        vi.spyOn(produtoService, "listar").mockReset();
+        vi.spyOn(produtoService, "listar").mockResolvedValueOnce([
+          { id: "p-arr", nome: "Arroz", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 30 },
+        ]);
+        mockAuthState = {
+          autenticado: true,
+          carregando: false,
+          perfil: "COZINHA",
+          usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+        };
+        const { unmount } = render(<ConsumoDiarioPage />);
+        await waitFor(() => {
+          expect(screen.getAllByPlaceholderText("0").length).toBeGreaterThan(0);
+        });
+        screen.getAllByPlaceholderText("0").forEach((inp) => {
+          fireEvent.keyDown(inp, { key: "ArrowUp" });
+          fireEvent.keyDown(inp, { key: "ArrowDown" });
+        });
+        unmount();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

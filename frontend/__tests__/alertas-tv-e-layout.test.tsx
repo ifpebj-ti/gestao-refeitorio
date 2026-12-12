@@ -591,6 +591,42 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
         lote: "L-ATT",
         localNome: "Geladeira",
       } as never,
+      {
+        id: "m3",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 3,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 10,
+        dataValidade: hoje.toISOString().split("T")[0],
+      } as never,
+      {
+        id: "m4",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 2,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 8,
+        dataValidade: new Date(hoje.getTime() - 3 * 86400000).toISOString().split("T")[0],
+        lote: "L-OLD",
+        localNome: "Depósito",
+      } as never,
+      {
+        id: "m5",
+        produtoId: "p4",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 10,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 40,
+        dataValidade: new Date(hoje.getTime() + 25 * 86400000).toISOString().split("T")[0],
+        lote: "L-OK",
+      } as never,
     ]);
 
     render(<CentralAlertasPage />);
@@ -598,6 +634,11 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
     await waitFor(() => {
       expect(screen.getAllByText("Arroz Zerado").length).toBeGreaterThan(0);
     });
+
+    const btnsLotes = screen.queryAllByRole("button", { name: /Ver todos os lotes/i });
+    if (btnsLotes.length > 0) {
+      fireEvent.click(btnsLotes[0]);
+    }
 
     fireEvent.click(screen.getAllByRole("button", { name: /Estoque Zerado/i })[0]);
     expect(screen.getAllByText("Arroz Zerado").length).toBeGreaterThan(0);

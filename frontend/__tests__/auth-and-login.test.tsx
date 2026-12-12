@@ -840,6 +840,7 @@ describe("Tela de Login e Contexto de Autenticação (AuthContext + LoginPage)",
     }
 
     salvarSessaoToken(criarJwtValido(3600));
+    localStorage.setItem("@gestao_refeitorio:total_alertas", "7");
     localStorage.setItem(
       STORAGE_USER_KEY,
       JSON.stringify({ nome: "Admin", email: "a@ifpe.edu.br", perfil: "ADMIN" })
@@ -853,6 +854,17 @@ describe("Tela de Login e Contexto de Autenticação (AuthContext + LoginPage)",
       }
       if (url.includes("/auth/local")) {
         return Promise.resolve(new Response("erro bruto", { status: 500 }));
+      }
+      if (url.includes("/versao")) {
+        return Promise.resolve(new Response(JSON.stringify({ versao: "0.26.0" }), { status: 200 }));
+      }
+      if (url.includes("/produtos")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([{ id: "p1", nome: "Arroz", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 0, quantidadeMinima: 10 }]),
+            { status: 200 }
+          )
+        );
       }
       return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
     });
