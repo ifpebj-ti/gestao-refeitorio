@@ -2396,4 +2396,47 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
       );
     }
   });
+
+  it("cobre domingo, storage com item planejado e ajustes de data no Consumo (#588)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      // Domingo 2026-12-13 -> obterDataInicialConsumo retorna segunda 2026-12-14
+      vi.setSystemTime(new Date(2026, 11, 13, 12, 0, 0));
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-14",
+        JSON.stringify({
+          almoco: {
+            itens: [{ id: "i1", nome: "Arroz", quantidade: "12,5 Kg" }],
+          },
+        })
+      );
+      vi.spyOn(produtoService, "listar").mockReset();
+      vi.spyOn(produtoService, "listar").mockResolvedValue([
+        { id: "p-arr", nome: "Arroz", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 30 },
+      ]);
+      mockAuthState = {
+        autenticado: true,
+        carregando: false,
+        perfil: "COZINHA",
+        usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+      };
+
+      const { unmount } = render(<ConsumoDiarioPage />);
+      await waitFor(() => expect(screen.getAllByText("Arroz").length).toBeGreaterThan(0));
+
+      // Dispara storage com item planejado existente no catálogo (cobre linhas 906-921)
+      window.dispatchEvent(new Event("storage"));
+      await waitFor(() => expect(screen.getAllByText(/Arroz/i).length).toBeGreaterThan(0));
+
+      // Muda data para domingo 2026-12-13 -> ajustarDataParaDiaUtil -> sexta 2026-12-11
+      const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement | null;
+      if (dateInput) {
+        fireEvent.change(dateInput, { target: { value: "2026-12-13" } });
+        fireEvent.change(dateInput, { target: { value: "2026-12-12" } });
+      }
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

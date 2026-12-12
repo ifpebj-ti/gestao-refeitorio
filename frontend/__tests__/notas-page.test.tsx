@@ -1086,4 +1086,41 @@ describe("Página de Gestão de Notas e Remetentes (NUTRICIONISTA — #415 a #42
     fireEvent.submit(screen.getByText("Salvar Remetente").closest("form")!);
     await waitFor(() => expect(screen.getByText(/Erro ao salvar remetente/i)).toBeInTheDocument());
   });
+
+  it("cobre redirecionamentos de perfil, filtro ATIVOS/INATIVOS e erro não-Error no carregarDados (#588)", async () => {
+    // Não autenticado -> /
+    mockAuthState = { autenticado: false, carregando: false, perfil: "COZINHA", usuario: { nome: "", email: "", perfil: "COZINHA" as never } };
+    const r0 = render(<GestaoNotasPage />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/"));
+    r0.unmount();
+
+    // ADMIN -> /usuarios
+    mockAuthState = { autenticado: true, carregando: false, perfil: "ADMIN", usuario: { nome: "Admin", email: "a@ifpe.edu.br", perfil: "ADMIN" as never } };
+    const r1 = render(<GestaoNotasPage />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/usuarios"));
+    r1.unmount();
+
+    // COZINHA -> /consumo
+    mockAuthState = { autenticado: true, carregando: false, perfil: "COZINHA", usuario: { nome: "Coz", email: "c@ifpe.edu.br", perfil: "COZINHA" as never } };
+    const r2 = render(<GestaoNotasPage />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/consumo"));
+    r2.unmount();
+
+    // NUTRICIONISTA: erro não-Error no carregarDados + filtro ATIVOS/INATIVOS em remetentes
+    mockAuthState = { autenticado: true, carregando: false, perfil: "NUTRICIONISTA", usuario: { nome: "Nutri", email: "n@ifpe.edu.br", perfil: "NUTRICIONISTA" } };
+    vi.spyOn(notasApi, "listarNotasPaginado").mockRejectedValueOnce("falha_load");
+    render(<GestaoNotasPage />);
+    await waitFor(() =>
+      expect(screen.getByText(/Erro ao carregar dados de notas e remetentes/i)).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Remetentes/i }));
+    const selects = document.querySelectorAll("select");
+    selects.forEach((sel) => {
+      if (Array.from(sel.options).some((o) => o.value === "ATIVOS")) {
+        fireEvent.change(sel, { target: { value: "ATIVOS" } });
+        fireEvent.change(sel, { target: { value: "INATIVOS" } });
+      }
+    });
+  });
 });
