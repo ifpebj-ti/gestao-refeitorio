@@ -627,6 +627,42 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
         dataValidade: new Date(hoje.getTime() + 25 * 86400000).toISOString().split("T")[0],
         lote: "L-OK",
       } as never,
+      {
+        id: "m6",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 4,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 15,
+        dataValidade: new Date(hoje.getTime() + 2 * 86400000).toISOString().split("T")[0],
+        lote: "L-CRIT",
+      } as never,
+      {
+        id: "m7",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 4,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 15,
+        dataValidade: new Date(hoje.getTime() + 6 * 86400000).toISOString().split("T")[0],
+        lote: "L-ATEN",
+      } as never,
+      {
+        id: "m8",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 4,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 15,
+        dataValidade: new Date(hoje.getTime() + 25 * 86400000).toISOString().split("T")[0],
+        lote: "L-OK2",
+      } as never,
     ]);
 
     render(<CentralAlertasPage />);
@@ -636,9 +672,9 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
     });
 
     const btnsLotes = screen.queryAllByRole("button", { name: /Ver todos os lotes/i });
-    if (btnsLotes.length > 0) {
-      fireEvent.click(btnsLotes[0]);
-    }
+    btnsLotes.forEach((btn) => fireEvent.click(btn));
+    const btnsOcultar = screen.queryAllByRole("button", { name: /Ocultar lotes/i });
+    btnsOcultar.forEach((btn) => fireEvent.click(btn));
 
     fireEvent.click(screen.getAllByRole("button", { name: /Estoque Zerado/i })[0]);
     expect(screen.getAllByText("Arroz Zerado").length).toBeGreaterThan(0);

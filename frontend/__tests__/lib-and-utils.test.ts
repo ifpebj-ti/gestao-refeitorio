@@ -915,5 +915,23 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     );
     expect(parsedMulti.itensSalada.length).toBeGreaterThanOrEqual(3);
     expect(parsedMulti.itens.length).toBeGreaterThanOrEqual(2);
+
+    // validarCardapioSemanal edge cases (#588)
+    const { validarCardapioSemanal } = await import("@/app/cardapio/page");
+    expect(validarCardapioSemanal({ Segunda: {} } as never).valido).toBe(true);
+    expect(
+      validarCardapioSemanal({
+        Segunda: {
+          cafe: { texto: "x".repeat(5000) },
+        },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: {
+          cafe: { itens: [{ id: "1", nome: "Café", quantidade: "muito" }, { id: "2", nome: "  ", quantidade: "" }] },
+        },
+      } as never).valido
+    ).toBe(true);
   });
 });
