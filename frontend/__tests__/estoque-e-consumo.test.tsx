@@ -2439,4 +2439,50 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("cobre consumo com locais carregados no submit e fornecedores duplicados/vazios no estoque (#588)", async () => {
+    vi.spyOn(locaisApi, "listarLocaisArmazenamento")
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "loc-d", nome: "Despensa" }]);
+    vi.spyOn(produtoService, "listar").mockReset();
+    vi.spyOn(produtoService, "listar").mockResolvedValue([
+      { id: "p-arr", nome: "Arroz", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 30 },
+    ]);
+    vi.spyOn(movApi, "registrarSaidaApi").mockResolvedValueOnce({ id: "s-ok" } as never);
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "COZINHA",
+      usuario: { nome: "Coz", email: "coz@ifpe.edu.br", perfil: "COZINHA" as never },
+    };
+
+    const r1 = render(<ConsumoDiarioPage />);
+    await waitFor(() => expect(screen.getAllByPlaceholderText("0").length).toBeGreaterThan(0));
+    fireEvent.change(screen.getAllByPlaceholderText("0")[0], { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: /Registrar Consumo/i }));
+    await waitFor(() => expect(movApi.registrarSaidaApi).toHaveBeenCalled());
+    r1.unmount();
+
+    // Estoque com fornecedores vazios e duplicados (case/acento-insensível)
+    localStorage.setItem(
+      "@gestao_refeitorio:fornecedores_salvos",
+      JSON.stringify(["", "  ", "Fazenda IFPE", "fazenda ifpe"])
+    );
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValue({
+      content: [{ id: "p-arr", nome: "Arroz", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 30 }],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Nutri", email: "n@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+    const r2 = render(<EstoqueGeralPage />);
+    await waitFor(() => expect(screen.getAllByText("Arroz").length).toBeGreaterThan(0));
+    r2.unmount();
+  });
 });

@@ -1123,4 +1123,35 @@ describe("Página de Gestão de Notas e Remetentes (NUTRICIONISTA — #415 a #42
       }
     });
   });
+
+  it("exibe detalhes de nota VALIDADA e nota CANCELADA com decididoPor e justificativa (#588)", async () => {
+    vi.spyOn(notasApi, "buscarNotaPorId")
+      .mockResolvedValueOnce({
+        ...notaDetalheLocalMock,
+        tipo: "EXTERNA",
+        status: "VALIDADA",
+        decididoPor: { id: "u-1", nome: "Nutri Chefe" },
+        responsavelEntrega: "Marcos",
+      } as never)
+      .mockResolvedValueOnce({
+        ...notaDetalheLocalMock,
+        tipo: "EXTERNA",
+        status: "CANCELADA",
+        decididoPor: { id: "u-2", nome: "Nutri Revisor" },
+        justificativaCancelamento: "Duplicada",
+      } as never);
+
+    render(<GestaoNotasPage />);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Ver" }).length).toBeGreaterThan(0));
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver" })[0]);
+    await waitFor(() => expect(screen.getByText(/Validada por/i)).toBeInTheDocument());
+    expect(screen.getByText("Nutri Chefe")).toBeInTheDocument();
+    const btnFechar = screen.queryAllByRole("button").find((b) => b.getAttribute("aria-label") === "Fechar") || screen.queryByRole("button", { name: /Fechar/i });
+    if (btnFechar) fireEvent.click(btnFechar);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver" })[0]);
+    await waitFor(() => expect(screen.getByText(/Cancelada por/i)).toBeInTheDocument());
+    expect(screen.getByText("Duplicada")).toBeInTheDocument();
+  });
 });
