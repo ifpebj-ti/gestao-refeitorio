@@ -1001,6 +1001,27 @@ describe("Telas de Cardápio Semanal e Relatórios (#505)", () => {
       const btnHoje = screen.queryByRole("button", { name: /Hoje/i });
       if (btnHoje) fireEvent.click(btnHoje);
       r3.unmount();
+
+      // Dia útil + irParaHoje em Quarta + mock antigo seg-c1 no localStorage
+      vi.setSystemTime(new Date(2026, 11, 16, 10, 0, 0)); // Quarta
+      localStorage.setItem("cardapio_semanal_ifpe_v2", JSON.stringify({ Segunda: { id: "seg-c1" } }));
+      const diaVazio = {
+        cafe: { pratoPrincipal: "Cuscuz", acompanhamentos: "", saladaSobremesa: "", bebida: "Café", itens: [] },
+        almoco: { pratoPrincipal: "Peixe Assado", acompanhamentos: "Arroz", saladaSobremesa: "", bebida: "", itens: [] },
+        jantar: { pratoPrincipal: "Sopa", acompanhamentos: "", saladaSobremesa: "", bebida: "", itens: [] },
+      };
+      vi.spyOn(cardapioApi, "buscarCardapioSemanal").mockResolvedValueOnce({
+        Segunda: diaVazio,
+        Terça: diaVazio,
+        Quarta: diaVazio,
+        Quinta: diaVazio,
+        Sexta: diaVazio,
+      } as never);
+      const r4 = render(<CardapioSemanalPage />);
+      const btnHoje2 = screen.queryAllByRole("button", { name: /Hoje/i })[0];
+      if (btnHoje2) fireEvent.click(btnHoje2);
+      await waitFor(() => expect(cardapioApi.buscarCardapioSemanal).toHaveBeenCalled());
+      r4.unmount();
     } finally {
       vi.useRealTimers();
     }

@@ -452,4 +452,45 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
       }
     }
   });
+
+  it("cobre conviteEnviado=false e fallbacks de erro não-Error em UsuariosPage (#588)", async () => {
+    vi.spyOn(usuariosApi, "cadastrarUsuario")
+      .mockResolvedValueOnce({
+        id: "u-conv",
+        nome: "Sem Email",
+        email: "sememail@ifpe.edu.br",
+        perfil: "COZINHA",
+        ativo: true,
+        conviteEnviado: false,
+      } as never)
+      .mockRejectedValueOnce("falha_cad");
+    vi.spyOn(usuariosApi, "editarUsuario").mockRejectedValueOnce("falha_edit");
+
+    render(<GestaoUsuariosPage />);
+    await waitFor(() => expect(screen.getByText("Novo Usuário")).toBeInTheDocument());
+
+    // Cadastro LOCAL com conviteEnviado: false
+    fireEvent.click(screen.getByText("Novo Usuário"));
+    fireEvent.change(screen.getByPlaceholderText("Ex: Dra. Juliana Menezes"), { target: { value: "Sem Email" } });
+    fireEvent.change(screen.getByPlaceholderText("exemplo@gmail.com ou @ifpe.edu.br"), { target: { value: "sememail@ifpe.edu.br" } });
+    fireEvent.click(screen.getByText("Senha Local"));
+    fireEvent.submit(screen.getByText("Salvar Usuário").closest("form")!);
+    await waitFor(() =>
+      expect(screen.getByText(/não foi possível enviar o e-mail com a senha inicial/i)).toBeInTheDocument()
+    );
+
+    // Erro não-Error ao cadastrar
+    fireEvent.click(screen.getByText("Novo Usuário"));
+    fireEvent.change(screen.getByPlaceholderText("Ex: Dra. Juliana Menezes"), { target: { value: "Erro Cad" } });
+    fireEvent.change(screen.getByPlaceholderText("exemplo@gmail.com ou @ifpe.edu.br"), { target: { value: "errocad@ifpe.edu.br" } });
+    fireEvent.submit(screen.getByText("Salvar Usuário").closest("form")!);
+    await waitFor(() => expect(screen.getByText(/Erro ao cadastrar usuário/i)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /^Cancelar$/i }));
+
+    // Erro não-Error ao editar
+    const btnEditar = screen.getAllByTitle("Editar usuário")[1];
+    fireEvent.click(btnEditar);
+    fireEvent.submit(screen.getByText("Salvar Alterações").closest("form")!);
+    await waitFor(() => expect(screen.getByText(/Erro ao atualizar usuário/i)).toBeInTheDocument());
+  });
 });

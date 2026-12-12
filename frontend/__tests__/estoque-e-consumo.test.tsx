@@ -2277,4 +2277,59 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
     fireEvent.click(btnCad);
     await waitFor(() => expect(screen.getByText(/Erro ao cadastrar insumo/i)).toBeInTheDocument());
   });
+
+  it("cobre evento storage, conversão Kg↔g / L↔ml e itensSalada/obs no Consumo (#588)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 16, 12, 0, 0)); // Quarta
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-16",
+        JSON.stringify({
+          almoco: {
+            pratoPrincipal: "Bife",
+            itensSalada: [
+              { nome: "Alface", quantidade: "2 Kg" },
+              { nome: "Tomate", quantidade: "" },
+              { nome: "   ", quantidade: "1 Kg" },
+            ],
+            observacoes: "Sem glúten",
+          },
+        })
+      );
+      vi.spyOn(produtoService, "listar").mockReset();
+      vi.spyOn(produtoService, "listar").mockResolvedValue([
+        { id: "p-kg", nome: "Arroz", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "p-lt", nome: "Leite", categoria: "Laticínios", unidadeMedida: "L", saldoTotal: 10 },
+      ]);
+      mockAuthState = {
+        autenticado: true,
+        carregando: false,
+        perfil: "COZINHA",
+        usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+      };
+
+      const { unmount } = render(<ConsumoDiarioPage />);
+      await waitFor(() => expect(screen.getAllByText("Arroz").length).toBeGreaterThan(0));
+
+      // Dispara evento storage para recarregar cardápio e itens
+      window.dispatchEvent(new Event("storage"));
+
+      // Digita 0.5 no Arroz (Kg) e alterna Kg -> g -> Kg; 2 no Leite (L) e alterna L -> ml -> L
+      const inputs = screen.getAllByPlaceholderText("0");
+      if (inputs.length >= 2) {
+        fireEvent.change(inputs[0], { target: { value: "0.5" } });
+        fireEvent.change(inputs[1], { target: { value: "2" } });
+      }
+      const selects = document.querySelectorAll("select");
+      if (selects.length >= 2) {
+        fireEvent.change(selects[0], { target: { value: "g" } });
+        fireEvent.change(selects[0], { target: { value: "Kg" } });
+        fireEvent.change(selects[1], { target: { value: "ml" } });
+        fireEvent.change(selects[1], { target: { value: "L" } });
+      }
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
