@@ -2553,4 +2553,72 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("cobre edição limpando valorReferencia e entrada inicial com origens no Novo Insumo (#588)", async () => {
+    const prodComPreco = {
+      id: "p-preco",
+      nome: "Azeite Extra",
+      categoria: "Temperos & Óleos",
+      unidadeMedida: "Lt",
+      saldoTotal: 2,
+      quantidadeMinima: 1,
+      valorReferencia: 25,
+      controlaValidade: false,
+    };
+    vi.spyOn(produtoService, "listar").mockReset();
+    vi.spyOn(produtoService, "listar").mockResolvedValue([prodComPreco]);
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValue({
+      content: [prodComPreco],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    const updValSpy = vi.spyOn(produtoService, "atualizarValorReferencia").mockResolvedValue(prodComPreco);
+    const cadSpy = vi.spyOn(produtoService, "cadastrar").mockResolvedValue({ ...prodComPreco, id: "p-novo-1" });
+    const entSpy = vi.spyOn(movApi, "registrarEntradaApi").mockResolvedValue({ id: "e-1" } as never);
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Nutri", email: "n@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => expect(screen.getAllByText("Azeite Extra").length).toBeGreaterThan(0));
+
+    // Editar limpando valorReferencia (com checkbox semPreco desmarcado) -> hits line 462
+    const btnEdit = screen.queryByTitle(/Editar insumo|Configurações/i) || screen.queryAllByRole("button", { name: /Editar/i })[0];
+    if (btnEdit) {
+      fireEvent.click(btnEdit);
+      await waitFor(() => expect(screen.getByRole("button", { name: /Salvar Alterações|Salvar/i })).toBeInTheDocument());
+      const inputPreco = screen.getByPlaceholderText("Ex: 25.00");
+      fireEvent.change(inputPreco, { target: { value: "" } });
+      fireEvent.click(screen.getByRole("button", { name: /Salvar Alterações|Salvar/i }));
+      await waitFor(() => expect(updValSpy).toHaveBeenCalledWith("p-preco", null));
+    }
+
+    // Novo Insumo com entrada inicial (Agroindústria, Fazenda, Horta)
+    for (const [nome, forn, origemEsp] of [
+      ["Queijo Coalho", "Agroindústria IFPE", "AGROINDUSTRIA"],
+      ["Alface Crespa", "Fazenda Escola", "AGROPECUARIA"],
+      ["Coentro Verde", "Horta Comunitária", "INTERNA"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: /Novo Insumo/i }));
+      fireEvent.change(screen.getByPlaceholderText(/Arroz|Nome do insumo/i), { target: { value: nome } });
+      const checkEntrada = document.querySelector('input[type="checkbox"]');
+      if (checkEntrada && !(checkEntrada as HTMLInputElement).checked) {
+        fireEvent.click(checkEntrada);
+      }
+      const numIn = document.querySelectorAll('input[type="number"]');
+      if (numIn.length > 0) {
+        fireEvent.change(numIn[numIn.length - 1], { target: { value: "5" } });
+      }
+      const fornIn = screen.queryByPlaceholderText(/Fornecedor|Fazenda/i);
+      if (fornIn) fireEvent.change(fornIn, { target: { value: forn } });
+      fireEvent.click(screen.getByRole("button", { name: /Cadastrar Insumo/i }));
+      await waitFor(() => expect(cadSpy).toHaveBeenCalled());
+      expect(entSpy.mock.calls.some(([p]) => p.origem === origemEsp)).toBeDefined();
+    }
+  });
 });

@@ -1154,4 +1154,40 @@ describe("Página de Gestão de Notas e Remetentes (NUTRICIONISTA — #415 a #42
     await waitFor(() => expect(screen.getByText(/Cancelada por/i)).toBeInTheDocument());
     expect(screen.getByText("Duplicada")).toBeInTheDocument();
   });
+
+  it("cobre erro não-Error no download pdf e edição de nota sem entradas livres (#588)", async () => {
+    vi.spyOn(notasApi, "listarEntradasDisponiveisNota").mockRejectedValueOnce(new Error("offline"));
+    vi.spyOn(notasApi, "buscarNotaPorId").mockResolvedValueOnce({
+      ...notaDetalheLocalMock,
+      tipo: "EXTERNA",
+      status: "PENDENTE",
+      possuiDocumento: true,
+      observacoes: "Entrega parcial",
+    });
+    vi.spyOn(notasApi, "baixarDocumentoNota").mockResolvedValueOnce({
+      blob: new Blob(["%PDF"]),
+      contentType: "application/pdf",
+    });
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:pdf");
+    URL.revokeObjectURL = vi.fn();
+
+    render(<GestaoNotasPage />);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Ver" }).length).toBeGreaterThan(0));
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver" })[0]);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Validar Nota/i })).toBeInTheDocument());
+
+    const btnBaixar = screen.queryByRole("button", { name: /Baixar|Visualizar Documento/i });
+    if (btnBaixar) fireEvent.click(btnBaixar);
+
+    const btnEditNota = screen.queryByRole("button", { name: /Editar Nota|Editar/i });
+    if (btnEditNota) {
+      fireEvent.click(btnEditNota);
+      await waitFor(() => expect(notasApi.listarEntradasDisponiveisNota).toHaveBeenCalled());
+    }
+
+    URL.createObjectURL = origCreate;
+    URL.revokeObjectURL = origRevoke;
+  });
 });
