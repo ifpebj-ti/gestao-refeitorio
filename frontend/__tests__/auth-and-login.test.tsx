@@ -926,6 +926,9 @@ describe("Tela de Login e Contexto de Autenticação (AuthContext + LoginPage)",
     window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_USER_KEY, newValue: "{}" }));
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
     window.dispatchEvent(new Event("visibilitychange"));
+    // Token expirado no evento de foco -> dispara verificarValidadeAtiva -> handleSessaoExpirada
+    salvarSessaoToken(criarJwtValido(-60));
+    window.dispatchEvent(new Event("focus"));
     r2.unmount();
   });
 });

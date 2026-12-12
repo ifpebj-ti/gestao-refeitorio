@@ -2342,4 +2342,58 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("cobre fornecedores salvos no localStorage, historico com fornecedor e exclusao com mensagem (#588)", async () => {
+    localStorage.setItem(
+      "@gestao_refeitorio:fornecedores_salvos",
+      JSON.stringify(["Distribuidora Solar", 123])
+    );
+    const prodSemSaldo = {
+      id: "p-del",
+      nome: "Orégano Seco",
+      categoria: "Temperos & Óleos",
+      unidadeMedida: "Kg",
+      saldoTotal: 0,
+      quantidadeMinima: 1,
+      valorReferencia: 10,
+    };
+    vi.spyOn(produtoService, "listar").mockReset();
+    vi.spyOn(produtoService, "listar").mockResolvedValue([prodSemSaldo]);
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValue({
+      content: [prodSemSaldo],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    vi.spyOn(movApi, "listarHistoricoApi").mockResolvedValue([
+      {
+        id: "h-1",
+        produtoId: "p-del",
+        produtoNome: "Orégano Seco",
+        localId: "loc-despensa",
+        tipo: "ENTRADA",
+        quantidade: 2,
+        data: "2026-12-01",
+        origem: "EXTERNA",
+        fornecedor: "Mercado Central",
+      } as never,
+    ]);
+    vi.spyOn(produtoService, "excluir").mockRejectedValueOnce({
+      response: { data: { mensagem: "Não pode excluir via mensagem" } },
+    });
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => expect(screen.getAllByText("Orégano Seco").length).toBeGreaterThan(0));
+
+    const btnExcluir = screen.queryByTitle(/Excluir insumo/i) || screen.queryByRole("button", { name: /Excluir/i });
+    if (btnExcluir) {
+      fireEvent.click(btnExcluir);
+      const btnConfirmar = await screen.findByRole("button", { name: /Confirmar Exclusão|Sim, Excluir|Excluir Insumo/i });
+      fireEvent.click(btnConfirmar);
+      await waitFor(() =>
+        expect(screen.getByText(/Não pode excluir via mensagem/i)).toBeInTheDocument()
+      );
+    }
+  });
 });

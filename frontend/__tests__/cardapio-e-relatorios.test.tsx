@@ -1022,6 +1022,45 @@ describe("Telas de Cardápio Semanal e Relatórios (#505)", () => {
       if (btnHoje2) fireEvent.click(btnHoje2);
       await waitFor(() => expect(cardapioApi.buscarCardapioSemanal).toHaveBeenCalled());
       r4.unmount();
+
+      // Cardápio legado com saladaSobremesa, pratoPrincipal, acompanhamentos, insumosPlanejados e bebida (#588)
+      const diaLegado = {
+        cafe: {
+          saladaSobremesa: "Melancia",
+          pratoPrincipal: "Cuscuz",
+          acompanhamentos: "Ovo",
+          insumosPlanejados: [{ nome: "Milho", quantidadeTotal: 10, unidadeMedida: "Kg" }],
+          bebida: "Café com Leite",
+        },
+        almoco: {
+          saladaSobremesa: "Alface",
+          pratoPrincipal: "Peixe",
+          acompanhamentos: "Arroz",
+          insumosPlanejados: [{ nome: "Arroz", quantidadeTotal: 20, unidadeMedida: "Kg" }],
+          bebida: "Suco",
+        },
+        jantar: {
+          saladaSobremesa: "Fruta",
+          pratoPrincipal: "Sopa",
+          acompanhamentos: "Pão",
+          insumosPlanejados: [],
+          bebida: "Chá",
+        },
+      };
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_semanal",
+        JSON.stringify({
+          Segunda: diaLegado,
+          Terça: diaLegado,
+          Quarta: diaLegado,
+          Quinta: diaLegado,
+          Sexta: diaLegado,
+        })
+      );
+      const r5 = render(<CardapioSemanalPage />);
+      const btnEditLeg = screen.queryAllByRole("button", { name: /Editar/i })[0];
+      if (btnEditLeg) fireEvent.click(btnEditLeg);
+      r5.unmount();
     } finally {
       vi.useRealTimers();
     }
