@@ -323,5 +323,49 @@ describe("Componente CardapioCard", () => {
     );
     expect(screen.getByText(/Nutri Pedro/i)).toBeInTheDocument();
   });
+
+  it("cobre texto livre, itens/itensSalada mistos e descrição com bullet no CardapioCard (#588)", () => {
+    const { rerender } = render(
+      <CardapioCard
+        refeicao="Almoço"
+        descricao=""
+        dadosRefeicao={{
+          texto: "- Arroz Branco (10 Kg)\n• Feijão Preto\n- \n",
+        }}
+      />
+    );
+    expect(screen.getByText(/Arroz Branco/i)).toBeInTheDocument();
+    expect(screen.getByText(/Feijão Preto/i)).toBeInTheDocument();
+
+    rerender(
+      <CardapioCard
+        refeicao="Almoço"
+        descricao=""
+        dadosRefeicao={{
+          itens: [
+            { id: "i1", nome: "Frango", quantidade: "20 Kg" },
+            { id: "i2", nome: "Farofa", quantidade: "" },
+            { id: "i3", nome: "   ", quantidade: "1 Kg" },
+          ],
+          itensSalada: [
+            { id: "s1", nome: "Salada Tropical", quantidade: "5 Kg" },
+            { id: "s2", nome: "Alface", quantidade: "" },
+            { id: "s3", nome: "  ", quantidade: "" },
+          ],
+        }}
+      />
+    );
+    expect(screen.getByText(/Salada Tropical/i)).toBeInTheDocument();
+    expect(screen.getByText(/Salada: Alface/i)).toBeInTheDocument();
+
+    rerender(
+      <CardapioCard
+        refeicao="Jantar"
+        descricao="Sopa de Legumes (15 L) • Pão Francês"
+      />
+    );
+    expect(screen.getByText(/Sopa de Legumes/i)).toBeInTheDocument();
+    expect(screen.getByText(/Pão Francês/i)).toBeInTheDocument();
+  });
 });
 

@@ -892,5 +892,41 @@ describe("Tela de Login e Contexto de Autenticação (AuthContext + LoginPage)",
 
     fireEvent.click(screen.getByText("O"));
   });
+
+  it("cobre restauração sem perfil salvo, token expirado no foco e erro em /auth/me (#588)", async () => {
+    const mockFetch = vi.spyOn(global, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ message: "Unauthorized" }), { status: 401 })
+    );
+    localStorage.clear();
+    localStorage.setItem(
+      STORAGE_USER_KEY,
+      JSON.stringify({ nome: "User", email: "u@ifpe.edu.br", perfil: "COZINHA" })
+    );
+    // Sem STORAGE_PERFIL_KEY + sem token -> dispara /auth/me -> 401 -> limpa sessão
+    const r1 = render(
+      <AuthProvider>
+        <span>ok</span>
+      </AuthProvider>
+    );
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+    r1.unmount();
+
+    // Token válido sem STORAGE_PERFIL_KEY + depois storage com valor não-nulo
+    salvarSessaoToken(criarJwtValido(3600));
+    localStorage.setItem(
+      STORAGE_USER_KEY,
+      JSON.stringify({ nome: "User2", email: "u2@ifpe.edu.br", perfil: "NUTRICIONISTA" })
+    );
+    localStorage.removeItem(STORAGE_PERFIL_KEY);
+    const r2 = render(
+      <AuthProvider>
+        <span>ok2</span>
+      </AuthProvider>
+    );
+    window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_USER_KEY, newValue: "{}" }));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    window.dispatchEvent(new Event("visibilitychange"));
+    r2.unmount();
+  });
 });
 
