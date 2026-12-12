@@ -2030,4 +2030,106 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("edita insumo com unidade customizada, sem preço, controle de validade e erro de API (#588)", async () => {
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValue({
+      content: [
+        {
+          id: "p-custom",
+          nome: "Molho Especial",
+          categoria: "Especificações & Condimentos",
+          unidadeMedida: "Galão",
+          quantidadeMinima: 2,
+          valorReferencia: 15.5,
+          controlaValidade: false,
+          saldoTotal: 4,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    vi.spyOn(produtoService, "listar").mockResolvedValue([
+      {
+        id: "p-custom",
+        nome: "Molho Especial",
+        categoria: "Especificações & Condimentos",
+        unidadeMedida: "Galão",
+        quantidadeMinima: 2,
+        valorReferencia: 15.5,
+        controlaValidade: false,
+        saldoTotal: 4,
+      },
+    ]);
+    vi.spyOn(produtoService, "atualizarUnidadeMedida").mockResolvedValue({
+      id: "p-custom",
+      nome: "Molho Especial",
+      categoria: "Especificações & Condimentos",
+      unidadeMedida: "Balde",
+      saldoTotal: 4,
+    });
+    vi.spyOn(produtoService, "atualizarQuantidadeMinima").mockResolvedValue({
+      id: "p-custom",
+      nome: "Molho Especial",
+      categoria: "Especificações & Condimentos",
+      unidadeMedida: "Balde",
+      quantidadeMinima: 3,
+      saldoTotal: 4,
+    });
+    vi.spyOn(produtoService, "atualizarValorReferencia").mockResolvedValue({
+      id: "p-custom",
+      nome: "Molho Especial",
+      categoria: "Especificações & Condimentos",
+      unidadeMedida: "Balde",
+      saldoTotal: 4,
+    });
+    vi.spyOn(produtoService, "atualizarControleValidade").mockResolvedValue({
+      id: "p-custom",
+      nome: "Molho Especial",
+      categoria: "Especificações & Condimentos",
+      unidadeMedida: "Balde",
+      controlaValidade: true,
+      saldoTotal: 4,
+    });
+
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Molho Especial").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Editar/i })[0]);
+    const inputUndCustom = screen.getByDisplayValue("Galão");
+    fireEvent.change(inputUndCustom, { target: { value: "Balde" } });
+
+    const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+    checkboxes.forEach((cb) => fireEvent.click(cb));
+
+    const form = inputUndCustom.closest("form")!;
+    fireEvent.submit(form);
+
+    await waitFor(() => {
+      expect(produtoService.atualizarUnidadeMedida).toHaveBeenCalledWith("p-custom", "Balde");
+      expect(produtoService.atualizarValorReferencia).toHaveBeenCalledWith("p-custom", null);
+    });
+
+    // Agora testa erro da API ao salvar edição
+    vi.spyOn(produtoService, "atualizarQuantidadeMinima").mockRejectedValueOnce(
+      new Error("Erro 500 edição")
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: /Editar/i })[0]);
+    const inputQtdMin = screen.getByDisplayValue("2");
+    fireEvent.change(inputQtdMin, { target: { value: "5" } });
+    fireEvent.submit(inputQtdMin.closest("form")!);
+    await waitFor(() => {
+      expect(screen.getByText(/Erro 500 edição/i)).toBeInTheDocument();
+    });
+  });
 });

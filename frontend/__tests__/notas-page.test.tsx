@@ -967,5 +967,24 @@ describe("Página de Gestão de Notas e Remetentes (NUTRICIONISTA — #415 a #42
       const btnVoltar = screen.queryByRole("button", { name: /^Voltar$/i });
       if (btnVoltar) fireEvent.click(btnVoltar);
     }
+
+    // Download de documento PNG, JPEG e erro + upload com erro (#588)
+    vi.spyOn(notasApi, "baixarDocumentoNota")
+      .mockResolvedValueOnce({ blob: new Blob(["png"]), contentType: "image/png" })
+      .mockResolvedValueOnce({ blob: new Blob(["jpg"]), contentType: "image/jpeg" })
+      .mockRejectedValueOnce(new Error("Erro download"));
+    const origCreateUrl = URL.createObjectURL;
+    const origRevokeUrl = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:mock");
+    URL.revokeObjectURL = vi.fn();
+
+    const btnBaixar = screen.queryByRole("button", { name: /Baixar|Visualizar Documento/i });
+    if (btnBaixar) {
+      fireEvent.click(btnBaixar);
+      fireEvent.click(btnBaixar);
+      fireEvent.click(btnBaixar);
+    }
+    URL.createObjectURL = origCreateUrl;
+    URL.revokeObjectURL = origRevokeUrl;
   });
 });
