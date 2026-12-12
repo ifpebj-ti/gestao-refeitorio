@@ -544,9 +544,13 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
 
   it("exibe estado vazio e consumo lançado pela cozinha na visão de NUTRICIONISTA, além de cardápio legado e badges FEFO", async () => {
     const hoje = new Date();
-    const yyyy = hoje.getFullYear();
-    const mm = String(hoje.getMonth() + 1).padStart(2, "0");
-    const dd = String(hoje.getDate()).padStart(2, "0");
+    const diaSem = hoje.getDay();
+    const ajuste = diaSem === 6 ? 2 : diaSem === 0 ? 1 : 0;
+    const dataUtil = new Date(hoje);
+    dataUtil.setDate(hoje.getDate() + ajuste);
+    const yyyy = dataUtil.getFullYear();
+    const mm = String(dataUtil.getMonth() + 1).padStart(2, "0");
+    const dd = String(dataUtil.getDate()).padStart(2, "0");
     const dataIso = `${yyyy}-${mm}-${dd}`;
 
     // 1. Estado vazio na visão de Nutricionista
@@ -610,6 +614,7 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
   });
 
   it("trata erro da API ao registrar consumo na visão de COZINHA e valida excesso de saldo", async () => {
+    localStorage.clear();
     mockAuthState = {
       autenticado: true,
       carregando: false,
@@ -623,6 +628,9 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
     });
 
     // Preencher quantidade acima do saldo (saldo = 50)
+    await waitFor(() => {
+      expect(screen.getAllByPlaceholderText("0").length).toBeGreaterThan(0);
+    });
     const inputArroz = screen.getAllByPlaceholderText("0")[0];
     fireEvent.change(inputArroz, { target: { value: "999" } });
     await waitFor(() => {
@@ -990,7 +998,11 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
 
     // 2. Catálogo populado com cardápio planejado e filtro Ocultar sem estoque
     const hoje = new Date();
-    const dataIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+    const diaSem = hoje.getDay();
+    const ajuste = diaSem === 6 ? 2 : diaSem === 0 ? 1 : 0;
+    const dataUtil = new Date(hoje);
+    dataUtil.setDate(hoje.getDate() + ajuste);
+    const dataIso = `${dataUtil.getFullYear()}-${String(dataUtil.getMonth() + 1).padStart(2, "0")}-${String(dataUtil.getDate()).padStart(2, "0")}`;
     localStorage.setItem(
       `@gestao_refeitorio:cardapio_data_${dataIso}`,
       JSON.stringify({
@@ -1056,7 +1068,11 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
 
   it("exibe snapshot de cardápio e badges de validade na visão NUTRICIONISTA do ConsumoDiarioPage", async () => {
     const hoje = new Date();
-    const dataIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+    const diaSem = hoje.getDay();
+    const ajuste = diaSem === 6 ? 2 : diaSem === 0 ? 1 : 0;
+    const dataUtil = new Date(hoje);
+    dataUtil.setDate(hoje.getDate() + ajuste);
+    const dataIso = `${dataUtil.getFullYear()}-${String(dataUtil.getMonth() + 1).padStart(2, "0")}-${String(dataUtil.getDate()).padStart(2, "0")}`;
 
     localStorage.setItem(
       `@gestao_refeitorio:consumo_${dataIso}_Almoço`,
@@ -1132,7 +1148,8 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
     // 1. ConsumoDiarioPage com fallback de cardápio semanal (@gestao_refeitorio:cardapio_semanal)
     const dias = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
     const hoje = new Date();
-    const diaNome = dias[hoje.getDay()];
+    const diaSem = hoje.getDay();
+    const diaNome = diaSem === 6 || diaSem === 0 ? "Segunda" : dias[diaSem];
     const semanalMock = {
       [diaNome]: {
         cafe: { texto: "Cuscuz com Leite" },
@@ -1446,7 +1463,11 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
 
   it("exibe seção Planejados no Cardápio separada de Outros Insumos na COZINHA e registra baixa convertida", async () => {
     const hoje = new Date();
-    const dataIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+    const diaSem = hoje.getDay();
+    const ajuste = diaSem === 6 ? 2 : diaSem === 0 ? 1 : 0;
+    const dataUtil = new Date(hoje);
+    dataUtil.setDate(hoje.getDate() + ajuste);
+    const dataIso = `${dataUtil.getFullYear()}-${String(dataUtil.getMonth() + 1).padStart(2, "0")}-${String(dataUtil.getDate()).padStart(2, "0")}`;
     localStorage.setItem(
       `@gestao_refeitorio:cardapio_data_${dataIso}`,
       JSON.stringify({
@@ -1794,5 +1815,98 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("busca sem acento no catálogo completo, sugere fornecedor salvo em dropdown e aceita quantidade inteira 10", async () => {
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValueOnce({
+      content: [
+        {
+          id: "prod-p1",
+          nome: "Arroz Parboilizado",
+          categoria: "Grãos & Cereais",
+          unidadeMedida: "Kg",
+          quantidadeMinima: 10,
+          saldoTotal: 20,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 2,
+      totalPages: 2,
+    });
+    vi.spyOn(produtoService, "listar").mockResolvedValueOnce([
+      {
+        id: "prod-p1",
+        nome: "Arroz Parboilizado",
+        categoria: "Grãos & Cereais",
+        unidadeMedida: "Kg",
+        quantidadeMinima: 10,
+        saldoTotal: 20,
+      },
+      {
+        id: "prod-p2",
+        nome: "Hambúrguer Bovino",
+        categoria: "Proteínas & Frios",
+        unidadeMedida: "Und",
+        quantidadeMinima: 5,
+        saldoTotal: 10,
+      },
+    ]);
+
+    localStorage.setItem(
+      "@gestao_refeitorio:fornecedores_salvos",
+      JSON.stringify(["Agroindústria IFPE"])
+    );
+
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    // Busca sem acento encontra item de outra página
+    const inputBusca = screen.getByPlaceholderText("Buscar insumo...");
+    fireEvent.change(inputBusca, { target: { value: "hamburguer" } });
+    await waitFor(() => {
+      expect(screen.getAllByText("Hambúrguer Bovino").length).toBeGreaterThan(0);
+    });
+
+    // Dropdown customizado de fornecedor em Registrar Entrada e step="any"
+    fireEvent.click(screen.getByRole("button", { name: /Registrar Entrada/i }));
+    const inputForn = screen.getByPlaceholderText(/Digite quem forneceu ou o setor/i);
+    fireEvent.focus(inputForn);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Agroindústria IFPE" })).toBeInTheDocument();
+    });
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Agroindústria IFPE" }));
+    expect(inputForn).toHaveValue("Agroindústria IFPE");
+
+    const qtdInput = screen.getByPlaceholderText("Ex.: 30");
+    expect(qtdInput).toHaveAttribute("step", "any");
+
+    // Filtro sem resultados no dropdown e onBlur
+    fireEvent.change(inputForn, { target: { value: "FornecedorInexistenteXYZ" } });
+    fireEvent.blur(inputForn);
+
+    // Fallback de catalogoCompleto quando listar() retorna vazio e quando falha
+    vi.spyOn(produtoService, "listar").mockResolvedValueOnce([]);
+    fireEvent.click(screen.getByRole("button", { name: /Inventário/i }));
+    vi.spyOn(produtoService, "listar").mockRejectedValueOnce(new Error("Falha listar"));
+    fireEvent.click(screen.getByRole("button", { name: /Novo Insumo/i }));
+    const inputFornNovo = screen.getByPlaceholderText(/Digite quem forneceu ou setor/i);
+    fireEvent.focus(inputFornNovo);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Agroindústria IFPE" })).toBeInTheDocument();
+    });
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Agroindústria IFPE" }));
+    expect(inputFornNovo).toHaveValue("Agroindústria IFPE");
+    fireEvent.change(inputFornNovo, { target: { value: "FornecedorNovoXYZ" } });
+    fireEvent.blur(inputFornNovo);
   });
 });
