@@ -953,6 +953,12 @@ describe("Tela de Login e Contexto de Autenticação (AuthContext + LoginPage)",
     await waitFor(() =>
       expect(screen.getByText(/Nenhuma credencial retornada pelo Google/i)).toBeInTheDocument()
     );
+    const fGoogle = vi.spyOn(global, "fetch").mockRejectedValueOnce("erro_nao_error");
+    fireEvent.click(screen.getByText("Simular Google Sucesso"));
+    await waitFor(() =>
+      expect(screen.getByText(/E-mail não autorizado ou inativo no sistema/i)).toBeInTheDocument()
+    );
+    fGoogle.mockRestore();
   });
 
   it("carrega contagem global de alertas via produtoService no AuthContext (#588)", async () => {

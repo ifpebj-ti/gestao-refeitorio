@@ -1017,5 +1017,29 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     expect((await notasLib.listarNotas({ tipo: "LOCAL" })).some((n) => n.id === "n-edge")).toBe(false);
     fNotas.mockRestore();
     limparSessaoLocal();
+
+    // paginacao, alertasCount (>7d), usuarios e remetentes residuais (#588)
+    expect(normalizarPagina({ content: [], page: 2, size: 10 } as never).content).toEqual([]);
+    expect(normalizarPagina({ content: [{ id: 1 }] } as never, 0, 10).totalPages).toBe(1);
+    const futureIso = new Date(Date.now() + 20 * 86400000).toISOString().split("T")[0];
+    expect(
+      calcAlert(
+        [{ id: "p-ok", nome: "Arroz", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 100, quantidadeMinima: 5 }],
+        [{ id: "m-ok", produtoId: "p-ok", localId: "l1", tipo: "ENTRADA", quantidade: 100, data: "2026-01-01", origem: "EXTERNA", valor: 100, dataValidade: futureIso }]
+      )
+    ).toBe(0);
+    expect(
+      validarCardapioSemanal({
+        Segunda: {
+          cafe: {
+            itensSalada: [
+              { id: "s1", nome: "Alface", quantidade: "2 Kg" },
+              { id: "s2", nome: "Tomate", quantidade: "1 Kg" },
+            ],
+            itens: [{ id: "i1", nome: "Cuscuz", quantidade: "5,5 Kg" }],
+          },
+        },
+      } as never).valido
+    ).toBe(true);
   });
 });

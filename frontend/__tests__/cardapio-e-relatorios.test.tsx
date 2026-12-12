@@ -1082,16 +1082,20 @@ describe("Telas de Cardápio Semanal e Relatórios (#505)", () => {
     // Fallbacks de erro não-Error na exportação PDF/Excel e totalGasto === 0 (#588)
     vi.spyOn(relatoriosApi, "exportarRelatorioPdf").mockRejectedValueOnce("pdf_err");
     vi.spyOn(relatoriosApi, "exportarRelatorioExcel").mockRejectedValueOnce("xls_err");
-    vi.spyOn(relatoriosApi, "buscarRelatorioMensal").mockResolvedValueOnce([
+    vi.spyOn(relatoriosApi, "buscarRelatorioMensal").mockResolvedValue([
       {
         produtoId: "pz",
-        produtoNome: "Item Genérico",
+        produtoNome: "Produto Desconhecido XYZ",
         quantidadeEntradas: 0,
         quantidadeSaidas: 0,
         valorEntradas: 0,
         saldoAtual: 0,
       } as never,
     ]);
+    const rZero = render(<RelatoriosPage />);
+    await waitFor(() => expect(relatoriosApi.buscarRelatorioMensal).toHaveBeenCalled());
+    rZero.unmount();
+
     fireEvent.click(screen.getAllByRole("button", { name: /PDF/i })[0]);
     await waitFor(() => expect(screen.getByText(/Erro ao exportar PDF/i)).toBeInTheDocument());
     fireEvent.click(screen.getAllByRole("button", { name: /Excel/i })[0]);

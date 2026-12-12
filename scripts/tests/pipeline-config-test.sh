@@ -113,9 +113,10 @@ assert_file_contains "$ci" "name: backend-coverage-report"
 assert_file_contains "$ci" "node-version: 24"
 assert_file_contains "$frontend_package" '"test:coverage": "vitest run --coverage"'
 assert_file_contains "$frontend_vitest" '"json-summary"'
-assert_file_contains "$frontend_vitest" "lines: 70"
-assert_file_contains "$frontend_vitest" "statements: 70"
-assert_file_contains "$frontend_vitest" "functions: 70"
+assert_file_contains "$frontend_vitest" "lines: 90"
+assert_file_contains "$frontend_vitest" "statements: 85"
+assert_file_contains "$frontend_vitest" "functions: 85"
+assert_file_contains "$frontend_vitest" "branches: 90"
 assert_file_contains "$backend_pom" "<artifactId>jacoco-maven-plugin</artifactId>"
 assert_file_contains "$backend_pom" "<minimum>0.70</minimum>"
 
