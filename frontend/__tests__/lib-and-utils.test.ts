@@ -829,4 +829,43 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
     expect(converterConsumo(1, "l", "ml")).toBe(1000);
     expect(converterConsumo(3, "", "")).toBe(3);
   });
+
+  it("cobre branches residuais de unidades, authSession, produtos e notas (#588)", async () => {
+    // lib/unidades.ts
+    expect(obterUnidadesDisponiveis("")).toEqual(["Kg", "g"]);
+    expect(obterUnidadesDisponiveis("Bandeja")).toEqual(["Bandeja", "Und", "Kg", "g"]);
+    expect(converterParaUnidadeBase(5, "", "")).toBe(5);
+
+    // lib/authSession.ts
+    document.cookie = "XSRF-TOKEN=";
+    expect(obterCsrfToken()).toBeNull();
+    limparSessaoLocal();
+    const { AUTH_SESSION_COOKIE } = await import("@/lib/authSession");
+    document.cookie = `${AUTH_SESSION_COOKIE}=1; path=/`;
+    expect(possuiSessaoAtiva()).toBe(true);
+    document.cookie = `${AUTH_SESSION_COOKIE}=; max-age=0; path=/`;
+
+    // lib/produtos.ts
+    const { validarDadosProduto, produtoService: prodSvc } = await import("@/lib/produtos");
+    expect(() => validarDadosProduto({ nome: "   " })).toThrow(/obrigatório/i);
+    expect(() => validarDadosProduto({ unidadeMedida: "   " })).toThrow(/obrigatória/i);
+    const { api: apiClient } = await import("@/lib/api");
+    const getSpy = vi.spyOn(apiClient, "get").mockResolvedValueOnce({ data: [] });
+    await prodSvc.listarPaginado({ page: 1, size: 10, sort: "nome,asc", categoria: "Laticínios" });
+    expect(getSpy).toHaveBeenCalledWith("/produtos", {
+      params: { page: 1, size: 10, sort: "nome,asc", categoria: "Laticínios" },
+    });
+    getSpy.mockRestore();
+
+    // lib/alertasCount.ts
+    const { calcularTotalAlertas } = await import("@/lib/alertasCount");
+    expect(calcularTotalAlertas([], [])).toBe(0);
+    const hojeIso = new Date().toISOString().split("T")[0];
+    expect(
+      calcularTotalAlertas(
+        [{ id: "pa", nome: "Leite", categoria: "Laticínios", unidadeMedida: "L", saldoTotal: 5, quantidadeMinima: 10 }],
+        [{ id: "ma", produtoId: "pa", localId: "l1", tipo: "ENTRADA", quantidade: 5, data: hojeIso, origem: "EXTERNA", valor: 10, dataValidade: "2020-01-01" }]
+      )
+    ).toBeGreaterThan(0);
+  });
 });
