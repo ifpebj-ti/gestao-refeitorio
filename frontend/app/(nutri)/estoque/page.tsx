@@ -781,10 +781,12 @@ export default function EstoqueGeralPage() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const removerFoto = () => {
+  const removerFoto = (limparErro = true) => {
     setFotoMercadoria(null);
     setArquivoFotoReal(null);
-    setErroFotoMercadoria(null);
+    if (limparErro) {
+      setErroFotoMercadoria(null);
+    }
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -844,19 +846,6 @@ export default function EstoqueGeralPage() {
     const valorTotal = Number((qtdConvertida * precoUnitario).toFixed(2)) || 0.01;
 
     const hojeIso = new Date().toISOString().split("T")[0];
-
-    if (arquivoFotoReal) {
-      const MAX_SIZE = 5 * 1024 * 1024;
-      const tiposPermitidos = ["image/jpeg", "image/png"];
-      const extensoesPermitidas = [".jpg", ".jpeg", ".png"];
-      const nomeMinusculo = arquivoFotoReal.name.toLowerCase();
-      const extensaoValida = extensoesPermitidas.some((ext) => nomeMinusculo.endsWith(ext));
-
-      if (arquivoFotoReal.size > MAX_SIZE || !tiposPermitidos.includes(arquivoFotoReal.type) || !extensaoValida) {
-        setErroEntrada("A foto anexada excede o limite de 5 MB ou não é uma imagem JPEG/PNG válida.");
-        return;
-      }
-    }
 
     try {
       setSalvandoEntrada(true);
@@ -1473,7 +1462,7 @@ export default function EstoqueGeralPage() {
                         </div>
                         <button
                           type="button"
-                          onClick={removerFoto}
+                          onClick={() => removerFoto()}
                           className="text-slate-400 hover:text-slate-700 underline text-[11px] cursor-pointer ml-2 shrink-0"
                         >
                           Remover
@@ -1503,7 +1492,7 @@ export default function EstoqueGeralPage() {
                                 setErroFotoMercadoria(
                                   "Formato inválido! Envie apenas fotos nos formatos .jpg, .jpeg ou .png."
                                 );
-                                removerFoto();
+                                removerFoto(false);
                                 return;
                               }
 
@@ -1512,7 +1501,7 @@ export default function EstoqueGeralPage() {
                                 setErroFotoMercadoria(
                                   "Arquivo muito grande! O tamanho máximo permitido para a foto é de 5 MB."
                                 );
-                                removerFoto();
+                                removerFoto(false);
                                 return;
                               }
 
