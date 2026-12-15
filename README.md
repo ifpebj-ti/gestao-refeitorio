@@ -7,6 +7,8 @@
 [![Licença](https://img.shields.io/github/license/ifpebj-ti/gestao-refeitorio)](LICENSE)
 [![Coverage lines](https://raw.githubusercontent.com/ifpebj-ti/gestao-refeitorio/coverage-badges/coverage-lines.svg)](docs/TESTES.md)
 [![Coverage branches](https://raw.githubusercontent.com/ifpebj-ti/gestao-refeitorio/coverage-badges/coverage-branches.svg)](docs/TESTES.md)
+[![Maintainability: Excellent](https://img.shields.io/badge/Maintainability-Excellent-brightgreen)](docs/QUALIDADE_CODIGO.md)
+[![Reliability: Excellent](https://img.shields.io/badge/Reliability-Excellent-brightgreen)](docs/QUALIDADE_CODIGO.md)
 ![Java 21](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4-6DB33F)
 ![Next.js 16](https://img.shields.io/badge/Next.js-16-black)
@@ -304,6 +306,7 @@ Os detalhes estão em [docs/CI_CD.md](docs/CI_CD.md). O histórico de versões e
 - [docs/Guia-de-Testes-de-Usuario.md](docs/Guia-de-Testes-de-Usuario.md): roteiro e cenários de validação funcional com usuários.
 - [GUIA_EXECUCAO.md](GUIA_EXECUCAO.md): execução, configuração, testes e solução de problemas.
 - [docs/CI_CD.md](docs/CI_CD.md): esteira, releases, deploy e rollback.
+- [docs/QUALIDADE_CODIGO.md](docs/QUALIDADE_CODIGO.md): evidência das notas de Maintainability e Reliability do GitHub Code Quality.
 - [docs/TESTES.md](docs/TESTES.md): testes automatizados, relatório de cobertura (JaCoCo) e gate de 90% de linhas e 95% de branches no backend.
 - [docs/TESTES_CARGA.md](docs/TESTES_CARGA.md): testes de carga com k6, resultados e análise de desempenho.
 - [docs/MODELAGEM_DADOS.md](docs/MODELAGEM_DADOS.md): modelo de dados.

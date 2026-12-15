@@ -80,6 +80,9 @@ jobs:
       - name: Test coverage badge generation
         run: bash scripts/tests/coverage-badges-test.sh
 
+      - name: Test code quality evidence generation
+        run: bash scripts/tests/code-quality-report-test.sh
+
       - name: Test cross-workflow approval
         run: bash scripts/tests/workflow-wait-test.sh
 
