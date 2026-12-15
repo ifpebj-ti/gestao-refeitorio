@@ -118,7 +118,8 @@ assert_file_contains "$frontend_vitest" "statements: 85"
 assert_file_contains "$frontend_vitest" "functions: 85"
 assert_file_contains "$frontend_vitest" "branches: 90"
 assert_file_contains "$backend_pom" "<artifactId>jacoco-maven-plugin</artifactId>"
-assert_file_contains "$backend_pom" "<minimum>0.70</minimum>"
+assert_file_contains "$backend_pom" "<jacoco.minimo.linhas>0.90</jacoco.minimo.linhas>"
+assert_file_contains "$backend_pom" '<minimum>${jacoco.minimo.linhas}</minimum>'
 
 assert_file_contains "$ci" "Generate consolidated line and branch badges"
 assert_file_contains "$ci" "Publish badges atomically"
