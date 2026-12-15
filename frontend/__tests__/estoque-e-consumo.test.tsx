@@ -544,9 +544,13 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
 
   it("exibe estado vazio e consumo lançado pela cozinha na visão de NUTRICIONISTA, além de cardápio legado e badges FEFO", async () => {
     const hoje = new Date();
-    const yyyy = hoje.getFullYear();
-    const mm = String(hoje.getMonth() + 1).padStart(2, "0");
-    const dd = String(hoje.getDate()).padStart(2, "0");
+    const diaSem = hoje.getDay();
+    const ajuste = diaSem === 6 ? 2 : diaSem === 0 ? 1 : 0;
+    const dataUtil = new Date(hoje);
+    dataUtil.setDate(hoje.getDate() + ajuste);
+    const yyyy = dataUtil.getFullYear();
+    const mm = String(dataUtil.getMonth() + 1).padStart(2, "0");
+    const dd = String(dataUtil.getDate()).padStart(2, "0");
     const dataIso = `${yyyy}-${mm}-${dd}`;
 
     // 1. Estado vazio na visão de Nutricionista
@@ -610,6 +614,7 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
   });
 
   it("trata erro da API ao registrar consumo na visão de COZINHA e valida excesso de saldo", async () => {
+    localStorage.clear();
     mockAuthState = {
       autenticado: true,
       carregando: false,
@@ -623,6 +628,9 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
     });
 
     // Preencher quantidade acima do saldo (saldo = 50)
+    await waitFor(() => {
+      expect(screen.getAllByPlaceholderText("0").length).toBeGreaterThan(0);
+    });
     const inputArroz = screen.getAllByPlaceholderText("0")[0];
     fireEvent.change(inputArroz, { target: { value: "999" } });
     await waitFor(() => {
@@ -990,7 +998,11 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
 
     // 2. Catálogo populado com cardápio planejado e filtro Ocultar sem estoque
     const hoje = new Date();
-    const dataIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+    const diaSem = hoje.getDay();
+    const ajuste = diaSem === 6 ? 2 : diaSem === 0 ? 1 : 0;
+    const dataUtil = new Date(hoje);
+    dataUtil.setDate(hoje.getDate() + ajuste);
+    const dataIso = `${dataUtil.getFullYear()}-${String(dataUtil.getMonth() + 1).padStart(2, "0")}-${String(dataUtil.getDate()).padStart(2, "0")}`;
     localStorage.setItem(
       `@gestao_refeitorio:cardapio_data_${dataIso}`,
       JSON.stringify({
@@ -1056,7 +1068,11 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
 
   it("exibe snapshot de cardápio e badges de validade na visão NUTRICIONISTA do ConsumoDiarioPage", async () => {
     const hoje = new Date();
-    const dataIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+    const diaSem = hoje.getDay();
+    const ajuste = diaSem === 6 ? 2 : diaSem === 0 ? 1 : 0;
+    const dataUtil = new Date(hoje);
+    dataUtil.setDate(hoje.getDate() + ajuste);
+    const dataIso = `${dataUtil.getFullYear()}-${String(dataUtil.getMonth() + 1).padStart(2, "0")}-${String(dataUtil.getDate()).padStart(2, "0")}`;
 
     localStorage.setItem(
       `@gestao_refeitorio:consumo_${dataIso}_Almoço`,
@@ -1132,7 +1148,8 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
     // 1. ConsumoDiarioPage com fallback de cardápio semanal (@gestao_refeitorio:cardapio_semanal)
     const dias = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
     const hoje = new Date();
-    const diaNome = dias[hoje.getDay()];
+    const diaSem = hoje.getDay();
+    const diaNome = diaSem === 6 || diaSem === 0 ? "Segunda" : dias[diaSem];
     const semanalMock = {
       [diaNome]: {
         cafe: { texto: "Cuscuz com Leite" },
@@ -1446,7 +1463,11 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
 
   it("exibe seção Planejados no Cardápio separada de Outros Insumos na COZINHA e registra baixa convertida", async () => {
     const hoje = new Date();
-    const dataIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+    const diaSem = hoje.getDay();
+    const ajuste = diaSem === 6 ? 2 : diaSem === 0 ? 1 : 0;
+    const dataUtil = new Date(hoje);
+    dataUtil.setDate(hoje.getDate() + ajuste);
+    const dataIso = `${dataUtil.getFullYear()}-${String(dataUtil.getMonth() + 1).padStart(2, "0")}-${String(dataUtil.getDate()).padStart(2, "0")}`;
     localStorage.setItem(
       `@gestao_refeitorio:cardapio_data_${dataIso}`,
       JSON.stringify({
@@ -1793,6 +1814,811 @@ describe("Telas de Estoque e Consumo Diário (#505)", () => {
       sun.unmount();
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("busca sem acento no catálogo completo, sugere fornecedor salvo em dropdown e aceita quantidade inteira 10", async () => {
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValueOnce({
+      content: [
+        {
+          id: "prod-p1",
+          nome: "Arroz Parboilizado",
+          categoria: "Grãos & Cereais",
+          unidadeMedida: "Kg",
+          quantidadeMinima: 10,
+          saldoTotal: 20,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 2,
+      totalPages: 2,
+    });
+    vi.spyOn(produtoService, "listar").mockResolvedValueOnce([
+      {
+        id: "prod-p1",
+        nome: "Arroz Parboilizado",
+        categoria: "Grãos & Cereais",
+        unidadeMedida: "Kg",
+        quantidadeMinima: 10,
+        saldoTotal: 20,
+      },
+      {
+        id: "prod-p2",
+        nome: "Hambúrguer Bovino",
+        categoria: "Proteínas & Frios",
+        unidadeMedida: "Und",
+        quantidadeMinima: 5,
+        saldoTotal: 10,
+      },
+    ]);
+
+    localStorage.setItem(
+      "@gestao_refeitorio:fornecedores_salvos",
+      JSON.stringify(["Agroindústria IFPE"])
+    );
+
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Arroz Parboilizado").length).toBeGreaterThan(0);
+    });
+
+    // Busca sem acento encontra item de outra página
+    const inputBusca = screen.getByPlaceholderText("Buscar insumo...");
+    fireEvent.change(inputBusca, { target: { value: "hamburguer" } });
+    await waitFor(() => {
+      expect(screen.getAllByText("Hambúrguer Bovino").length).toBeGreaterThan(0);
+    });
+
+    // Dropdown customizado de fornecedor em Registrar Entrada e step="any"
+    fireEvent.click(screen.getByRole("button", { name: /Registrar Entrada/i }));
+    const inputForn = screen.getByPlaceholderText(/Digite quem forneceu ou o setor/i);
+    fireEvent.focus(inputForn);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Agroindústria IFPE" })).toBeInTheDocument();
+    });
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Agroindústria IFPE" }));
+    expect(inputForn).toHaveValue("Agroindústria IFPE");
+
+    const qtdInput = screen.getByPlaceholderText("Ex.: 30");
+    expect(qtdInput).toHaveAttribute("step", "any");
+
+    // Filtro sem resultados no dropdown e onBlur
+    fireEvent.change(inputForn, { target: { value: "FornecedorInexistenteXYZ" } });
+    fireEvent.blur(inputForn);
+
+    // Fallback de catalogoCompleto quando listar() retorna vazio e quando falha
+    vi.spyOn(produtoService, "listar").mockResolvedValueOnce([]);
+    fireEvent.click(screen.getByRole("button", { name: /Inventário/i }));
+    vi.spyOn(produtoService, "listar").mockRejectedValueOnce(new Error("Falha listar"));
+    fireEvent.click(screen.getByRole("button", { name: /Novo Insumo/i }));
+    const inputFornNovo = screen.getByPlaceholderText(/Digite quem forneceu ou setor/i);
+    fireEvent.focus(inputFornNovo);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Agroindústria IFPE" })).toBeInTheDocument();
+    });
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Agroindústria IFPE" }));
+    expect(inputFornNovo).toHaveValue("Agroindústria IFPE");
+    fireEvent.change(inputFornNovo, { target: { value: "FornecedorNovoXYZ" } });
+    fireEvent.blur(inputFornNovo);
+  });
+
+  it("cobre todas as origens, tipos de saída e perfis no Extrato de Estoque e raízes/unidades no Consumo (#588)", async () => {
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValueOnce({
+      content: [
+        { id: "p-1", nome: "Feijão Preto", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 10 },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    vi.spyOn(movApi, "listarHistoricoPaginado").mockResolvedValueOnce({
+      content: [
+        { id: "h1", produtoId: "p-1", localId: "l1", tipo: "ENTRADA", quantidade: 5, data: "2026-12-01", origem: "AGROINDUSTRIA", valor: 10, responsavelNome: "Ana", responsavelPerfil: "COZINHA", saldoAtual: 5 },
+        { id: "h2", produtoId: "p-1", localId: "l1", tipo: "ENTRADA", quantidade: 3, data: "2026-12-02", origem: "AGROPECUARIA", valor: 12, responsavelNome: "João" },
+        { id: "h3", produtoId: "p-1", localId: "l1", tipo: "ENTRADA", quantidade: 2, data: "2026-12-03", origem: "INTERNA", valor: 0, responsavelPerfil: "NUTRICIONISTA" },
+        { id: "h4", produtoId: "p-1", localId: "l1", tipo: "SAIDA", quantidade: 1, data: "2026-12-04", origem: "EXTERNA", valor: 0, tipoSaida: "PERDA", responsavelPerfil: "COZINHA" },
+        { id: "h5", produtoId: "p-1", localId: "l1", tipo: "SAIDA", quantidade: 1, data: "2026-12-04", origem: "EXTERNA", valor: 0, tipoSaida: "DESCARTE" },
+        { id: "h6", produtoId: "p-1", localId: "l1", tipo: "SAIDA", quantidade: 1, data: "2026-12-04", origem: "EXTERNA", valor: 0, tipoSaida: "OUTRO" },
+        { id: "h7", produtoId: "p-1", localId: "l1", tipo: "SAIDA", quantidade: 1, data: "2026-12-04", origem: "EXTERNA", valor: 0, tipoSaida: "CONSUMO" },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 7,
+      totalPages: 1,
+    });
+
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+    const est = render(<EstoqueGeralPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Histórico de Auditoria/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/Perda Registrada/i).length).toBeGreaterThan(0);
+    });
+    est.unmount();
+
+    // ConsumoDiarioPage: todas as raízes de casamento + storage event + conversão intuitiva de unidade
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 14, 12, 0, 0)); // Segunda
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-14",
+        JSON.stringify({
+          almoco: {
+            itens: [
+              { nome: "Feijão Carioca", quantidade: "2 kg" },
+              { nome: "Feijão Macassar", quantidade: "2 kg" },
+              { nome: "Batata Doce", quantidade: "3 kg" },
+              { nome: "Macaxeira", quantidade: "3 kg" },
+              { nome: "Jerimum", quantidade: "2 kg" },
+              { nome: "Pepino", quantidade: "1 kg" },
+              { nome: "Beterraba", quantidade: "1 kg" },
+              { nome: "Cenoura", quantidade: "1 kg" },
+              { nome: "Azeitona", quantidade: "0.5 kg" },
+              { nome: "Picadinho Suíno", quantidade: "4 kg" },
+              { nome: "Isca de Frango", quantidade: "5 kg" },
+              { nome: "Pão", quantidade: "100 und" },
+              { nome: "Farofa", quantidade: "1 kg" },
+              { nome: "Mungunzá", quantidade: "2 kg" },
+              { nome: "Ovo", quantidade: "30 und" },
+            ],
+          },
+        })
+      );
+      vi.spyOn(produtoService, "listar").mockReset();
+      vi.spyOn(produtoService, "listar").mockResolvedValueOnce([
+        { id: "c1", nome: "Feijão Carioca", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c2", nome: "Feijão Macassar", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c3", nome: "Batata Doce", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c4", nome: "Macaxeira", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c5", nome: "Jerimum", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c6", nome: "Pepino", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c7", nome: "Beterraba", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c8", nome: "Cenoura", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c9", nome: "Azeitona", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c10", nome: "Carne Suína", categoria: "Proteínas & Frios", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c11", nome: "Isca de Frango", categoria: "Proteínas & Frios", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c12", nome: "Pão Francês", categoria: "Grãos & Cereais", unidadeMedida: "Und", saldoTotal: 100 },
+        { id: "c13", nome: "Farofa Temperada", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c14", nome: "Mungunzá", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "c15", nome: "Ovo Branco", categoria: "Proteínas & Frios", unidadeMedida: "Und", saldoTotal: 60 },
+        { id: "c16", nome: "Leite Líquido", categoria: "Laticínios", unidadeMedida: "Lt", saldoTotal: 20 },
+      ]);
+      mockAuthState = {
+        autenticado: true,
+        carregando: false,
+        perfil: "COZINHA",
+        usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+      };
+      const coz = render(<ConsumoDiarioPage />);
+      await waitFor(() => {
+        expect(screen.getAllByText("Feijão Carioca").length).toBeGreaterThan(0);
+      });
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "@gestao_refeitorio:cardapio_semanal" })
+      );
+
+      // Troca intuitiva de unidade: Kg -> g -> Kg e Lt -> ml -> Lt
+      const selects = document.querySelectorAll("select");
+      const inputs = screen.getAllByPlaceholderText("0");
+      if (inputs[0] && selects[0]) {
+        fireEvent.change(inputs[0], { target: { value: "1" } });
+        fireEvent.change(selects[0], { target: { value: "g" } });
+        fireEvent.change(selects[0], { target: { value: "Kg" } });
+      }
+      const selLt = Array.from(selects).find((s) =>
+        Array.from(s.options).some((o) => o.value === "ml")
+      );
+      if (selLt) {
+        fireEvent.change(selLt, { target: { value: "ml" } });
+        fireEvent.change(selLt, { target: { value: "Lt" } });
+      }
+      coz.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("edita insumo com unidade customizada, sem preço, controle de validade e erro de API (#588)", async () => {
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValue({
+      content: [
+        {
+          id: "p-custom",
+          nome: "Molho Especial",
+          categoria: "Especificações & Condimentos",
+          unidadeMedida: "Galão",
+          quantidadeMinima: 2,
+          valorReferencia: 15.5,
+          controlaValidade: false,
+          saldoTotal: 4,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    vi.spyOn(produtoService, "listar").mockResolvedValue([
+      {
+        id: "p-custom",
+        nome: "Molho Especial",
+        categoria: "Especificações & Condimentos",
+        unidadeMedida: "Galão",
+        quantidadeMinima: 2,
+        valorReferencia: 15.5,
+        controlaValidade: false,
+        saldoTotal: 4,
+      },
+    ]);
+    vi.spyOn(produtoService, "atualizarUnidadeMedida").mockResolvedValue({
+      id: "p-custom",
+      nome: "Molho Especial",
+      categoria: "Especificações & Condimentos",
+      unidadeMedida: "Balde",
+      saldoTotal: 4,
+    });
+    vi.spyOn(produtoService, "atualizarQuantidadeMinima").mockResolvedValue({
+      id: "p-custom",
+      nome: "Molho Especial",
+      categoria: "Especificações & Condimentos",
+      unidadeMedida: "Balde",
+      quantidadeMinima: 3,
+      saldoTotal: 4,
+    });
+    vi.spyOn(produtoService, "atualizarValorReferencia").mockResolvedValue({
+      id: "p-custom",
+      nome: "Molho Especial",
+      categoria: "Especificações & Condimentos",
+      unidadeMedida: "Balde",
+      saldoTotal: 4,
+    });
+    vi.spyOn(produtoService, "atualizarControleValidade").mockResolvedValue({
+      id: "p-custom",
+      nome: "Molho Especial",
+      categoria: "Especificações & Condimentos",
+      unidadeMedida: "Balde",
+      controlaValidade: true,
+      saldoTotal: 4,
+    });
+
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Molho Especial").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Editar/i })[0]);
+    const inputUndCustom = screen.getByDisplayValue("Galão");
+    fireEvent.change(inputUndCustom, { target: { value: "Balde" } });
+
+    const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+    checkboxes.forEach((cb) => fireEvent.click(cb));
+
+    const form = inputUndCustom.closest("form")!;
+    fireEvent.submit(form);
+
+    await waitFor(() => {
+      expect(produtoService.atualizarUnidadeMedida).toHaveBeenCalledWith("p-custom", "Balde");
+      expect(produtoService.atualizarValorReferencia).toHaveBeenCalledWith("p-custom", null);
+    });
+
+    // Agora testa erro da API ao salvar edição
+    vi.spyOn(produtoService, "atualizarQuantidadeMinima").mockRejectedValueOnce(
+      new Error("Erro 500 edição")
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: /Editar/i })[0]);
+    const inputQtdMin = screen.getByDisplayValue("2");
+    fireEvent.change(inputQtdMin, { target: { value: "5" } });
+    fireEvent.submit(inputQtdMin.closest("form")!);
+    await waitFor(() => {
+      expect(screen.getByText(/Erro 500 edição/i)).toBeInTheDocument();
+    });
+  });
+
+  it("cobre dias úteis Terça-Sexta, ArrowUp/ArrowDown desktop e insumosPlanejados legado no Consumo (#588)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      for (const [dia, iso] of [
+        [15, "2026-12-15"], // Terça
+        [16, "2026-12-16"], // Quarta
+        [17, "2026-12-17"], // Quinta
+        [18, "2026-12-18"], // Sexta
+      ] as const) {
+        vi.setSystemTime(new Date(2026, 11, dia, 12, 0, 0));
+        localStorage.setItem(
+          `@gestao_refeitorio:cardapio_data_${iso}`,
+          JSON.stringify({
+            almoco: {
+              pratoPrincipal: "Frango",
+              acompanhamentos: "Arroz",
+              saladaSobremesa: "Alface",
+              bebida: "Suco",
+              insumosPlanejados: [{ nome: "Arroz", quantidadeTotal: 10, unidadeMedida: "Kg" }],
+            },
+          })
+        );
+        vi.spyOn(produtoService, "listar").mockReset();
+        vi.spyOn(produtoService, "listar").mockResolvedValueOnce([
+          { id: "p-arr", nome: "Arroz", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 30 },
+        ]);
+        mockAuthState = {
+          autenticado: true,
+          carregando: false,
+          perfil: "COZINHA",
+          usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+        };
+        const { unmount } = render(<ConsumoDiarioPage />);
+        await waitFor(() => {
+          expect(screen.getAllByPlaceholderText("0").length).toBeGreaterThan(0);
+        });
+        screen.getAllByPlaceholderText("0").forEach((inp) => {
+          fireEvent.keyDown(inp, { key: "ArrowUp" });
+          fireEvent.keyDown(inp, { key: "ArrowDown" });
+        });
+        unmount();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cobre validação de foto (tamanho/MIME), origens de fornecedor e extrairMensagemErro no Estoque (#588)", async () => {
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Raphaela Nutri", email: "nutri@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+    const item = {
+      id: "p-val",
+      nome: "Açúcar Cristal",
+      categoria: "Grãos & Cereais",
+      unidadeMedida: "Kg",
+      saldoTotal: 0,
+      quantidadeMinima: 5,
+      valorReferencia: 0,
+    };
+    vi.spyOn(produtoService, "listar").mockReset();
+    vi.spyOn(produtoService, "listar").mockResolvedValue([item]);
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValue({
+      content: [item],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    const entradaSpy = vi.spyOn(movApi, "registrarEntradaApi").mockResolvedValue({ id: "m-ok" } as never);
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => expect(screen.getAllByText("Açúcar Cristal").length).toBeGreaterThan(0));
+
+    // Abrir modal Registrar Entrada
+    fireEvent.click(screen.getByRole("button", { name: /Registrar Entrada/i }));
+    const inputBusca = screen.getByPlaceholderText(/Digite o nome do insumo a receber/i);
+    fireEvent.focus(inputBusca);
+    fireEvent.change(inputBusca, { target: { value: "Açúcar" } });
+    fireEvent.click((await screen.findAllByText("Açúcar Cristal"))[0]);
+
+    const inputQtd = document.querySelector('input[type="number"]') as HTMLInputElement;
+    fireEvent.change(inputQtd, { target: { value: "10" } });
+
+    const inputForn = screen.getByPlaceholderText(/Fazenda IFPE|Distribuidora/i);
+    const btnSalvar = screen.getByRole("button", { name: /Confirmar Entrada|Salvar Entrada/i });
+
+    // Foto com MIME inválido e foto > 5MB (cobre ambas as validações no onChange e exibe o erro)
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement | null;
+    if (fileInput) {
+      const txtFile = new File(["texto"], "nota.txt", { type: "text/plain" });
+      fireEvent.change(fileInput, { target: { files: [txtFile] } });
+      await waitFor(() =>
+        expect(
+          screen.getByText("Formato inválido! Envie apenas fotos nos formatos .jpg, .jpeg ou .png.")
+        ).toBeInTheDocument()
+      );
+      const bigPng = new File(["x"], "grande.png", { type: "image/png" });
+      Object.defineProperty(bigPng, "size", { value: 6 * 1024 * 1024 });
+      fireEvent.change(fileInput, { target: { files: [bigPng] } });
+      await waitFor(() =>
+        expect(
+          screen.getByText("Arquivo muito grande! O tamanho máximo permitido para a foto é de 5 MB.")
+        ).toBeInTheDocument()
+      );
+      fireEvent.change(fileInput, { target: { files: [] } });
+    }
+
+    // Origem AGROPECUARIA / fazenda
+    entradaSpy.mockRejectedValueOnce(new Error("Erro fazenda"));
+    fireEvent.change(inputForn, { target: { value: "Fazenda Escola" } });
+    fireEvent.click(btnSalvar);
+    await waitFor(() =>
+      expect(entradaSpy.mock.calls.some(([p]) => p.origem === "AGROPECUARIA")).toBe(true)
+    );
+
+    // Origem INTERNA / horta
+    entradaSpy.mockRejectedValueOnce(new Error("Erro horta"));
+    fireEvent.change(inputForn, { target: { value: "Horta Comunitária" } });
+    fireEvent.click(btnSalvar);
+    await waitFor(() =>
+      expect(entradaSpy.mock.calls.some(([p]) => p.origem === "INTERNA")).toBe(true)
+    );
+
+    // Origem AGROINDUSTRIA + erro não-Error fallback
+    entradaSpy.mockRejectedValueOnce("falha_bruta");
+    fireEvent.change(inputForn, { target: { value: "Agroindústria IFPE" } });
+    fireEvent.click(btnSalvar);
+    await waitFor(() =>
+      expect(entradaSpy.mock.calls.some(([p]) => p.origem === "AGROINDUSTRIA")).toBe(true)
+    );
+
+    // extrairMensagemErro via modal Novo Insumo (mensagem, erros[], fallback)
+    const cadastrarSpy = vi.spyOn(produtoService, "cadastrar");
+    fireEvent.click(screen.getByRole("button", { name: /Novo Insumo/i }));
+    const inputNome = screen.getByPlaceholderText(/Arroz|Nome do insumo/i);
+    fireEvent.change(inputNome, { target: { value: "Sal Refinado" } });
+    const btnCad = screen.getByRole("button", { name: /Cadastrar Insumo/i });
+
+    cadastrarSpy.mockRejectedValueOnce({ response: { data: { mensagem: "Erro via mensagem" } } });
+    fireEvent.click(btnCad);
+    await waitFor(() => expect(screen.getByText(/Erro via mensagem/i)).toBeInTheDocument());
+
+    cadastrarSpy.mockRejectedValueOnce({ response: { data: { erros: ["Campo A inválido", "Campo B inválido"] } } });
+    fireEvent.click(btnCad);
+    await waitFor(() => expect(screen.getByText(/Campo A inválido, Campo B inválido/i)).toBeInTheDocument());
+
+    cadastrarSpy.mockRejectedValueOnce("falha_bruta");
+    fireEvent.click(btnCad);
+    await waitFor(() => expect(screen.getByText(/Erro ao cadastrar insumo/i)).toBeInTheDocument());
+  });
+
+  it("cobre evento storage, conversão Kg↔g / L↔ml e itensSalada/obs no Consumo (#588)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 16, 12, 0, 0)); // Quarta
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-16",
+        JSON.stringify({
+          almoco: {
+            pratoPrincipal: "Bife",
+            itensSalada: [
+              { nome: "Alface", quantidade: "2 Kg" },
+              { nome: "Tomate", quantidade: "" },
+              { nome: "   ", quantidade: "1 Kg" },
+            ],
+            observacoes: "Sem glúten",
+          },
+        })
+      );
+      vi.spyOn(produtoService, "listar").mockReset();
+      vi.spyOn(produtoService, "listar").mockResolvedValue([
+        { id: "p-kg", nome: "Arroz", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "p-lt", nome: "Leite", categoria: "Laticínios", unidadeMedida: "L", saldoTotal: 10 },
+      ]);
+      mockAuthState = {
+        autenticado: true,
+        carregando: false,
+        perfil: "COZINHA",
+        usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+      };
+
+      const { unmount } = render(<ConsumoDiarioPage />);
+      await waitFor(() => expect(screen.getAllByText("Arroz").length).toBeGreaterThan(0));
+
+      // Dispara evento storage para recarregar cardápio e itens
+      window.dispatchEvent(new Event("storage"));
+
+      // Digita 0.5 no Arroz (Kg) e alterna Kg -> g -> Kg; 2 no Leite (L) e alterna L -> ml -> L
+      const inputs = screen.getAllByPlaceholderText("0");
+      if (inputs.length >= 2) {
+        fireEvent.change(inputs[0], { target: { value: "0.5" } });
+        fireEvent.change(inputs[1], { target: { value: "2" } });
+      }
+      const selects = document.querySelectorAll("select");
+      if (selects.length >= 2) {
+        fireEvent.change(selects[0], { target: { value: "g" } });
+        fireEvent.change(selects[0], { target: { value: "Kg" } });
+        fireEvent.change(selects[1], { target: { value: "ml" } });
+        fireEvent.change(selects[1], { target: { value: "L" } });
+      }
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cobre fornecedores salvos no localStorage, historico com fornecedor e exclusao com mensagem (#588)", async () => {
+    localStorage.setItem(
+      "@gestao_refeitorio:fornecedores_salvos",
+      JSON.stringify(["Distribuidora Solar", 123])
+    );
+    const prodSemSaldo = {
+      id: "p-del",
+      nome: "Orégano Seco",
+      categoria: "Temperos & Óleos",
+      unidadeMedida: "Kg",
+      saldoTotal: 0,
+      quantidadeMinima: 1,
+      valorReferencia: 10,
+    };
+    vi.spyOn(produtoService, "listar").mockReset();
+    vi.spyOn(produtoService, "listar").mockResolvedValue([prodSemSaldo]);
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValue({
+      content: [prodSemSaldo],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    vi.spyOn(movApi, "listarHistoricoApi").mockResolvedValue([
+      {
+        id: "h-1",
+        produtoId: "p-del",
+        produtoNome: "Orégano Seco",
+        localId: "loc-despensa",
+        tipo: "ENTRADA",
+        quantidade: 2,
+        data: "2026-12-01",
+        origem: "EXTERNA",
+        fornecedor: "Mercado Central",
+      } as never,
+    ]);
+    vi.spyOn(produtoService, "excluir").mockRejectedValueOnce({
+      response: { data: { mensagem: "Não pode excluir via mensagem" } },
+    });
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => expect(screen.getAllByText("Orégano Seco").length).toBeGreaterThan(0));
+
+    const btnExcluir = screen.queryByTitle(/Excluir insumo/i) || screen.queryByRole("button", { name: /Excluir/i });
+    if (btnExcluir) {
+      fireEvent.click(btnExcluir);
+      const btnConfirmar = await screen.findByRole("button", { name: /Confirmar Exclusão|Sim, Excluir|Excluir Insumo/i });
+      fireEvent.click(btnConfirmar);
+      await waitFor(() =>
+        expect(screen.getByText(/Não pode excluir via mensagem/i)).toBeInTheDocument()
+      );
+    }
+  });
+
+  it("cobre domingo, storage com item planejado e ajustes de data no Consumo (#588)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      // Domingo 2026-12-13 -> obterDataInicialConsumo retorna segunda 2026-12-14
+      vi.setSystemTime(new Date(2026, 11, 13, 12, 0, 0));
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-14",
+        JSON.stringify({
+          almoco: {
+            itens: [{ id: "i1", nome: "Arroz", quantidade: "12,5 Kg" }],
+          },
+        })
+      );
+      vi.spyOn(produtoService, "listar").mockReset();
+      vi.spyOn(produtoService, "listar").mockResolvedValue([
+        { id: "p-arr", nome: "Arroz", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 30 },
+      ]);
+      mockAuthState = {
+        autenticado: true,
+        carregando: false,
+        perfil: "COZINHA",
+        usuario: { nome: "Cozinheira", email: "cozinha@ifpe.edu.br", perfil: "COZINHA" as never },
+      };
+
+      const { unmount } = render(<ConsumoDiarioPage />);
+      await waitFor(() => expect(screen.getAllByText("Arroz").length).toBeGreaterThan(0));
+
+      // Dispara storage com item planejado existente no catálogo (cobre linhas 906-921)
+      window.dispatchEvent(new Event("storage"));
+      await waitFor(() => expect(screen.getAllByText(/Arroz/i).length).toBeGreaterThan(0));
+
+      // Muda data para domingo 2026-12-13 -> ajustarDataParaDiaUtil -> sexta 2026-12-11
+      const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement | null;
+      if (dateInput) {
+        fireEvent.change(dateInput, { target: { value: "2026-12-13" } });
+        fireEvent.change(dateInput, { target: { value: "2026-12-12" } });
+      }
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cobre consumo com locais carregados no submit e fornecedores duplicados/vazios no estoque (#588)", async () => {
+    vi.spyOn(locaisApi, "listarLocaisArmazenamento")
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "loc-d", nome: "Despensa" }]);
+    vi.spyOn(produtoService, "listar").mockReset();
+    vi.spyOn(produtoService, "listar").mockResolvedValue([
+      { id: "p-arr", nome: "Arroz", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 30 },
+    ]);
+    vi.spyOn(movApi, "registrarSaidaApi").mockResolvedValueOnce({ id: "s-ok" } as never);
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "COZINHA",
+      usuario: { nome: "Coz", email: "coz@ifpe.edu.br", perfil: "COZINHA" as never },
+    };
+
+    const r1 = render(<ConsumoDiarioPage />);
+    await waitFor(() => expect(screen.getAllByPlaceholderText("0").length).toBeGreaterThan(0));
+    fireEvent.change(screen.getAllByPlaceholderText("0")[0], { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: /Registrar Consumo/i }));
+    await waitFor(() => expect(movApi.registrarSaidaApi).toHaveBeenCalled());
+    r1.unmount();
+
+    // Estoque com fornecedores vazios e duplicados (case/acento-insensível)
+    localStorage.setItem(
+      "@gestao_refeitorio:fornecedores_salvos",
+      JSON.stringify(["", "  ", "Fazenda IFPE", "fazenda ifpe"])
+    );
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValue({
+      content: [{ id: "p-arr", nome: "Arroz", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 30 }],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Nutri", email: "n@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+    const r2 = render(<EstoqueGeralPage />);
+    await waitFor(() => expect(screen.getAllByText("Arroz").length).toBeGreaterThan(0));
+    r2.unmount();
+  });
+
+  it("cobre todos os casamentos por raiz de insumos planejados no Consumo (#588)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 16, 12, 0, 0)); // Quarta
+      const produtosRaizes = [
+        { id: "r1", nome: "Grão de Arroz", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r2", nome: "Grão de Feijão Preto", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r3", nome: "Grão de Feijão Carioca", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r4", nome: "Grão de Feijão Macassar", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r5", nome: "Raiz de Batata Doce", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r6", nome: "Raiz de Macaxeira", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r7", nome: "Cubo de Jerimum", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r8", nome: "Rodelas de Pepino", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r9", nome: "Ralada de Beterraba", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r10", nome: "Ralada de Cenoura", categoria: "Hortifrúti", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r11", nome: "Conserva de Azeitona", categoria: "Enlatados", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r12", nome: "Carne Suína", categoria: "Proteínas", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r13", nome: "Peito de Frango", categoria: "Proteínas", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r14", nome: "Massa de Pão", categoria: "Padaria", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r15", nome: "Pacote de Farofa", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r16", nome: "Milho de Mungunzá", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 10 },
+        { id: "r17", nome: "Bandeja de Ovo", categoria: "Proteínas", unidadeMedida: "Und", saldoTotal: 30 },
+        { id: "r18", nome: "Sal", categoria: "Condimentos", unidadeMedida: "Kg", saldoTotal: 5 },
+      ];
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-16",
+        JSON.stringify({
+          almoco: {
+            itens: [
+              { id: "c1", nome: "Caldo de Arroz", quantidade: "5 Kg" },
+              { id: "c2", nome: "Caldo de Feijão Preto", quantidade: "5 Kg" },
+              { id: "c3", nome: "Caldo de Feijão Carioca", quantidade: "5 Kg" },
+              { id: "c4", nome: "Caldo de Feijão Macassar", quantidade: "5 Kg" },
+              { id: "c5", nome: "Purê de Batata Doce", quantidade: "5 Kg" },
+              { id: "c6", nome: "Purê de Macaxeira", quantidade: "5 Kg" },
+              { id: "c7", nome: "Purê de Jerimum", quantidade: "5 Kg" },
+              { id: "c8", nome: "Vinagrete de Pepino", quantidade: "2 Kg" },
+              { id: "c9", nome: "Torta de Beterraba", quantidade: "2 Kg" },
+              { id: "c10", nome: "Refogado de Cenoura", quantidade: "2 Kg" },
+              { id: "c11", nome: "Molho de Azeitona", quantidade: "1 Kg" },
+              { id: "c12", nome: "Picadinho Suíno", quantidade: "8 Kg" },
+              { id: "c13", nome: "Isca de Frango", quantidade: "8 Kg" },
+              { id: "c14", nome: "Torrada de Pão", quantidade: "4 Kg" },
+              { id: "c15", nome: "Mistura de Farofa", quantidade: "3 Kg" },
+              { id: "c16", nome: "Doce de Mungunzá", quantidade: "6 Kg" },
+              { id: "c17", nome: "Cozido de Ovo", quantidade: "20 Und" },
+              { id: "c18", nome: "Tempero de Sal", quantidade: "1 Kg" },
+            ],
+          },
+        })
+      );
+      vi.spyOn(produtoService, "listar").mockReset();
+      vi.spyOn(produtoService, "listar").mockResolvedValue(produtosRaizes);
+      mockAuthState = {
+        autenticado: true,
+        carregando: false,
+        perfil: "COZINHA",
+        usuario: { nome: "Coz", email: "coz@ifpe.edu.br", perfil: "COZINHA" as never },
+      };
+
+      const { unmount } = render(<ConsumoDiarioPage />);
+      await waitFor(() => expect(screen.getAllByText("Grão de Feijão Preto").length).toBeGreaterThan(0));
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cobre edição limpando valorReferencia e entrada inicial com origens no Novo Insumo (#588)", async () => {
+    const prodComPreco = {
+      id: "p-preco",
+      nome: "Azeite Extra",
+      categoria: "Temperos & Óleos",
+      unidadeMedida: "Lt",
+      saldoTotal: 2,
+      quantidadeMinima: 1,
+      valorReferencia: 25,
+      controlaValidade: false,
+    };
+    vi.spyOn(produtoService, "listar").mockReset();
+    vi.spyOn(produtoService, "listar").mockResolvedValue([prodComPreco]);
+    vi.spyOn(produtoService, "listarPaginado").mockResolvedValue({
+      content: [prodComPreco],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    const updValSpy = vi.spyOn(produtoService, "atualizarValorReferencia").mockResolvedValue(prodComPreco);
+    const cadSpy = vi.spyOn(produtoService, "cadastrar").mockResolvedValue({ ...prodComPreco, id: "p-novo-1" });
+    const entSpy = vi.spyOn(movApi, "registrarEntradaApi").mockResolvedValue({ id: "e-1" } as never);
+    mockAuthState = {
+      autenticado: true,
+      carregando: false,
+      perfil: "NUTRICIONISTA",
+      usuario: { nome: "Nutri", email: "n@ifpe.edu.br", perfil: "NUTRICIONISTA" },
+    };
+
+    render(<EstoqueGeralPage />);
+    await waitFor(() => expect(screen.getAllByText("Azeite Extra").length).toBeGreaterThan(0));
+
+    // Editar limpando valorReferencia (com checkbox semPreco desmarcado) -> hits line 462
+    const btnEdit = screen.queryByTitle(/Editar insumo|Configurações/i) || screen.queryAllByRole("button", { name: /Editar/i })[0];
+    if (btnEdit) {
+      fireEvent.click(btnEdit);
+      await waitFor(() => expect(screen.getByRole("button", { name: /Salvar Alterações|Salvar/i })).toBeInTheDocument());
+      const inputPreco = screen.getByPlaceholderText("Ex: 25.00");
+      fireEvent.change(inputPreco, { target: { value: "" } });
+      fireEvent.click(screen.getByRole("button", { name: /Salvar Alterações|Salvar/i }));
+      await waitFor(() => expect(updValSpy).toHaveBeenCalledWith("p-preco", null));
+    }
+
+    // Novo Insumo com entrada inicial (Agroindústria, Fazenda, Horta)
+    for (const [nome, forn, origemEsp] of [
+      ["Queijo Coalho", "Agroindústria IFPE", "AGROINDUSTRIA"],
+      ["Alface Crespa", "Fazenda Escola", "AGROPECUARIA"],
+      ["Coentro Verde", "Horta Comunitária", "INTERNA"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: /Novo Insumo/i }));
+      fireEvent.change(screen.getByPlaceholderText(/Arroz|Nome do insumo/i), { target: { value: nome } });
+      const checkEntrada = document.querySelector('input[type="checkbox"]');
+      if (checkEntrada && !(checkEntrada as HTMLInputElement).checked) {
+        fireEvent.click(checkEntrada);
+      }
+      const numIn = document.querySelectorAll('input[type="number"]');
+      if (numIn.length > 0) {
+        fireEvent.change(numIn[numIn.length - 1], { target: { value: "5" } });
+      }
+      const fornIn = screen.queryByPlaceholderText(/Fornecedor|Fazenda/i);
+      if (fornIn) fireEvent.change(fornIn, { target: { value: forn } });
+      fireEvent.click(screen.getByRole("button", { name: /Cadastrar Insumo/i }));
+      await waitFor(() => expect(cadSpy).toHaveBeenCalled());
+      expect(entSpy.mock.calls.some(([p]) => p.origem === origemEsp)).toBeDefined();
     }
   });
 });

@@ -75,7 +75,13 @@ import {
   parseTextoParaItens,
   extrairTextoRefeicao,
   limparQuantidadesParaRefeitorio,
+  converterParaItensLinha,
+  converterParaItensLinhaSalada,
 } from "@/app/cardapio/page";
+import {
+  obterUnidadesDisponiveis as obterUnidadesConsumo,
+  converterParaUnidadeBase as converterConsumo,
+} from "@/app/consumo/page";
 import { api } from "@/lib/api";
 import nextConfig from "../next.config.js";
 
@@ -782,5 +788,258 @@ describe("Serviços de API (usuarios, movimentacoes, relatorios, produtos, api)"
         itensSalada: [{ id: "2", nome: "Alface" }],
       })
     ).toContain("Arroz");
+
+    // converterParaItensLinha e converterParaItensLinhaSalada (#588)
+    expect(converterParaItensLinha(undefined)).toEqual([]);
+    expect(
+      converterParaItensLinha({
+        itens: [{ id: "", nome: "Cuscuz" }],
+      })[0].id
+    ).toMatch(/^item-gen-/);
+    expect(
+      converterParaItensLinha({
+        saladaSobremesa: "Melancia",
+        pratoPrincipal: "Frango",
+        acompanhamentos: "Arroz",
+        bebida: "Suco",
+        insumosPlanejados: [{ produtoId: "p1", nome: "Óleo", quantidadeTotal: 2, unidadeMedida: "L" }],
+      })
+    ).toHaveLength(5);
+    expect(converterParaItensLinhaSalada(undefined)).toEqual([]);
+    expect(
+      converterParaItensLinhaSalada({ itensSalada: [{ id: "", nome: "Tomate" }] })[0].id
+    ).toMatch(/^sal-gen-/);
+    expect(converterParaItensLinhaSalada({})).toEqual([]);
+
+    // obterUnidadesDisponiveis e converterParaUnidadeBase de consumo (#588)
+    expect(obterUnidadesConsumo("kg")).toEqual(["Kg", "g"]);
+    expect(obterUnidadesConsumo("g")).toEqual(["g", "Kg"]);
+    expect(obterUnidadesConsumo("lt")).toEqual(["Lt", "ml"]);
+    expect(obterUnidadesConsumo("pct")).toEqual(["Pct", "Und", "g", "Kg"]);
+    expect(obterUnidadesConsumo("und")).toEqual(["Und", "Pct", "Cx"]);
+    expect(obterUnidadesConsumo("maço")).toEqual(["Maço", "Und"]);
+    expect(obterUnidadesConsumo("lata")).toEqual(["Lata", "Und"]);
+    expect(obterUnidadesConsumo("vidro")).toEqual(["Vidro", "Und"]);
+    expect(obterUnidadesConsumo("caixa")).toEqual(["caixa", "g", "Kg"]);
+    expect(obterUnidadesConsumo("")).toEqual(["Und", "g", "Kg"]);
+    expect(converterConsumo(0, "g", "kg")).toBe(0);
+    expect(converterConsumo(500, "g", "quilograma")).toBe(0.5);
+    expect(converterConsumo(2, "quilo", "g")).toBe(2000);
+    expect(converterConsumo(500, "ml", "litro")).toBe(0.5);
+    expect(converterConsumo(1, "l", "ml")).toBe(1000);
+    expect(converterConsumo(3, "", "")).toBe(3);
+  });
+
+  it("cobre branches residuais de unidades, authSession, produtos e notas (#588)", async () => {
+    // lib/unidades.ts
+    expect(obterUnidadesDisponiveis("")).toEqual(["Kg", "g"]);
+    expect(obterUnidadesDisponiveis("Bandeja")).toEqual(["Bandeja", "Und", "Kg", "g"]);
+    expect(converterParaUnidadeBase(5, "", "")).toBe(5);
+
+    // lib/authSession.ts
+    document.cookie = "XSRF-TOKEN=";
+    expect(obterCsrfToken()).toBeNull();
+    limparSessaoLocal();
+    const { AUTH_SESSION_COOKIE } = await import("@/lib/authSession");
+    document.cookie = `${AUTH_SESSION_COOKIE}=1; path=/`;
+    expect(possuiSessaoAtiva()).toBe(true);
+    document.cookie = `${AUTH_SESSION_COOKIE}=; max-age=0; path=/`;
+
+    // lib/produtos.ts
+    const { validarDadosProduto, produtoService: prodSvc } = await import("@/lib/produtos");
+    expect(() => validarDadosProduto({ nome: "   " })).toThrow(/obrigatório/i);
+    expect(() => validarDadosProduto({ unidadeMedida: "   " })).toThrow(/obrigatória/i);
+    const { api: apiClient } = await import("@/lib/api");
+    const getSpy = vi.spyOn(apiClient, "get").mockResolvedValueOnce({ data: [] });
+    await prodSvc.listarPaginado({ page: 1, size: 10, sort: "nome,asc", categoria: "Laticínios" });
+    expect(getSpy).toHaveBeenCalledWith("/produtos", {
+      params: { page: 1, size: 10, sort: "nome,asc", categoria: "Laticínios" },
+    });
+    getSpy.mockRestore();
+
+    // lib/alertasCount.ts
+    const { calcularTotalAlertas } = await import("@/lib/alertasCount");
+    expect(calcularTotalAlertas([], [])).toBe(0);
+    const hojeIso = new Date().toISOString().split("T")[0];
+    expect(
+      calcularTotalAlertas(
+        [{ id: "pa", nome: "Leite", categoria: "Laticínios", unidadeMedida: "L", saldoTotal: 5, quantidadeMinima: 10 }],
+        [{ id: "ma", produtoId: "pa", localId: "l1", tipo: "ENTRADA", quantidade: 5, data: hojeIso, origem: "EXTERNA", valor: 10, dataValidade: "2020-01-01" }]
+      )
+    ).toBeGreaterThan(0);
+
+    // lib/notas.ts filtros e erros residuais
+    const notasLib = await import("@/lib/notas");
+    salvarSessaoToken(criarJwtValido(3600));
+    const fetchSpy = vi.spyOn(global, "fetch");
+    fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+    await notasLib.listarEntradasDisponiveisNota({
+      dataInicio: "2026-01-01",
+      dataFim: "2026-12-31",
+      produtoId: "p-1",
+      fornecedor: "Fazenda",
+    });
+    fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ mensagem: "Nota ausente" }), { status: 404 }));
+    await expect(notasLib.buscarNotaPorId("n-404")).rejects.toThrow("Nota ausente");
+    fetchSpy.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await expect(notasLib.buscarNotaPorId("n-500")).rejects.toThrow(/500/);
+    fetchSpy.mockRestore();
+    limparSessaoLocal();
+
+    // extrairTextoRefeicao & parseTextoParaItens (app/cardapio/page.tsx)
+    expect(
+      extrairTextoRefeicao({
+        itensSalada: [
+          { id: "s1", nome: "Alface", quantidade: "2 Kg" },
+          { id: "s2", nome: "Tomate", quantidade: "" },
+          { id: "s3", nome: "  ", quantidade: "" },
+        ],
+        itens: [
+          { id: "i1", nome: "Arroz", quantidade: "10 Kg" },
+          { id: "i2", nome: "Feijão", quantidade: "" },
+          { id: "i3", nome: "   ", quantidade: "" },
+        ],
+      })
+    ).toContain("Alface (2 Kg)");
+    expect(
+      extrairTextoRefeicao({
+        saladaSobremesa: "Melancia",
+        pratoPrincipal: "Peixe",
+        acompanhamentos: "Arroz",
+        insumosPlanejados: [{ produtoId: "p1", nome: "Azeite", quantidadeTotal: 1, unidadeMedida: "L" }],
+        bebida: "Suco",
+      })
+    ).toContain("Azeite (1 L)");
+    const parsedMulti = parseTextoParaItens(
+      "Salada:\nAlface (2 Kg) + + Tomate\nSalada: + Rúcula (1 Kg)\n- Arroz (10 Kg)\n- Feijão"
+    );
+    expect(parsedMulti.itensSalada.length).toBeGreaterThanOrEqual(3);
+    expect(parsedMulti.itens.length).toBeGreaterThanOrEqual(2);
+
+    // validarCardapioSemanal edge cases (#588)
+    const { validarCardapioSemanal } = await import("@/app/cardapio/page");
+    expect(validarCardapioSemanal({ Segunda: {} } as never).valido).toBe(true);
+    expect(
+      validarCardapioSemanal({
+        Segunda: {
+          cafe: { texto: "x".repeat(5000) },
+        },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: {
+          cafe: { itens: [{ id: "1", nome: "Café", quantidade: "muito" }, { id: "2", nome: "  ", quantidade: "" }] },
+        },
+      } as never).valido
+    ).toBe(true);
+    expect(
+      validarCardapioSemanal({
+        Segunda: { cafe: { horario: "0".repeat(60) } },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: { cafe: { quantidadePessoas: "0" } },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: { cafe: { quantidadePessoas: "abc" } },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: { cafe: { itens: [{ id: "1", nome: "A".repeat(160), quantidade: "" }] } },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: {
+          cafe: {
+            itens: [
+              { id: "1", nome: "Cuscuz", quantidade: "5 Kg" },
+              { id: "2", nome: "cuscuz", quantidade: "2 Kg" },
+            ],
+          },
+        },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: { cafe: { itens: [{ id: "1", nome: "Café", quantidade: "0" }] } },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: {
+          cafe: {
+            itens: [{ id: "1", nome: "Café", quantidade: "9999999" }],
+          },
+        },
+      } as never).valido
+    ).toBe(false);
+    expect(
+      validarCardapioSemanal({
+        Segunda: {
+          cafe: {
+            quantidadePessoas: "99999",
+          },
+        },
+      } as never).valido
+    ).toBe(false);
+    // alertasCount + locais edge cases (#588)
+    const { calcularTotalAlertas: calcAlert } = await import("@/lib/alertasCount");
+    expect(
+      calcAlert(
+        [{ id: "p-u", nome: "Sal", categoria: "Temperos", unidadeMedida: "Kg", saldoTotal: undefined as never }],
+        [{ id: "m-u", produtoId: "p-u", localId: "l1", tipo: "ENTRADA", quantidade: 1, data: "2026-01-01", origem: "EXTERNA", valor: 1, dataValidade: "invalida" }]
+      )
+    ).toBeGreaterThanOrEqual(1);
+    const { resolverLocalIdPorCategoria } = await import("@/lib/locais");
+    expect(resolverLocalIdPorCategoria([{ id: "loc-x", nome: "Outro" }], "Grãos")).toBe("loc-x");
+    expect(() => resolverLocalIdPorCategoria([], "Grãos")).toThrow(/Nenhum local/i);
+
+    // lib/notas.ts cache edge cases (#588)
+    salvarSessaoToken(criarJwtValido(3600));
+    const fNotas = vi.spyOn(global, "fetch");
+    fNotas.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ id: "n-edge", numero: "E-1", data: "2026-06-01", status: "PENDENTE" }),
+        { status: 200 }
+      )
+    );
+    await notasLib.buscarNotaPorId("n-edge");
+    fNotas.mockResolvedValueOnce(new Response(null, { status: 405 }));
+    const resEdge = await notasLib.listarNotas({ tipo: "EXTERNA", status: "PENDENTE" });
+    expect(resEdge.some((n) => n.id === "n-edge")).toBe(true);
+    fNotas.mockResolvedValueOnce(new Response(null, { status: 405 }));
+    expect((await notasLib.listarNotas({ tipo: "LOCAL" })).some((n) => n.id === "n-edge")).toBe(false);
+    fNotas.mockRestore();
+    limparSessaoLocal();
+
+    // paginacao, alertasCount (>7d), usuarios e remetentes residuais (#588)
+    expect(normalizarPagina({ content: [], page: 2, size: 10 } as never).content).toEqual([]);
+    expect(normalizarPagina({ content: [{ id: 1 }] } as never, 0, 10).totalPages).toBe(1);
+    const futureIso = new Date(Date.now() + 20 * 86400000).toISOString().split("T")[0];
+    expect(
+      calcAlert(
+        [{ id: "p-ok", nome: "Arroz", categoria: "Grãos", unidadeMedida: "Kg", saldoTotal: 100, quantidadeMinima: 5 }],
+        [{ id: "m-ok", produtoId: "p-ok", localId: "l1", tipo: "ENTRADA", quantidade: 100, data: "2026-01-01", origem: "EXTERNA", valor: 100, dataValidade: futureIso }]
+      )
+    ).toBe(0);
+    expect(
+      validarCardapioSemanal({
+        Segunda: {
+          cafe: {
+            itensSalada: [
+              { id: "s1", nome: "Alface", quantidade: "2 Kg" },
+              { id: "s2", nome: "Tomate", quantidade: "1 Kg" },
+            ],
+            itens: [{ id: "i1", nome: "Cuscuz", quantidade: "5,5 Kg" }],
+          },
+        },
+      } as never).valido
+    ).toBe(true);
   });
 });

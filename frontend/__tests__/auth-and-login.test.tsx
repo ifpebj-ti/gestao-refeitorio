@@ -39,6 +39,9 @@ vi.mock("@react-oauth/google", () => ({
       <button type="button" onClick={() => onError()}>
         Simular Google Erro
       </button>
+      <button type="button" onClick={() => onSuccess({})}>
+        Simular Google Vazio
+      </button>
     </div>
   ),
 }));
@@ -797,6 +800,187 @@ describe("Tela de Login e Contexto de Autenticação (AuthContext + LoginPage)",
     fireEvent.click(screen.getByText("DispensarBanner"));
     expect(screen.getByTestId("banner-state")).toHaveTextContent("false");
     fireEvent.click(screen.getByText("Sair"));
+  });
+
+  it("cobre useAuth fora do provider, visibilitychange, focus e erros 500/não-JSON no AuthContext (#588)", async () => {
+    const spyErr = vi.spyOn(console, "error").mockImplementation(() => {});
+    function SemProvider() {
+      useAuth();
+      return null;
+    }
+    expect(() => render(<SemProvider />)).toThrow(
+      "useAuth deve ser utilizado dentro de um AuthProvider"
+    );
+    spyErr.mockRestore();
+
+    function AcoesLogin() {
+      const { loginComGoogle, loginComCredenciais, logout } = useAuth();
+      const [msg, setMsg] = React.useState("");
+      return (
+        <div>
+          <span data-testid="acao-msg">{msg}</span>
+          <button
+            type="button"
+            onClick={() =>
+              loginComGoogle("tok").catch((e: Error) => setMsg(e.message))
+            }
+          >
+            G
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              loginComCredenciais("a@b.com", "123").catch((e: Error) => setMsg(e.message))
+            }
+          >
+            L
+          </button>
+          <button type="button" onClick={() => logout()}>
+            O
+          </button>
+        </div>
+      );
+    }
+
+    salvarSessaoToken(criarJwtValido(3600));
+    localStorage.setItem("@gestao_refeitorio:total_alertas", "7");
+    localStorage.setItem(
+      STORAGE_USER_KEY,
+      JSON.stringify({ nome: "Admin", email: "a@ifpe.edu.br", perfil: "ADMIN" })
+    );
+    localStorage.setItem(STORAGE_PERFIL_KEY, "ADMIN");
+
+    vi.spyOn(global, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/auth/google")) {
+        return Promise.resolve(new Response(JSON.stringify({ mensagem: "Google negado" }), { status: 403 }));
+      }
+      if (url.includes("/auth/local")) {
+        return Promise.resolve(new Response("erro bruto", { status: 500 }));
+      }
+      if (url.includes("/versao")) {
+        return Promise.resolve(new Response(JSON.stringify({ versao: "0.26.0" }), { status: 200 }));
+      }
+      if (url.includes("/produtos")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([{ id: "p1", nome: "Arroz", categoria: "Grãos & Cereais", unidadeMedida: "Kg", saldoTotal: 0, quantidadeMinima: 10 }]),
+            { status: 200 }
+          )
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+    });
+
+    render(
+      <AuthProvider>
+        <AcoesLogin />
+      </AuthProvider>
+    );
+
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    window.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: STORAGE_USER_KEY, newValue: null })
+    );
+
+    fireEvent.click(screen.getByText("G"));
+    await waitFor(() => expect(screen.getByTestId("acao-msg")).toHaveTextContent("Google negado"));
+
+    fireEvent.click(screen.getByText("L"));
+    await waitFor(() =>
+      expect(screen.getByTestId("acao-msg")).toHaveTextContent("E-mail ou senha inválidos.")
+    );
+
+    fireEvent.click(screen.getByText("O"));
+  });
+
+  it("cobre restauração sem perfil salvo, token expirado no foco e erro em /auth/me (#588)", async () => {
+    const mockFetch = vi.spyOn(global, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ message: "Unauthorized" }), { status: 401 })
+    );
+    localStorage.clear();
+    localStorage.setItem(
+      STORAGE_USER_KEY,
+      JSON.stringify({ nome: "User", email: "u@ifpe.edu.br", perfil: "COZINHA" })
+    );
+    // Sem STORAGE_PERFIL_KEY + sem token -> dispara /auth/me -> 401 -> limpa sessão
+    const r1 = render(
+      <AuthProvider>
+        <span>ok</span>
+      </AuthProvider>
+    );
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+    r1.unmount();
+
+    // Token válido sem STORAGE_PERFIL_KEY + depois storage com valor não-nulo
+    salvarSessaoToken(criarJwtValido(3600));
+    localStorage.setItem(
+      STORAGE_USER_KEY,
+      JSON.stringify({ nome: "User2", email: "u2@ifpe.edu.br", perfil: "NUTRICIONISTA" })
+    );
+    localStorage.removeItem(STORAGE_PERFIL_KEY);
+    const r2 = render(
+      <AuthProvider>
+        <span>ok2</span>
+      </AuthProvider>
+    );
+    window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_USER_KEY, newValue: "{}" }));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    window.dispatchEvent(new Event("visibilitychange"));
+    // Token expirado no evento de foco -> dispara verificarValidadeAtiva -> handleSessaoExpirada
+    salvarSessaoToken(criarJwtValido(-60));
+    window.dispatchEvent(new Event("focus"));
+    r2.unmount();
+  });
+
+  it("cobre erro de credencial vazia e voltarParaGoogle em LoginPage (#588)", async () => {
+    render(
+      <AuthProvider>
+        <LoginPage />
+      </AuthProvider>
+    );
+    const btnCred = screen.getByRole("button", { name: /usuário e senha|Entrar com senha/i });
+    fireEvent.click(btnCred);
+    fireEvent.submit(screen.getByRole("button", { name: /^Entrar$/i }).closest("form")!);
+    await waitFor(() =>
+      expect(screen.getByText(/Informe seu usuário \(e-mail\) e senha/i)).toBeInTheDocument()
+    );
+    const btnVoltar = screen.queryAllByRole("button", { name: /Google/i })[0];
+    if (btnVoltar) fireEvent.click(btnVoltar);
+    fireEvent.click(screen.getByText("Simular Google Vazio"));
+    await waitFor(() =>
+      expect(screen.getByText(/Nenhuma credencial retornada pelo Google/i)).toBeInTheDocument()
+    );
+    const fGoogle = vi.spyOn(global, "fetch").mockRejectedValueOnce("erro_nao_error");
+    fireEvent.click(screen.getByText("Simular Google Sucesso"));
+    await waitFor(() =>
+      expect(screen.getByText(/E-mail não autorizado ou inativo no sistema/i)).toBeInTheDocument()
+    );
+    fGoogle.mockRestore();
+  });
+
+  it("carrega contagem global de alertas via produtoService no AuthContext (#588)", async () => {
+    const { produtoService } = await import("@/lib/produtos");
+    const movMod = await import("@/lib/movimentacoes");
+    const prodSpy = vi.spyOn(produtoService, "listar").mockResolvedValueOnce([
+      { id: "p-alert", nome: "Leite", categoria: "Laticínios", unidadeMedida: "L", saldoTotal: 0, quantidadeMinima: 5 },
+    ]);
+    const movSpy = vi.spyOn(movMod, "listarHistoricoApi").mockRejectedValueOnce(new Error("Offline"));
+
+    salvarSessaoToken(criarJwtValido(3600));
+    localStorage.setItem(STORAGE_USER_KEY, JSON.stringify({ nome: "N", email: "n@ifpe.edu.br", perfil: "NUTRICIONISTA" }));
+    localStorage.setItem(STORAGE_PERFIL_KEY, "NUTRICIONISTA");
+
+    const { unmount } = render(
+      <AuthProvider>
+        <span>alertas</span>
+      </AuthProvider>
+    );
+    await waitFor(() => expect(prodSpy).toHaveBeenCalled());
+    await waitFor(() => expect(movSpy).toHaveBeenCalled());
+    unmount();
   });
 });
 
