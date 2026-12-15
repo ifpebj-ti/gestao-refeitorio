@@ -201,7 +201,7 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
-            <!-- Cobertura de testes (#360): relatório em target/site/jacoco e build falha abaixo de 70% de linhas. -->
+            <!-- Cobertura de testes (#360): relatório em target/site/jacoco e build falha abaixo dos mínimos de linhas e branches. -->
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>

@@ -8,8 +8,8 @@ incluindo Testcontainers, Flyway e autorização por perfil. O frontend possui t
 com Vitest, React Testing Library e jsdom para autenticação, componentes, utilitários e fluxos de
 usuários.
 
-Os dois lados da aplicação possuem gate de cobertura de 70%. No frontend, o Vitest exige o mínimo
-para linhas, statements e funções; no backend, o JaCoCo exige 70% de linhas. Os relatórios HTML e
+Os dois lados da aplicação possuem gate de cobertura. No frontend, o Vitest exige 90% de linhas e de
+branches e 85% de statements e funções; no backend, o JaCoCo exige 90% de linhas e 95% de branches. Os relatórios HTML e
 LCOV do frontend e os relatórios JaCoCo/Surefire do backend são publicados como artefatos da
 execução por 14 dias.
 
@@ -88,9 +88,9 @@ As responsabilidades estão separadas em três workflows:
 Os gates preservados são:
 
 1. frontend: instalação reproduzível, ESLint, verificação de tipos, testes Vitest com
-   cobertura mínima de 70%, auditoria de dependências e build de produção;
+   os mínimos de cobertura do `vitest.config.ts`, auditoria de dependências e build de produção;
 2. backend: `mvn clean verify`, incluindo unitários, integração, Flyway, RBAC e gate JaCoCo de
-   70% de cobertura de linhas;
+   90% de linhas e 95% de branches;
 3. segurança: SAST com Semgrep, CodeQL pelo Default Setup, `npm audit` e Dependency Review nas
    pull requests, bloqueando novas dependências de severidade HIGH/CRITICAL;
 4. containers: build real das duas imagens;
