@@ -1,0 +1,59 @@
+name: DevSecOps / Infraestrutura
+description: Criar demanda de infraestrutura, CI/CD, observabilidade ou segurança
+title: "[DevSecOps] "
+labels:
+  - role:devSecOps
+  - Infraestrutura
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use este template para infraestrutura, CI/CD, observabilidade, segurança operacional e automações DevSecOps.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Descrição
+      description: Descreva a configuração, automação ou melhoria necessária.
+    validations:
+      required: true
+
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objetivo
+      description: Qual resultado operacional, de segurança ou de confiabilidade deve ser alcançado?
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Critérios de aceite
+      description: Liste as evidências necessárias para considerar a atividade concluída.
+      placeholder: |
+        - [ ] Configuração aplicada
+        - [ ] Funcionamento validado
+        - [ ] Evidências registradas
+        - [ ] Documentação atualizada quando aplicável
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área responsável
+      options:
+        - DevOps
+        - Infraestrutura
+        - Segurança da Informação
+    validations:
+      required: true
+
+  - type: textarea
+    id: observations
+    attributes:
+      label: Observações
+      description: Informe dependências, riscos, restrições ou links relacionados.
+    validations:
+      required: false
