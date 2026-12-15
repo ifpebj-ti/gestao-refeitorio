@@ -137,6 +137,7 @@ assert_file_contains "$readme" "actions/workflows/cd.yml"
 
 assert_file_contains "$security" "scripts/tests/deploy-remote-test.sh"
 assert_file_contains "$security" "scripts/tests/deploy-proxy-test.sh"
+assert_file_contains "$security" "scripts/tests/trivy-ignore-test.sh"
 assert_file_contains "$security" "scripts/tests/coverage-badges-test.sh"
 assert_file_contains "$security" "scripts/tests/workflow-wait-test.sh"
 assert_file_contains "$security" "scripts/tests/nginx-config-test.sh"
