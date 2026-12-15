@@ -30,6 +30,10 @@ Crie um bucket **privado**, exclusivo para produção, no mesmo compartment da V
 O Object Storage cifra os objetos em repouso; uma chave do OCI Vault pode ser
 selecionada caso a política institucional exija chave gerenciada pelo cliente.
 
+Instale a [OCI CLI](https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/cliinstall.htm)
+na VM antes de habilitar o timer. O instalador verifica `oci`, `docker` e
+`systemctl` e não ativa o serviço se algum desses comandos estiver ausente.
+
 Crie uma regra temporal ativa de 90 dias:
 
 ```bash
@@ -52,12 +56,20 @@ oci os object-lifecycle-policy put \
   --items file:///opt/gestao-refeitorio/oci/log-lifecycle-policy.json
 ```
 
+Esse comando substitui a política de lifecycle completa do bucket. Use um
+bucket exclusivo para os logs ou incorpore outras regras existentes ao JSON
+antes da execução.
+
 Confira as duas políticas:
 
 ```bash
 oci os retention-rule list --bucket-name gestao-refeitorio-logs-prod
 oci os object-lifecycle-policy get --bucket-name gestao-refeitorio-logs-prod
 ```
+
+O arquivo de lifecycle usa os campos JSON oficiais `isEnabled`, `timeAmount`,
+`timeUnit` e `objectNameFilter`. O teste de infraestrutura rejeita alterações
+que removam o prefixo `logs/producao/` ou reduzam o prazo para menos de 90 dias.
 
 ## 2. Autorizar a VM sem credenciais estáticas
 

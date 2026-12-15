@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 readonly project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 readonly exporter="${project_dir}/scripts/export-logs-oci.sh"
+readonly lifecycle_policy="${project_dir}/infra/oci/log-lifecycle-policy.json"
 readonly test_dir="$(mktemp -d)"
 readonly fake_bin="${test_dir}/bin"
 readonly state_dir="${test_dir}/state"
@@ -119,5 +120,18 @@ fi
 if OCI_LOG_RETENTION_DAYS=89 run_exporter >/dev/null 2>&1; then
   fail "retenção inferior a 90 dias deveria ser recusada"
 fi
+
+node -e '
+  const policy = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+  const rule = policy.find((item) =>
+    item.action === "DELETE" &&
+    item.isEnabled === true &&
+    item.target === "objects" &&
+    item.timeUnit === "DAYS" &&
+    item.timeAmount >= 90 &&
+    item.objectNameFilter?.inclusionPrefixes?.includes("logs/producao/")
+  );
+  if (!rule) process.exit(1);
+' "$lifecycle_policy" || fail "política OCI não preserva o prefixo pelo prazo mínimo"
 
 echo "OK: exportação externa mantém intervalo, evidências e retenção mínima"

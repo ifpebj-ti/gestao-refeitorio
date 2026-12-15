@@ -11,6 +11,13 @@ readonly config_file="${config_dir}/log-export.env"
   exit 1
 }
 
+for command_name in docker oci systemctl; do
+  command -v "$command_name" >/dev/null 2>&1 || {
+    echo "Comando obrigatório ausente: ${command_name}" >&2
+    exit 1
+  }
+done
+
 install -m 0750 "${source_dir}/export-logs-oci.sh" /usr/local/sbin/gestao-export-logs
 install -m 0644 "${source_dir}/systemd/gestao-log-export.service" /etc/systemd/system/
 install -m 0644 "${source_dir}/systemd/gestao-log-export.timer" /etc/systemd/system/

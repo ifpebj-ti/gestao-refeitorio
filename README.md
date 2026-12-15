@@ -310,6 +310,7 @@ Os detalhes estão em [docs/CI_CD.md](docs/CI_CD.md). O histórico de versões e
 - [docs/POLITICA_DADOS.md](docs/POLITICA_DADOS.md): dados pessoais guardados, trilha de auditoria e anonimização de contas (LGPD).
 - [docs/BACKUP_POSTGRES.md](docs/BACKUP_POSTGRES.md): backup e restauração do banco.
 - [docs/OBSERVABILIDADE.md](docs/OBSERVABILIDADE.md): logs, traces e métricas com OpenTelemetry e LGTM.
+- [docs/LOGS_EXTERNOS_OCI.md](docs/LOGS_EXTERNOS_OCI.md): envio e retenção protegida dos logs de produção no OCI Object Storage.
 - [SECURITY.md](SECURITY.md): política de segurança.
 
 ## Equipe
