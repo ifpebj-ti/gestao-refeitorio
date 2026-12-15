@@ -1,5 +1,5 @@
 name: Maintenance / Legacy artifacts
-run-name: Legacy artifacts / ${{ github.event_name == 'push' && 'branch audit' || inputs.mode }}
+run-name: Legacy artifacts / ${{ github.event_name == 'push' && 'branch cleanup' || inputs.mode }}
 
 on:
   push:
@@ -43,7 +43,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           LEGACY_CLEANUP_REPORT: ${{ runner.temp }}/legacy-artifacts-report.md
-          CLEANUP_MODE: ${{ github.event_name == 'push' && 'audit' || inputs.mode }}
+          CLEANUP_MODE: ${{ github.event_name == 'push' && 'apply' || inputs.mode }}
         run: bash scripts/cleanup-legacy-artifacts.sh "--${CLEANUP_MODE}"
 
       - name: Upload cleanup evidence
