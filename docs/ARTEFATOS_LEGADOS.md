@@ -38,6 +38,25 @@ alias; portanto, remover a tag legada também apagaria a imagem válida da relea
 - `CHANGELOG.md` e `.release-please-manifest.json`, cuja versão continua
   sincronizada com a release mais recente.
 
+## Resultado da limpeza
+
+A execução de 15/12/2026 removeu 43 versões GHCR exclusivamente legadas e a
+tag Git `0.0.1`. A evidência está no workflow
+[`Legacy artifacts / branch cleanup`](https://github.com/ifpebj-ti/gestao-refeitorio/actions/runs/49451260783),
+cujo relatório é mantido por 90 dias.
+
+A verificação posterior confirmou nos dois pacotes:
+
+- ausência das tags `0.0.1` e `dev`;
+- presença de `latest`, `0.26.0` e `gestao-refeitorio-v0.26.0`;
+- preservação de quatro versões compartilhadas com `0.2.0` e `0.3.0`.
+
+Essas quatro versões ainda expõem 12 aliases `dev-*` (cinco no backend e sete
+no frontend). Eles foram intencionalmente preservados porque o GHCR só permite
+excluir o digest completo, o que também removeria as imagens versionadas usadas
+para rastreabilidade e rollback. Não restou nenhuma versão exclusivamente
+legada.
+
 ## Salvaguardas e reprodução
 
 O script `scripts/cleanup-legacy-artifacts.sh` consulta as versões completas dos
