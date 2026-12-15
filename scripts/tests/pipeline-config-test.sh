@@ -6,6 +6,7 @@ readonly ci="${project_dir}/.github/workflows/ci.yml"
 readonly security="${project_dir}/.github/workflows/security.yml"
 readonly cd="${project_dir}/.github/workflows/cd.yml"
 readonly load_test="${project_dir}/.github/workflows/load-test.yml"
+readonly legacy_cleanup_workflow="${project_dir}/.github/workflows/cleanup-legacy-artifacts.yml"
 readonly legacy_pipeline="${project_dir}/.github/workflows/pipeline.yml"
 readonly dependabot="${project_dir}/.github/dependabot.yml"
 readonly compose_prod="${project_dir}/docker-compose.prod.yml"
@@ -25,6 +26,7 @@ readonly workflow_waiter="${project_dir}/scripts/wait-for-workflow.sh"
 readonly deploy_script="${project_dir}/scripts/deploy-remote.sh"
 readonly pr_validator="${project_dir}/scripts/validate-pr-metadata.sh"
 readonly deploy_proxy_script="${project_dir}/scripts/deploy-proxy.sh"
+readonly legacy_cleanup_script="${project_dir}/scripts/cleanup-legacy-artifacts.sh"
 readonly readme="${project_dir}/README.md"
 readonly zap_rules="${project_dir}/.zap/rules.tsv"
 readonly zap_ephemeral_rules="${project_dir}/.zap/rules-ephemeral.tsv"
@@ -43,6 +45,7 @@ for workflow in "$ci" "$security" "$cd"; do
   [[ -s "$workflow" ]] || fail "workflow ausente: $workflow"
 done
 [[ -s "$load_test" ]] || fail "workflow de carga ausente: $load_test"
+[[ -s "$legacy_cleanup_workflow" ]] || fail "workflow de limpeza legada ausente"
 [[ ! -e "$legacy_pipeline" ]] || fail "workflow consolidado ainda existe"
 
 assert_file_contains "$ci" "name: CI"
@@ -139,6 +142,14 @@ assert_file_contains "$security" "scripts/tests/coverage-badges-test.sh"
 assert_file_contains "$security" "scripts/tests/workflow-wait-test.sh"
 assert_file_contains "$security" "scripts/tests/nginx-config-test.sh"
 assert_file_contains "$security" "scripts/tests/nginx-security-test.sh"
+assert_file_contains "$security" "scripts/tests/cleanup-legacy-artifacts-test.sh"
+assert_file_contains "$legacy_cleanup_workflow" "packages: write"
+assert_file_contains "$legacy_cleanup_workflow" "scripts/cleanup-legacy-artifacts.sh"
+assert_file_contains "$legacy_cleanup_workflow" "retention-days: 90"
+assert_file_contains "$legacy_cleanup_script" 'legacy_git_tag_sha="b14b17d3f8e45e70c4ca6d17d04ff8ae68e18b1f"'
+assert_file_contains "$legacy_cleanup_script" 'protected_tags'
+assert_file_contains "$legacy_cleanup_script" 'gh api --method DELETE'
+assert_file_contains "$legacy_cleanup_script" 'identify-legacy-package-versions.mjs'
 assert_file_contains "$security" "actions/dependency-review-action"
 assert_file_contains "$security" "semgrep/semgrep:1.158.0"
 assert_file_contains "$security" "Trivy / repository and images"

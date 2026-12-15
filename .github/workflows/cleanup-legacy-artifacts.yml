@@ -1,0 +1,51 @@
+name: Maintenance / Legacy artifacts
+run-name: Legacy artifacts / ${{ inputs.mode }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Auditar ou remover os artefatos comprovadamente legados
+        required: true
+        type: choice
+        default: audit
+        options:
+          - audit
+          - apply
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: legacy-artifacts-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Audit legacy Git and GHCR artifacts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+
+      - name: Audit or remove legacy artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEGACY_CLEANUP_REPORT: ${{ runner.temp }}/legacy-artifacts-report.md
+          CLEANUP_MODE: ${{ inputs.mode }}
+        run: bash scripts/cleanup-legacy-artifacts.sh "--${CLEANUP_MODE}"
+
+      - name: Upload cleanup evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4.6.2
+        with:
+          name: legacy-artifacts-report
+          path: ${{ runner.temp }}/legacy-artifacts-report.md
+          if-no-files-found: error
+          retention-days: 90
