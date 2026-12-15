@@ -26,7 +26,8 @@
         <guava.version>33.8.0-jre</guava.version>
         <tomcat.version>11.0.25</tomcat.version>
         <pdfbox.version>3.0.8</pdfbox.version>
-        <!-- Mínimo de branches cobertas no gate do JaCoCo (#568). -->
+        <!-- Mínimos do gate do JaCoCo: linhas (#601) e branches (#568). -->
+        <jacoco.minimo.linhas>0.90</jacoco.minimo.linhas>
         <jacoco.minimo.branches>0.95</jacoco.minimo.branches>
         <poi.version>6.0.0</poi.version>
     </properties>
@@ -200,7 +201,7 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
-            <!-- Cobertura de testes (#360): relatório em target/site/jacoco e build falha abaixo de 70% de linhas. -->
+            <!-- Cobertura de testes (#360): relatório em target/site/jacoco e build falha abaixo dos mínimos de linhas e branches. -->
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
@@ -239,7 +240,7 @@
                                         <limit>
                                             <counter>LINE</counter>
                                             <value>COVEREDRATIO</value>
-                                            <minimum>0.70</minimum>
+                                            <minimum>${jacoco.minimo.linhas}</minimum>
                                         </limit>
                                         <!-- Branches (#568): só com o mínimo de linhas, um caminho de decisão sem teste passava despercebido. -->
                                         <limit>
