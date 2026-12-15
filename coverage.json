@@ -1,12 +1,12 @@
 {
   "lines": {
-    "covered": 5947,
+    "covered": 5937,
     "total": 6159,
-    "percentage": 96.6
+    "percentage": 96.4
   },
   "branches": {
-    "covered": 3854,
+    "covered": 3843,
     "total": 4212,
-    "percentage": 91.5
+    "percentage": 91.2
   }
 }
