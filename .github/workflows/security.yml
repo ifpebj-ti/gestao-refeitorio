@@ -80,6 +80,9 @@ jobs:
       - name: Test cross-workflow approval
         run: bash scripts/tests/workflow-wait-test.sh
 
+      - name: Test legacy artifact cleanup safeguards
+        run: bash scripts/tests/cleanup-legacy-artifacts-test.sh
+
       - name: Validate Nginx and ModSecurity configuration
         run: bash scripts/tests/nginx-config-test.sh
 
