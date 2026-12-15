@@ -23,6 +23,10 @@ As tags `dev-*` podem compartilhar a mesma versão GHCR com um alias `sha-*`.
 Quando isso ocorre, a versão inteira é removida: o alias SHA não é release nem
 referência de rollback, e o commit correspondente permanece no histórico Git.
 
+Quando uma tag `dev-*` compartilha o digest com uma tag de release, a versão é
+preservada integralmente. O GHCR exclui a versão (digest) inteira, não apenas um
+alias; portanto, remover a tag legada também apagaria a imagem válida da release.
+
 ## Artefatos preservados
 
 - Todas as 34 releases e tags do Release Please, de
@@ -38,8 +42,8 @@ referência de rollback, e o commit correspondente permanece no histórico Git.
 
 O script `scripts/cleanup-legacy-artifacts.sh` consulta as versões completas dos
 dois pacotes antes de alterar qualquer coisa. Se uma candidata também possuir
-uma tag semântica, `latest` ou `gestao-refeitorio-vX.Y.Z`, toda a execução é
-bloqueada antes da primeira exclusão.
+uma tag semântica, `latest` ou `gestao-refeitorio-vX.Y.Z`, essa versão é ignorada
+e registrada no relatório; somente versões exclusivamente legadas são removidas.
 
 ```bash
 # Somente inventário e relatório

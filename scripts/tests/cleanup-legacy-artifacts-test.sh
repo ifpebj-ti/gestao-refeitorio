@@ -71,14 +71,15 @@ cat >"${fixture_dir}/backend.json" <<'JSON'
   {"id":999,"created_at":"2026-08-01T00:00:00Z","metadata":{"container":{"tags":["dev-perigosa","0.26.0"]}}}
 ]
 JSON
+cp "${fixture_dir}/backend.json" "${fixture_dir}/frontend.json"
 : >"$MOCK_GH_LOG"
 : >"$MOCK_GIT_LOG"
-if bash "$cleanup_script" --apply >/dev/null 2>&1; then
-  fail "alias protegido deveria bloquear a exclusão"
-fi
+bash "$cleanup_script" --apply >/dev/null
 [[ "$(grep -c -- '--method DELETE' "$MOCK_GH_LOG" || true)" -eq 0 ]] ||
   fail "versão com alias protegido foi excluída"
-[[ "$(grep -c -- 'push origin' "$MOCK_GIT_LOG" || true)" -eq 0 ]] ||
-  fail "tag Git foi excluída após bloqueio de segurança"
+grep -Fq 'push origin :refs/tags/0.0.1' "$MOCK_GIT_LOG" ||
+  fail "a preservação da versão mista não deveria bloquear a tag Git legada"
+grep -Fq 'Foram preservadas 2 versões com aliases protegidos.' "$LEGACY_CLEANUP_REPORT" ||
+  fail "versão mista preservada não foi documentada"
 
-echo "OK: limpeza audita, remove somente legados e protege releases"
+echo "OK: limpeza audita, remove somente legados e preserva releases compartilhadas"

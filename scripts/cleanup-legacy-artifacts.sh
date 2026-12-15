@@ -53,23 +53,22 @@ else
   done <"$candidates_file"
 fi
 
-blocked_count=0
+preserved_count=0
 while IFS=$'\t' read -r package version_id created_at tags protected_tags; do
   if [[ -n "$protected_tags" ]]; then
-    blocked_count=$((blocked_count + 1))
+    preserved_count=$((preserved_count + 1))
   fi
 done <"$candidates_file"
-if (( blocked_count > 0 )); then
+if (( preserved_count > 0 )); then
   {
     echo
-    echo "## Bloqueios de segurança"
+    echo "## Versões preservadas"
     echo
-    echo "A exclusão foi bloqueada porque uma versão candidata também possui tag protegida:"
+    echo "Estas versões não serão excluídas porque também possuem tags protegidas:"
     while IFS=$'\t' read -r package version_id created_at tags protected_tags; do
       [[ -z "$protected_tags" ]] || printf -- '- `%s`/`%s`: `%s`\n' "$package" "$version_id" "$protected_tags"
     done <"$candidates_file"
   } | tee -a "$report_file"
-  fail "${blocked_count} versão(ões) legada(s) compartilham aliases protegidos"
 fi
 
 remote_tag_sha="$(git ls-remote --tags --refs origin "refs/tags/${legacy_git_tag}" | awk '{print $1}')"
@@ -89,11 +88,14 @@ fi
 } | tee -a "$report_file"
 
 if [[ "$mode" == "--apply" ]]; then
+  removed_count=0
   while IFS=$'\t' read -r package version_id created_at tags protected_tags; do
+    [[ -n "$protected_tags" ]] && continue
     gh api --method DELETE \
       -H "X-GitHub-Api-Version: 2022-11-28" \
       "/orgs/${owner}/packages/container/${package}/versions/${version_id}"
     echo "Removida ${package}/${version_id}."
+    removed_count=$((removed_count + 1))
   done <"$candidates_file"
 
   if [[ -n "$remote_tag_sha" ]]; then
@@ -104,7 +106,9 @@ if [[ "$mode" == "--apply" ]]; then
     echo
     echo "## Resultado"
     echo
-    echo "Versões GHCR candidatas e a tag Git legada foram removidas."
+    echo "Foram removidas ${removed_count} versões GHCR exclusivamente legadas."
+    echo "Foram preservadas ${preserved_count} versões com aliases protegidos."
+    echo "A tag Git legada foi removida quando ainda existente."
   } | tee -a "$report_file"
 else
   {
