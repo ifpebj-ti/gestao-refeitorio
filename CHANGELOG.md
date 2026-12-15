@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.27.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.26.0...gestao-refeitorio-v0.27.0) (2026-12-15)
+
+
+### Features
+
+* adiciona novos templates de issues ([6c7cf40](https://github.com/ifpebj-ti/gestao-refeitorio/commit/6c7cf409e2a7a7cf16827242066b2f408264a876))
+* adiciona novos templates de issues ([b4c21c6](https://github.com/ifpebj-ti/gestao-refeitorio/commit/b4c21c6df8396704379ce28ae0a4f0d9dfc8562d))
+
+
+### Bug Fixes
+
+* **devsecops:** preservar imagens de release ([b6eec5c](https://github.com/ifpebj-ti/gestao-refeitorio/commit/b6eec5cb19f84e6546745902e92f7ce589cb2438))
+* **devsecops:** remover exceção expirada do Trivy ([3df11df](https://github.com/ifpebj-ti/gestao-refeitorio/commit/3df11df0202ade501098bbf9994703973bd9feea))
+* **estoque:** busca global sem acento, dropdown de fornecedores e ste… ([0df1c51](https://github.com/ifpebj-ti/gestao-refeitorio/commit/0df1c519d1724d989695a1498c7a227d2ba61849))
+* **estoque:** busca global sem acento, dropdown de fornecedores e step numerico ([2668d1d](https://github.com/ifpebj-ti/gestao-refeitorio/commit/2668d1d9d61f454f631e8d93a8405cbd651f3d81))
+* **estoque:** preserva erro de foto invalida e remove validacao duplicada; cobre AppShell e CardapioTv (86.9% branches) ([#588](https://github.com/ifpebj-ti/gestao-refeitorio/issues/588)) ([33a2b70](https://github.com/ifpebj-ti/gestao-refeitorio/commit/33a2b70d4fc5b63757196a0f868024e62c8634dd))
+* trivy ignore 596 ([4e278a8](https://github.com/ifpebj-ti/gestao-refeitorio/commit/4e278a8b2ca7083e829021637b0b6660887e0df9))
+
 ## [0.26.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.25.1...gestao-refeitorio-v0.26.0) (2026-12-09)
 
 
