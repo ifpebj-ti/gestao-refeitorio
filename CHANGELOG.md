@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.26.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.25.1...gestao-refeitorio-v0.26.0) (2026-12-09)
+
+
+### Features
+
+* **devsecops:** automatizar testes de carga com k6 ([#566](https://github.com/ifpebj-ti/gestao-refeitorio/issues/566)) ([bfae628](https://github.com/ifpebj-ti/gestao-refeitorio/commit/bfae628f546c4a869acb89db65d02526375645b6))
+* **devsecops:** automatizar testes de carga com k6 ([#566](https://github.com/ifpebj-ti/gestao-refeitorio/issues/566)) ([99bccea](https://github.com/ifpebj-ti/gestao-refeitorio/commit/99bcceab57a74c5788af5ec0a3d428a03f4dfedc))
+
+
+### Bug Fixes
+
+* **ci:** persistir dependências Maven nas camadas ([#571](https://github.com/ifpebj-ti/gestao-refeitorio/issues/571)) ([0255f5b](https://github.com/ifpebj-ti/gestao-refeitorio/commit/0255f5b774c00b76fa84d0148cd719bc5dd356a0))
+* **ci:** persistir dependências Maven nas camadas ([#571](https://github.com/ifpebj-ti/gestao-refeitorio/issues/571)) ([d0281aa](https://github.com/ifpebj-ti/gestao-refeitorio/commit/d0281aa0933cfa1c0971ba4bf5be4db9454fe256))
+* **security:** corrigir sanitização do relatório k6 ([#566](https://github.com/ifpebj-ti/gestao-refeitorio/issues/566)) ([1f7c2f2](https://github.com/ifpebj-ti/gestao-refeitorio/commit/1f7c2f28dad4d7e951964c2ac9ffffb0e11b0efd))
+
 ## [0.25.1](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.25.0...gestao-refeitorio-v0.25.1) (2026-12-08)
 
 

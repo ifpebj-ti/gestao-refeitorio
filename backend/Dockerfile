@@ -1,23 +1,21 @@
 FROM maven:3.9-eclipse-temurin-26-alpine@sha256:4c85d516dd8c7e50d49a403d604e565e0dbb09a790186fe3245725d313ae7cb9 AS build
 WORKDIR /app
 COPY pom.xml .
-RUN --mount=type=cache,target=/root/.m2,sharing=locked \
-    for delay in 0 30 60 120 240; do \
+RUN for delay in 0 30 60 120 240; do \
         if [ "$delay" -gt 0 ]; then \
             echo "Maven Central indisponível; nova tentativa em ${delay}s."; \
             sleep "$delay"; \
         fi; \
-        if mvn -B -ntp dependency:go-offline; then exit 0; fi; \
+        if mvn -B -ntp -Dmaven.repo.local=/app/.m2repo dependency:go-offline; then exit 0; fi; \
     done; \
     exit 1
 COPY src ./src
-RUN --mount=type=cache,target=/root/.m2,sharing=locked \
-    for delay in 0 30 60 120 240; do \
+RUN for delay in 0 30 60 120 240; do \
         if [ "$delay" -gt 0 ]; then \
             echo "Nova tentativa de build em ${delay}s."; \
             sleep "$delay"; \
         fi; \
-        if mvn -B -ntp package -DskipTests; then exit 0; fi; \
+        if mvn -B -ntp -Dmaven.repo.local=/app/.m2repo package -DskipTests; then exit 0; fi; \
     done; \
     exit 1
 

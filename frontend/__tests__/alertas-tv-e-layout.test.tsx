@@ -591,6 +591,101 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
         lote: "L-ATT",
         localNome: "Geladeira",
       } as never,
+      {
+        id: "m3",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 3,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 10,
+        dataValidade: hoje.toISOString().split("T")[0],
+      } as never,
+      {
+        id: "m4",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 2,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 8,
+        dataValidade: new Date(hoje.getTime() - 3 * 86400000).toISOString().split("T")[0],
+        lote: "L-OLD",
+        localNome: "Depósito",
+      } as never,
+      {
+        id: "m5",
+        produtoId: "p4",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 10,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 40,
+        dataValidade: new Date(hoje.getTime() + 25 * 86400000).toISOString().split("T")[0],
+        lote: "L-OK",
+      } as never,
+      {
+        id: "m6",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 4,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 15,
+        dataValidade: new Date(hoje.getTime() + 2 * 86400000).toISOString().split("T")[0],
+        lote: "L-CRIT",
+      } as never,
+      {
+        id: "m7",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 4,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 15,
+        dataValidade: new Date(hoje.getTime() + 6 * 86400000).toISOString().split("T")[0],
+        lote: "L-ATEN",
+      } as never,
+      {
+        id: "m8",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 4,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 15,
+        dataValidade: new Date(hoje.getTime() + 25 * 86400000).toISOString().split("T")[0],
+        lote: "L-OK2",
+      } as never,
+      {
+        id: "m8-dup",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 4,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 15,
+        dataValidade: new Date(hoje.getTime() + 25 * 86400000).toISOString().split("T")[0],
+        lote: "L-OK2",
+      } as never,
+      {
+        id: "m9-inv",
+        produtoId: "p3",
+        localId: "loc-1",
+        tipo: "ENTRADA",
+        quantidade: 4,
+        data: ontem,
+        origem: "EXTERNA",
+        valor: 15,
+        dataValidade: "invalida",
+      } as never,
     ]);
 
     render(<CentralAlertasPage />);
@@ -598,6 +693,11 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
     await waitFor(() => {
       expect(screen.getAllByText("Arroz Zerado").length).toBeGreaterThan(0);
     });
+
+    const btnsLotes = screen.queryAllByRole("button", { name: /Ver todos os lotes/i });
+    btnsLotes.forEach((btn) => fireEvent.click(btn));
+    const btnsOcultar = screen.queryAllByRole("button", { name: /Ocultar lotes/i });
+    btnsOcultar.forEach((btn) => fireEvent.click(btn));
 
     fireEvent.click(screen.getAllByRole("button", { name: /Estoque Zerado/i })[0]);
     expect(screen.getAllByText("Arroz Zerado").length).toBeGreaterThan(0);
@@ -623,5 +723,158 @@ describe("Telas de Alertas, TVs, Login Redirect, Layout e API local (#505)", () 
     });
 
     mockAuthState.perfil = "NUTRICIONISTA";
+  });
+
+  it("cobre cache datado, fallback de horário padrão e exitFullscreen em TvRefeitorioPage (#588)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 14, 12, 0, 0)); // Segunda 12:00 -> Almoço
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-14",
+        JSON.stringify({
+          almoco: {
+            horario: "   ",
+            itens: [{ id: "1", nome: "Feijão Carioca (5 kg)" }],
+          },
+        })
+      );
+      vi.spyOn(global, "fetch").mockRejectedValueOnce(new Error("Offline"));
+
+      const origRequest = document.documentElement.requestFullscreen;
+      const origExit = document.exitFullscreen;
+      document.documentElement.requestFullscreen = vi.fn().mockResolvedValue(undefined);
+      document.exitFullscreen = vi.fn().mockResolvedValue(undefined);
+
+      const { unmount } = render(<TvRefeitorioPage />);
+      await waitFor(() => {
+        expect(screen.getAllByText(/11:30 às 13:30/i).length).toBeGreaterThan(0);
+      });
+
+      const btnFs = screen.getByTitle(/Tela Cheia/i);
+      fireEvent.click(btnFs);
+      Object.defineProperty(document, "fullscreenElement", {
+        configurable: true,
+        value: document.documentElement,
+      });
+      fireEvent.click(btnFs);
+      Object.defineProperty(document, "fullscreenElement", {
+        configurable: true,
+        value: null,
+      });
+      unmount();
+
+      // JSON inválido em salvoDatado e salvoSemanal
+      localStorage.setItem("@gestao_refeitorio:cardapio_data_2026-12-14", "{invalido");
+      localStorage.setItem("@gestao_refeitorio:cardapio_semanal", "{invalido");
+      vi.spyOn(global, "fetch").mockRejectedValueOnce(new Error("Offline"));
+      const r2 = render(<TvRefeitorioPage />);
+      await waitFor(() => {
+        expect(screen.getAllByText(/REFEITÓRIO/i).length).toBeGreaterThan(0);
+      });
+      r2.unmount();
+
+      // TvRefeitorioPage recebendo dados direto do backend (#588)
+      vi.setSystemTime(new Date(2026, 11, 14, 12, 0, 0));
+      vi.spyOn(global, "fetch").mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            Segunda: {
+              almoco: { horario: "11:30 às 13:30", texto: "Carne de Sol (10 Kg)\nArroz" },
+            },
+          }),
+          { status: 200 }
+        )
+      );
+      const r3 = render(<TvRefeitorioPage />);
+      await waitFor(() => {
+        expect(screen.getAllByText(/Carne de Sol/i).length).toBeGreaterThan(0);
+      });
+      r3.unmount();
+
+      // TvMuralPage com snapshot datado e JSON inválido (#588)
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-14",
+        JSON.stringify({
+          almoco: {
+            horario: "11:45 às 13:15",
+            quantidadePessoas: "400",
+            observacoes: "Servir quente",
+            texto: "Moqueca (12 Kg)",
+          },
+        })
+      );
+      vi.spyOn(global, "fetch").mockRejectedValueOnce(new Error("Offline"));
+      const r4 = render(<TvMuralPage />);
+      await waitFor(() => {
+        expect(screen.getAllByText(/Moqueca/i).length).toBeGreaterThan(0);
+      });
+      r4.unmount();
+
+      localStorage.setItem("@gestao_refeitorio:cardapio_data_2026-12-14", "{bad");
+      localStorage.setItem("@gestao_refeitorio:cardapio_semanal", "{bad");
+      vi.spyOn(global, "fetch").mockRejectedValueOnce(new Error("Offline"));
+      const r5 = render(<TvMuralPage />);
+      await waitFor(() => {
+        expect(screen.getAllByText(/Almoço/i).length).toBeGreaterThan(0);
+      });
+      r5.unmount();
+
+      document.documentElement.requestFullscreen = origRequest;
+      document.exitFullscreen = origExit;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cobre horários, localStorage datado/semanal, erro JSON e clipboard no CardapioTvPage (#588)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const origClipboard = navigator.clipboard;
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: vi.fn().mockRejectedValueOnce(new Error("Sem permissão")) },
+      });
+
+      // Manhã (cafe) com cardápio datado
+      vi.setSystemTime(new Date(2026, 11, 14, 8, 0, 0));
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_data_2026-12-14",
+        JSON.stringify({
+          cafe: { horario: "07:15 às 08:15", texto: "Cuscuz (5 Kg)\nCafé" },
+        })
+      );
+      const r1 = render(<CardapioTvPage />);
+      await waitFor(() => expect(screen.getAllByText(/07:15/i).length).toBeGreaterThan(0));
+      // Troca para aba refeitorio (cobre limparQuantidadesParaRefeitorio) e clica copiar (erro clipboard)
+      const tabRef = screen.queryByRole("button", { name: /Refeitório/i });
+      if (tabRef) fireEvent.click(tabRef);
+      const btnCopiar = screen.queryByRole("button", { name: /Copiar/i });
+      if (btnCopiar) fireEvent.click(btnCopiar);
+      r1.unmount();
+
+      // Tarde (almoco) com cardápio semanal (sem datado)
+      localStorage.clear();
+      vi.setSystemTime(new Date(2026, 11, 14, 12, 0, 0));
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_semanal",
+        JSON.stringify({
+          Segunda: { almoco: { pratoPrincipal: "Frango Assado", acompanhamentos: "Arroz" } },
+        })
+      );
+      const r2 = render(<CardapioTvPage />);
+      await waitFor(() => expect(screen.getAllByText(/Frango Assado/i).length).toBeGreaterThan(0));
+      r2.unmount();
+
+      // Noite (jantar) com JSON inválido
+      localStorage.setItem("@gestao_refeitorio:cardapio_data_2026-12-14", "{invalido");
+      vi.setSystemTime(new Date(2026, 11, 14, 19, 0, 0));
+      const r3 = render(<CardapioTvPage />);
+      await waitFor(() => expect(screen.getAllByText(/Jantar/i).length).toBeGreaterThan(0));
+      r3.unmount();
+
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: origClipboard });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

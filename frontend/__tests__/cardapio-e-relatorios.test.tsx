@@ -897,5 +897,208 @@ describe("Telas de Cardápio Semanal e Relatórios (#505)", () => {
     fireEvent.click(screen.getAllByTitle("Excluir cardápio")[0]);
     const btnsCancel = screen.getAllByRole("button", { name: /^Cancelar$/i });
     fireEvent.click(btnsCancel[btnsCancel.length - 1]);
+
+    // Validações de pessoas inválidas e nenhum insumo válido
+    fireEvent.click(screen.getByRole("button", { name: /Novo Cardápio/i }));
+    const inputPessoas = screen.getByDisplayValue("300") as HTMLInputElement;
+    fireEvent.change(inputPessoas, { target: { value: "0" } });
+    fireEvent.submit(inputPessoas.closest("form")!);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Informe uma quantidade de pessoas estimadas válida/i)
+      ).toBeInTheDocument();
+    });
+    fireEvent.change(inputPessoas, { target: { value: "100" } });
+    fireEvent.change(screen.getAllByPlaceholderText("Qtd/pessoa")[0], {
+      target: { value: "0" },
+    });
+    fireEvent.submit(inputPessoas.closest("form")!);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Adicione ao menos um insumo com quantidade por pessoa positiva/i)
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("cobre hover/click em categorias e top 5 insumos na RelatoriosPage (#588)", async () => {
+    vi.spyOn(relatoriosApi, "buscarRelatorioMensal").mockResolvedValue([
+      {
+        produtoId: "1",
+        produtoNome: "Arroz Parboilizado",
+        quantidadeEntradas: 100,
+        quantidadeSaidas: 40,
+        quantidadeProducaoInterna: 0,
+        valorEntradas: 600,
+        saldoFinal: 60,
+      },
+      {
+        produtoId: "2",
+        produtoNome: "Peito de Frango",
+        quantidadeEntradas: 50,
+        quantidadeSaidas: 30,
+        quantidadeProducaoInterna: 0,
+        valorEntradas: 900,
+        saldoFinal: 20,
+      },
+    ]);
+    vi.spyOn(relatoriosApi, "buscarGraficoConsumo").mockResolvedValue([
+      { data: "2026-11-01", quantidade: 45 },
+    ]);
+
+    render(<RelatoriosPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Peito de Frango").length).toBeGreaterThan(0);
+    });
+
+    const catRow = screen.getAllByText(/Proteínas|Grãos/i)[0];
+    fireEvent.mouseEnter(catRow);
+    fireEvent.click(catRow);
+    fireEvent.click(catRow);
+    fireEvent.mouseLeave(catRow);
+
+    const topRow = screen.getAllByText("Peito de Frango")[0];
+    fireEvent.mouseEnter(topRow);
+    fireEvent.click(topRow);
+    fireEvent.click(topRow);
+    fireEvent.mouseLeave(topRow);
+  });
+
+  it("cobre mock antigo, JSON inválido, seleção de fim de semana e botão Hoje no CardapioSemanalPage (#588)", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(new Response(JSON.stringify(null), { status: 200 }));
+    vi.spyOn(produtoService, "listar").mockResolvedValue([]);
+
+    // 1. Mock antigo (seg-c1) é removido do localStorage
+    localStorage.setItem(
+      "@gestao_refeitorio:cardapio_semanal",
+      JSON.stringify({ Segunda: { cafe: { itens: [{ id: "seg-c1", nome: "Antigo" }] } } })
+    );
+    const r1 = render(<CardapioSemanalPage />);
+    await waitFor(() => expect(r1.container).toBeTruthy());
+    expect(localStorage.getItem("@gestao_refeitorio:cardapio_semanal")).toBeNull();
+    r1.unmount();
+
+    // 2. JSON inválido no localStorage cai no catch sem quebrar
+    const spyErr = vi.spyOn(console, "error").mockImplementation(() => {});
+    localStorage.setItem("@gestao_refeitorio:cardapio_semanal", "{quebrado");
+    const r2 = render(<CardapioSemanalPage />);
+    await waitFor(() => expect(r2.container).toBeTruthy());
+    r2.unmount();
+    spyErr.mockRestore();
+
+    // 3. Mudar data para sábado, domingo e quarta + clicar Hoje no domingo
+    localStorage.removeItem("@gestao_refeitorio:cardapio_semanal");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 13, 10, 0, 0)); // Domingo
+      const r3 = render(<CardapioSemanalPage />);
+      const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement;
+      if (dateInput) {
+        fireEvent.change(dateInput, { target: { value: "2026-12-12" } }); // Sábado
+        fireEvent.change(dateInput, { target: { value: "2026-12-13" } }); // Domingo
+        fireEvent.change(dateInput, { target: { value: "2026-12-16" } }); // Quarta
+        fireEvent.change(dateInput, { target: { value: "" } });
+      }
+      const btnHoje = screen.queryByRole("button", { name: /Hoje/i });
+      if (btnHoje) fireEvent.click(btnHoje);
+      r3.unmount();
+
+      // Dia útil + irParaHoje em Quarta + mock antigo seg-c1 no localStorage
+      vi.setSystemTime(new Date(2026, 11, 16, 10, 0, 0)); // Quarta
+      localStorage.setItem("cardapio_semanal_ifpe_v2", JSON.stringify({ Segunda: { id: "seg-c1" } }));
+      const diaVazio = {
+        cafe: { pratoPrincipal: "Cuscuz", acompanhamentos: "", saladaSobremesa: "", bebida: "Café", itens: [] },
+        almoco: { pratoPrincipal: "Peixe Assado", acompanhamentos: "Arroz", saladaSobremesa: "", bebida: "", itens: [] },
+        jantar: { pratoPrincipal: "Sopa", acompanhamentos: "", saladaSobremesa: "", bebida: "", itens: [] },
+      };
+      vi.spyOn(cardapioApi, "buscarCardapioSemanal").mockResolvedValueOnce({
+        Segunda: diaVazio,
+        Terça: diaVazio,
+        Quarta: diaVazio,
+        Quinta: diaVazio,
+        Sexta: diaVazio,
+      } as never);
+      const r4 = render(<CardapioSemanalPage />);
+      const btnHoje2 = screen.queryAllByRole("button", { name: /Hoje/i })[0];
+      if (btnHoje2) fireEvent.click(btnHoje2);
+      await waitFor(() => expect(cardapioApi.buscarCardapioSemanal).toHaveBeenCalled());
+      r4.unmount();
+
+      // Cardápio legado com saladaSobremesa, pratoPrincipal, acompanhamentos, insumosPlanejados e bebida (#588)
+      const diaLegado = {
+        cafe: {
+          saladaSobremesa: "Melancia",
+          pratoPrincipal: "Cuscuz",
+          acompanhamentos: "Ovo",
+          insumosPlanejados: [{ nome: "Milho", quantidadeTotal: 10, unidadeMedida: "Kg" }],
+          bebida: "Café com Leite",
+        },
+        almoco: {
+          saladaSobremesa: "Alface",
+          pratoPrincipal: "Peixe",
+          acompanhamentos: "Arroz",
+          insumosPlanejados: [{ nome: "Arroz", quantidadeTotal: 20, unidadeMedida: "Kg" }],
+          bebida: "Suco",
+        },
+        jantar: {
+          saladaSobremesa: "Fruta",
+          pratoPrincipal: "Sopa",
+          acompanhamentos: "Pão",
+          insumosPlanejados: [],
+          bebida: "Chá",
+        },
+      };
+      localStorage.setItem(
+        "@gestao_refeitorio:cardapio_semanal",
+        JSON.stringify({
+          Segunda: diaLegado,
+          Terça: diaLegado,
+          Quarta: diaLegado,
+          Quinta: diaLegado,
+          Sexta: diaLegado,
+        })
+      );
+      const r5 = render(<CardapioSemanalPage />);
+      const btnEditLeg = screen.queryAllByRole("button", { name: /Editar/i })[0];
+      if (btnEditLeg) fireEvent.click(btnEditLeg);
+      r5.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cobre interações de foco/clique no gráfico de rosca e legenda em RelatoriosPage (#588)", async () => {
+    render(<RelatoriosPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText(/Total|Grãos/i).length).toBeGreaterThan(0);
+    });
+    const circles = document.querySelectorAll("svg circle");
+    circles.forEach((c) => {
+      fireEvent.mouseEnter(c);
+      fireEvent.click(c);
+      fireEvent.click(c);
+      fireEvent.mouseLeave(c);
+    });
+
+    // Fallbacks de erro não-Error na exportação PDF/Excel e totalGasto === 0 (#588)
+    vi.spyOn(relatoriosApi, "exportarRelatorioPdf").mockRejectedValueOnce("pdf_err");
+    vi.spyOn(relatoriosApi, "exportarRelatorioExcel").mockRejectedValueOnce("xls_err");
+    vi.spyOn(relatoriosApi, "buscarRelatorioMensal").mockResolvedValue([
+      {
+        produtoId: "pz",
+        produtoNome: "Produto Desconhecido XYZ",
+        quantidadeEntradas: 0,
+        quantidadeSaidas: 0,
+        valorEntradas: 0,
+        saldoAtual: 0,
+      } as never,
+    ]);
+    const rZero = render(<RelatoriosPage />);
+    await waitFor(() => expect(relatoriosApi.buscarRelatorioMensal).toHaveBeenCalled());
+    rZero.unmount();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /PDF/i })[0]);
+    await waitFor(() => expect(screen.getByText(/Erro ao exportar PDF/i)).toBeInTheDocument());
+    fireEvent.click(screen.getAllByRole("button", { name: /Excel/i })[0]);
+    await waitFor(() => expect(screen.getByText(/Erro ao exportar Excel/i)).toBeInTheDocument());
   });
 });

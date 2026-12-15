@@ -1,5 +1,7 @@
 import { CENARIO } from './config.js';
 
+const DIRETORIO_RESULTADOS = __ENV.K6_RESULTS_DIR || '/scripts/resultados';
+
 const ms = (valor) => (valor === undefined ? '-' : `${valor.toFixed(1)} ms`);
 const pct = (valor) => (valor === undefined ? '-' : `${(valor * 100).toFixed(2)}%`);
 
@@ -42,7 +44,7 @@ export function resumo(nomeScript) {
     ].join('\n');
 
     return {
-      [`/scripts/resultados/${nomeScript}-${CENARIO}.json`]: JSON.stringify(dados, null, 2),
+      [`${DIRETORIO_RESULTADOS}/${nomeScript}-${CENARIO}.json`]: JSON.stringify(dados, null, 2),
       stdout: texto,
     };
   };
