@@ -1,0 +1,53 @@
+name: Feature
+description: Solicitar uma nova funcionalidade ou melhoria funcional
+title: "[Feature] "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use este template para novas funcionalidades ou melhorias no comportamento do sistema.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Descrição
+      description: Descreva a funcionalidade ou melhoria proposta.
+    validations:
+      required: true
+
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objetivo
+      description: Qual problema será resolvido ou qual valor será gerado?
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Critérios de aceite
+      description: Liste as condições necessárias para considerar a funcionalidade concluída.
+      placeholder: |
+        - [ ] Critério 1
+        - [ ] Critério 2
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área responsável
+      options:
+        - Frontend
+        - Backend
+        - Infraestrutura
+        - Segurança da Informação
+        - DevOps
+        - Banco de Dados
+        - Documentação
+        - Outra
+    validations:
+      required: true
