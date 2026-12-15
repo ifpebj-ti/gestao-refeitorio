@@ -157,12 +157,21 @@ Os scans podem bloquear a primeira execução por vulnerabilidades já existente
 das aplicações. Esse comportamento é intencional: a esteira não altera nem cria exceções para o
 frontend/backend. A correção ou uma dispensa temporária documentada deve ser decidida pelas
 respectivas equipes antes da promoção da imagem. Exceções no `.trivyignore.yaml` devem ser
-temporárias, possuir justificativa, prazo (`expired_at`) e ser removidas assim que a imagem ou a
-dependência corrigida estiver disponível. Na revisão de 2026-11-16, as 16 exceções existentes
+temporárias, possuir justificativa, responsável (`responsible`), prazo (`expired_at`) e ser removidas
+assim que a imagem ou a dependência corrigida estiver disponível. A validação executada em
+`Security / Application` bloqueia exceções incompletas ou expiradas. Na revisão de 2026-11-16, as 16 exceções existentes
 foram removidas após as imagens da última execução bem-sucedida da `main` apresentarem zero
 achados HIGH/CRITICAL corrigíveis sem o arquivo de exceções. A revisão da issue #344, em 17/11/2026,
 confirmou que o arquivo continua com `vulnerabilities: []`: não existe exceção ativa, justificativa
 sem validade ou data de expiração pendente.
+
+Na revisão da issue #596, em 15/12/2026, a exceção expirada da `CVE-2026-109908` foi removida.
+Ela afetava o pacote Alpine `libfontenc` anterior à versão `1.1.10-r0`. O
+[`Security / Images`](https://github.com/ifpebj-ti/gestao-refeitorio/actions/runs/49454671953/job/152236941242)
+registrou o upgrade de `1.1.9-r0` para `1.1.10-r0` durante o build e o Trivy reportou zero
+vulnerabilidades nas imagens de frontend e backend, sem nenhuma exceção ativa, e concluiu com
+sucesso. Como a versão corrigida já está nas imagens, não há risco residual que justifique renovar
+a exceção.
 
 ## Smoke tests de segurança de produção
 

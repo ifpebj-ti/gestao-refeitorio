@@ -1,0 +1,64 @@
+name: Bug
+description: Registrar um erro ou comportamento inesperado
+title: "[Bug] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use este template para comportamentos incorretos, falhas ou regressões.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Descrição
+      description: Descreva o problema observado.
+    validations:
+      required: true
+
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objetivo
+      description: Descreva o comportamento esperado após a correção.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Como reproduzir
+      description: Informe os passos necessários para reproduzir o problema.
+      placeholder: |
+        1. Acessar...
+        2. Executar...
+        3. Observar...
+    validations:
+      required: false
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Critérios de aceite
+      description: Liste as condições necessárias para considerar o bug corrigido.
+      placeholder: |
+        - [ ] O comportamento esperado foi restabelecido
+        - [ ] Não houve regressão no fluxo relacionado
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área responsável
+      options:
+        - Frontend
+        - Backend
+        - Infraestrutura
+        - Segurança da Informação
+        - DevOps
+        - Banco de Dados
+        - Outra
+    validations:
+      required: true
