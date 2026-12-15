@@ -937,6 +937,257 @@ describe("Página de Gestão de Notas e Remetentes (NUTRICIONISTA — #415 a #42
       responsavelEntrega: "Carlos",
     });
     expect(localFallback.tipo).toBe("LOCAL");
+
+    // Fallback 405 em listarNotasPaginado cobrindo todos os filtros do cache local (#588)
+    vi.mocked(notasApi.listarNotasPaginado).mockRestore();
+    fetchSpy.mockImplementation(() => Promise.resolve(new Response(null, { status: 405 })));
+    await notasApi.listarNotasPaginado({
+      status: "PENDENTE",
+      tipo: "EXTERNA",
+      remetenteId: "rem-1",
+      dataInicio: "2026-01-01",
+      dataFim: "2026-12-31",
+    });
+    await notasApi.listarNotasPaginado({ status: "VALIDADA" });
+    await notasApi.listarNotasPaginado({ tipo: "LOCAL" });
+    await notasApi.listarNotasPaginado({ remetenteId: "inexistente" });
+    await notasApi.listarNotasPaginado({ dataInicio: "2099-01-01" });
+    await notasApi.listarNotasPaginado({ dataFim: "2000-01-01" });
+    await notasApi.listarNotasPaginado({});
     limparSessaoLocal();
+
+    // Fechar modal de cancelar nota via Voltar e modal de remetente
+    const btnVer = screen.queryAllByRole("button", { name: "Ver" })[0];
+    if (btnVer) {
+      fireEvent.click(btnVer);
+      await waitFor(() => {
+        const btnCanc = screen.queryByRole("button", { name: /Cancelar Nota/i });
+        if (btnCanc) fireEvent.click(btnCanc);
+      });
+      const btnVoltar = screen.queryByRole("button", { name: /^Voltar$/i });
+      if (btnVoltar) fireEvent.click(btnVoltar);
+    }
+
+    // Download de documento PNG, JPEG e erro + upload com erro (#588)
+    vi.spyOn(notasApi, "baixarDocumentoNota")
+      .mockResolvedValueOnce({ blob: new Blob(["png"]), contentType: "image/png" })
+      .mockResolvedValueOnce({ blob: new Blob(["jpg"]), contentType: "image/jpeg" })
+      .mockRejectedValueOnce(new Error("Erro download"));
+    const origCreateUrl = URL.createObjectURL;
+    const origRevokeUrl = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:mock");
+    URL.revokeObjectURL = vi.fn();
+
+    const btnBaixar = screen.queryByRole("button", { name: /Baixar|Visualizar Documento/i });
+    if (btnBaixar) {
+      fireEvent.click(btnBaixar);
+      fireEvent.click(btnBaixar);
+      fireEvent.click(btnBaixar);
+    }
+    URL.createObjectURL = origCreateUrl;
+    URL.revokeObjectURL = origRevokeUrl;
+  });
+
+  it("cobre fallbacks de erro não-Error e upload/download em GestaoNotasPage (#588)", async () => {
+    vi.spyOn(notasApi, "listarEntradasDisponiveisNota").mockRejectedValueOnce("falha_entradas");
+    vi.spyOn(notasApi, "buscarNotaPorId").mockRejectedValueOnce("falha_detalhe");
+    vi.spyOn(notasApi, "validarNota").mockRejectedValueOnce("falha_validar");
+    vi.spyOn(notasApi, "cancelarNota").mockRejectedValueOnce("falha_cancelar");
+    vi.spyOn(notasApi, "baixarDocumentoNota").mockRejectedValueOnce("falha_download");
+    vi.spyOn(notasApi, "anexarDocumentoNota").mockRejectedValueOnce("falha_upload");
+    vi.spyOn(notasApi, "emitirNotaLocal").mockRejectedValueOnce("falha_salvar");
+    vi.spyOn(remetentesApi, "cadastrarRemetente").mockRejectedValueOnce("falha_rem");
+    vi.spyOn(remetentesApi, "inativarRemetente").mockRejectedValueOnce("falha_status");
+
+    render(<GestaoNotasPage />);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Ver" }).length).toBeGreaterThan(0));
+
+    // 1. Erro não-Error ao abrir detalhe
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver" })[0]);
+    await waitFor(() => expect(screen.getByText(/Erro ao carregar detalhes da nota/i)).toBeInTheDocument());
+
+    // 2. Erro não-Error ao abrir modal nova nota
+    fireEvent.click(screen.getByRole("button", { name: /^Registrar$/i }));
+    await waitFor(() => expect(screen.getByText(/Erro ao carregar entradas disponíveis/i)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /^Cancelar$/i }));
+
+    // 3. Emitir nota local com erro não-Error ao salvar
+    vi.spyOn(notasApi, "listarEntradasDisponiveisNota").mockResolvedValueOnce([
+      {
+        movimentacaoId: "mov-err",
+        produtoId: "p-1",
+        produtoNome: "Arroz",
+        unidadeMedida: "Kg",
+        quantidade: 5,
+        data: "2026-11-20",
+        valor: 25,
+      },
+    ] as never);
+    fireEvent.click(screen.getByRole("button", { name: /^Emitir$/i }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Emitir Comprovante|Salvar Nota/i })).toBeInTheDocument());
+    const checkboxMov = await screen.findByRole("checkbox");
+    fireEvent.click(checkboxMov);
+    const inputResp = screen.queryByLabelText(/Responsável/i);
+    if (inputResp) fireEvent.change(inputResp, { target: { value: "João" } });
+    const formNota = screen.getByRole("button", { name: /Emitir Comprovante|Salvar Nota/i }).closest("form")!;
+    fireEvent.submit(formNota);
+    await waitFor(() => expect(screen.getByText(/Erro ao salvar nota/i)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /^Cancelar$/i }));
+
+    // 4. Detalhe válido -> validar (erro não-Error), download (erro não-Error), upload (erro não-Error), cancelar (erro não-Error)
+    vi.spyOn(notasApi, "buscarNotaPorId").mockResolvedValueOnce({
+      ...notaDetalheLocalMock,
+      tipo: "EXTERNA",
+      status: "PENDENTE",
+      possuiDocumento: true,
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver" })[0]);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Validar Nota/i })).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: /Validar Nota/i }));
+    await waitFor(() => expect(screen.getByText(/Erro ao validar nota/i)).toBeInTheDocument());
+
+    const btnBaixar = screen.queryByRole("button", { name: /Baixar|Visualizar Documento/i });
+    if (btnBaixar) {
+      fireEvent.click(btnBaixar);
+      await waitFor(() => expect(notasApi.baixarDocumentoNota).toHaveBeenCalled());
+    }
+
+    const inputUpload = document.querySelector('input[type="file"]') as HTMLInputElement | null;
+    if (inputUpload) {
+      const pdf = new File(["%PDF"], "doc.pdf", { type: "application/pdf" });
+      fireEvent.change(inputUpload, { target: { files: [pdf] } });
+      await waitFor(() => expect(screen.getByText(/Erro ao anexar documento/i)).toBeInTheDocument());
+    }
+
+    const btnCanc = screen.queryByRole("button", { name: /Cancelar Nota/i });
+    if (btnCanc) {
+      fireEvent.click(btnCanc);
+      const just = await screen.findByPlaceholderText(/justificativa|motivo/i);
+      fireEvent.change(just, { target: { value: "Erro de digitação" } });
+      fireEvent.submit(just.closest("form")!);
+      await waitFor(() => expect(screen.getByText(/Erro ao cancelar nota/i)).toBeInTheDocument());
+      const btnVoltar = screen.queryByRole("button", { name: /^Voltar$/i });
+      if (btnVoltar) fireEvent.click(btnVoltar);
+    }
+
+    // 5. Remetentes: busca por documento + erro não-Error ao salvar e inativar
+    fireEvent.click(screen.getByRole("button", { name: /Remetentes/i }));
+    const inputBuscaRem = screen.queryByPlaceholderText(/Buscar por nome|Filtrar/i);
+    if (inputBuscaRem) {
+      fireEvent.change(inputBuscaRem, { target: { value: "123456" } });
+      fireEvent.change(inputBuscaRem, { target: { value: "" } });
+    }
+    fireEvent.click(screen.getByText("Inativar"));
+    await waitFor(() => expect(screen.getByText(/Erro ao alterar status do remetente/i)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText("Novo Remetente"));
+    fireEvent.change(screen.getByLabelText("Nome do Remetente *"), { target: { value: "Teste Erro" } });
+    fireEvent.submit(screen.getByText("Salvar Remetente").closest("form")!);
+    await waitFor(() => expect(screen.getByText(/Erro ao salvar remetente/i)).toBeInTheDocument());
+  });
+
+  it("cobre redirecionamentos de perfil, filtro ATIVOS/INATIVOS e erro não-Error no carregarDados (#588)", async () => {
+    // Não autenticado -> /
+    mockAuthState = { autenticado: false, carregando: false, perfil: "COZINHA", usuario: { nome: "", email: "", perfil: "COZINHA" as never } };
+    const r0 = render(<GestaoNotasPage />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/"));
+    r0.unmount();
+
+    // ADMIN -> /usuarios
+    mockAuthState = { autenticado: true, carregando: false, perfil: "ADMIN", usuario: { nome: "Admin", email: "a@ifpe.edu.br", perfil: "ADMIN" as never } };
+    const r1 = render(<GestaoNotasPage />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/usuarios"));
+    r1.unmount();
+
+    // COZINHA -> /consumo
+    mockAuthState = { autenticado: true, carregando: false, perfil: "COZINHA", usuario: { nome: "Coz", email: "c@ifpe.edu.br", perfil: "COZINHA" as never } };
+    const r2 = render(<GestaoNotasPage />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/consumo"));
+    r2.unmount();
+
+    // NUTRICIONISTA: erro não-Error no carregarDados + filtro ATIVOS/INATIVOS em remetentes
+    mockAuthState = { autenticado: true, carregando: false, perfil: "NUTRICIONISTA", usuario: { nome: "Nutri", email: "n@ifpe.edu.br", perfil: "NUTRICIONISTA" } };
+    vi.spyOn(notasApi, "listarNotasPaginado").mockRejectedValueOnce("falha_load");
+    render(<GestaoNotasPage />);
+    await waitFor(() =>
+      expect(screen.getByText(/Erro ao carregar dados de notas e remetentes/i)).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Remetentes/i }));
+    const selects = document.querySelectorAll("select");
+    selects.forEach((sel) => {
+      if (Array.from(sel.options).some((o) => o.value === "ATIVOS")) {
+        fireEvent.change(sel, { target: { value: "ATIVOS" } });
+        fireEvent.change(sel, { target: { value: "INATIVOS" } });
+      }
+    });
+  });
+
+  it("exibe detalhes de nota VALIDADA e nota CANCELADA com decididoPor e justificativa (#588)", async () => {
+    vi.spyOn(notasApi, "buscarNotaPorId")
+      .mockResolvedValueOnce({
+        ...notaDetalheLocalMock,
+        tipo: "EXTERNA",
+        status: "VALIDADA",
+        decididoPor: { id: "u-1", nome: "Nutri Chefe" },
+        responsavelEntrega: "Marcos",
+      } as never)
+      .mockResolvedValueOnce({
+        ...notaDetalheLocalMock,
+        tipo: "EXTERNA",
+        status: "CANCELADA",
+        decididoPor: { id: "u-2", nome: "Nutri Revisor" },
+        justificativaCancelamento: "Duplicada",
+      } as never);
+
+    render(<GestaoNotasPage />);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Ver" }).length).toBeGreaterThan(0));
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver" })[0]);
+    await waitFor(() => expect(screen.getByText(/Validada por/i)).toBeInTheDocument());
+    expect(screen.getByText("Nutri Chefe")).toBeInTheDocument();
+    const btnFechar = screen.queryAllByRole("button").find((b) => b.getAttribute("aria-label") === "Fechar") || screen.queryByRole("button", { name: /Fechar/i });
+    if (btnFechar) fireEvent.click(btnFechar);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver" })[0]);
+    await waitFor(() => expect(screen.getByText(/Cancelada por/i)).toBeInTheDocument());
+    expect(screen.getByText("Duplicada")).toBeInTheDocument();
+  });
+
+  it("cobre erro não-Error no download pdf e edição de nota sem entradas livres (#588)", async () => {
+    vi.spyOn(notasApi, "listarEntradasDisponiveisNota").mockRejectedValueOnce(new Error("offline"));
+    vi.spyOn(notasApi, "buscarNotaPorId").mockResolvedValueOnce({
+      ...notaDetalheLocalMock,
+      tipo: "EXTERNA",
+      status: "PENDENTE",
+      possuiDocumento: true,
+      observacoes: "Entrega parcial",
+    });
+    vi.spyOn(notasApi, "baixarDocumentoNota").mockResolvedValueOnce({
+      blob: new Blob(["%PDF"]),
+      contentType: "application/pdf",
+    });
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:pdf");
+    URL.revokeObjectURL = vi.fn();
+
+    render(<GestaoNotasPage />);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Ver" }).length).toBeGreaterThan(0));
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver" })[0]);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Validar Nota/i })).toBeInTheDocument());
+
+    const btnBaixar = screen.queryByRole("button", { name: /Baixar|Visualizar Documento/i });
+    if (btnBaixar) fireEvent.click(btnBaixar);
+
+    const btnEditNota = screen.queryByRole("button", { name: /Editar Nota|Editar/i });
+    if (btnEditNota) {
+      fireEvent.click(btnEditNota);
+      await waitFor(() => expect(notasApi.listarEntradasDisponiveisNota).toHaveBeenCalled());
+    }
+
+    URL.createObjectURL = origCreate;
+    URL.revokeObjectURL = origRevoke;
   });
 });

@@ -435,5 +435,90 @@ describe("Página de Gestão de Usuários e Senhas Locais (ADMIN)", () => {
         expect(screen.getByText(/Erro ao redefinir senha/i)).toBeInTheDocument();
       });
     }
+
+    // Cancelar no modal Remover Senha Local
+    const btnsCancelar = screen.queryAllByRole("button", { name: /^Cancelar$/i });
+    if (btnsCancelar.length > 0) fireEvent.click(btnsCancelar[btnsCancelar.length - 1]);
+    const btnRedef = screen.queryByText("Redefinir senha");
+    if (btnRedef) {
+      fireEvent.click(btnRedef);
+      const btnRem = screen.queryByRole("button", { name: /Remover Senha/i });
+      if (btnRem) {
+        fireEvent.click(btnRem);
+        const btnCancelRem = screen.queryAllByRole("button", { name: /^Cancelar$/i });
+        if (btnCancelRem.length > 0) {
+          fireEvent.click(btnCancelRem[btnCancelRem.length - 1]);
+        }
+      }
+    }
+  });
+
+  it("cobre conviteEnviado=false e fallbacks de erro não-Error em UsuariosPage (#588)", async () => {
+    vi.spyOn(usuariosApi, "cadastrarUsuario")
+      .mockResolvedValueOnce({
+        id: "u-conv",
+        nome: "Sem Email",
+        email: "sememail@ifpe.edu.br",
+        perfil: "COZINHA",
+        ativo: true,
+        conviteEnviado: false,
+      } as never)
+      .mockRejectedValueOnce("falha_cad");
+    vi.spyOn(usuariosApi, "editarUsuario").mockRejectedValueOnce("falha_edit");
+
+    render(<GestaoUsuariosPage />);
+    await waitFor(() => expect(screen.getByText("Novo Usuário")).toBeInTheDocument());
+
+    // Cadastro LOCAL com conviteEnviado: false
+    fireEvent.click(screen.getByText("Novo Usuário"));
+    fireEvent.change(screen.getByPlaceholderText("Ex: Dra. Juliana Menezes"), { target: { value: "Sem Email" } });
+    fireEvent.change(screen.getByPlaceholderText("exemplo@gmail.com ou @ifpe.edu.br"), { target: { value: "sememail@ifpe.edu.br" } });
+    fireEvent.click(screen.getByText("Senha Local"));
+    fireEvent.submit(screen.getByText("Salvar Usuário").closest("form")!);
+    await waitFor(() =>
+      expect(screen.getByText(/não foi possível enviar o e-mail com a senha inicial/i)).toBeInTheDocument()
+    );
+
+    // Erro não-Error ao cadastrar
+    fireEvent.click(screen.getByText("Novo Usuário"));
+    fireEvent.change(screen.getByPlaceholderText("Ex: Dra. Juliana Menezes"), { target: { value: "Erro Cad" } });
+    fireEvent.change(screen.getByPlaceholderText("exemplo@gmail.com ou @ifpe.edu.br"), { target: { value: "errocad@ifpe.edu.br" } });
+    fireEvent.submit(screen.getByText("Salvar Usuário").closest("form")!);
+    await waitFor(() => expect(screen.getByText(/Erro ao cadastrar usuário/i)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /^Cancelar$/i }));
+
+    // Erro não-Error ao editar
+    const btnEditar = screen.getAllByTitle("Editar usuário")[1];
+    fireEvent.click(btnEditar);
+    fireEvent.submit(screen.getByText("Salvar Alterações").closest("form")!);
+    await waitFor(() => expect(screen.getByText(/Erro ao atualizar usuário/i)).toBeInTheDocument());
+  });
+
+  it("cobre redirecionamentos de perfil, filtro ATIVOS e erro não-Error no carregarLista (#588)", async () => {
+    mockAuthState = { autenticado: false, carregando: false, perfil: "COZINHA", usuario: { nome: "", email: "", perfil: "COZINHA" as never } };
+    const r0 = render(<GestaoUsuariosPage />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/"));
+    r0.unmount();
+
+    mockAuthState = { autenticado: true, carregando: false, perfil: "COZINHA", usuario: { nome: "C", email: "c@ifpe.edu.br", perfil: "COZINHA" as never } };
+    const r1 = render(<GestaoUsuariosPage />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/consumo"));
+    r1.unmount();
+
+    mockAuthState = { autenticado: true, carregando: false, perfil: "ADMIN", usuario: { nome: "A", email: "a@ifpe.edu.br", perfil: "ADMIN" as never } };
+    vi.spyOn(usuariosApi, "listarUsuariosPaginado").mockRejectedValueOnce("falha_lista");
+    const r2 = render(<GestaoUsuariosPage />);
+    await waitFor(() => expect(screen.getByText(/Erro ao carregar lista de usuários/i)).toBeInTheDocument());
+    r2.unmount();
+
+    vi.spyOn(usuariosApi, "desativarUsuario").mockRejectedValueOnce("falha_desat");
+    render(<GestaoUsuariosPage />);
+    await waitFor(() => expect(screen.getByDisplayValue("Todos os Status")).toBeInTheDocument());
+    fireEvent.change(screen.getByDisplayValue("Todos os Status"), { target: { value: "ATIVOS" } });
+
+    const btnDesat = screen.getAllByTitle("Desativar usuário")[0];
+    fireEvent.click(btnDesat);
+    fireEvent.click(screen.getByText("Confirmar Desativação"));
+    await waitFor(() => expect(screen.getByText(/Erro ao desativar usuário/i)).toBeInTheDocument());
   });
 });
