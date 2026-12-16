@@ -95,6 +95,9 @@ jobs:
       - name: Test Nginx and WAF security behavior
         run: bash scripts/tests/nginx-security-test.sh
 
+      - name: Test external log export
+        run: bash scripts/tests/log-export-test.sh
+
       - name: Dependency review
         if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v4.9.0

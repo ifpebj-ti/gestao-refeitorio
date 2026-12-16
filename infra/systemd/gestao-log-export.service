@@ -1,0 +1,15 @@
+[Unit]
+Description=Exporta logs da Gestao Refeitorio para OCI Object Storage
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/etc/gestao-refeitorio/log-export.env
+ExecStart=/usr/local/sbin/gestao-export-logs
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/gestao-refeitorio-log-export /var/tmp/gestao-refeitorio-log-export
