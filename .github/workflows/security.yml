@@ -89,6 +89,9 @@ jobs:
       - name: Test legacy artifact cleanup safeguards
         run: bash scripts/tests/cleanup-legacy-artifacts-test.sh
 
+      - name: Test security test-data cleanup safeguards
+        run: bash scripts/tests/security-test-data-cleanup-test.sh
+
       - name: Validate Nginx and ModSecurity configuration
         run: bash scripts/tests/nginx-config-test.sh
 
