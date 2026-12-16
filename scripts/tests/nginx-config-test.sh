@@ -90,6 +90,8 @@ grep -Fq 'id:11005' "$custom_rules" \
   || fail "bloqueio indireto de headers maliciosos ausente"
 grep -Fq 'MODSEC_AUDIT_LOG_PARTS: "AHZ"' "$compose_file" \
   || fail "audit log do WAF pode registrar headers ou corpos sensíveis"
+grep -Fq 'RESOLVERS: "127.0.0.11"' "$compose_file" \
+  || fail "DNS interno do Docker não foi definido explicitamente para o Nginx"
 if grep -Eq 'proxy_set_header[[:space:]]+(Upgrade|Connection)[[:space:]]' "$nginx_config"; then
   fail "cabeçalhos de upgrade HTTP não devem ser encaminhados ao frontend"
 fi
@@ -149,6 +151,7 @@ MSYS_NO_PATHCONV=1 docker run --rm \
   -e MODSEC_REQ_BODY_LIMIT=6291456 \
   -e MODSEC_AUDIT_LOG_FORMAT=JSON \
   -e MODSEC_AUDIT_LOG_PARTS=AHZ \
+  -e RESOLVERS=127.0.0.11 \
   -e 'RESOLVER_CONFIG=valid=10s ipv6=off' \
   -v "$nginx_config_mount:/etc/nginx/conf.d/gestao.conf:ro" \
   -v "$modsec_exclusions_mount:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro" \
