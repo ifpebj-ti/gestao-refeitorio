@@ -1,5 +1,9 @@
 # Observabilidade com OpenTelemetry e LGTM
 
+Os logs de produção também são preservados fora da VM por 90 dias. Consulte
+[Logs externos no OCI Object Storage](LOGS_EXTERNOS_OCI.md) para instalação,
+retenção, validação e recuperação de falhas.
+
 O backend pode enviar **traces** para o Tempo, **métricas** para o Mimir e **logs** para o Loki do
 LGTM que roda na VM da OCI (compose separado, rede Docker `lgtm_default`) (#314). Quem faz isso é o
 [agente Java do OpenTelemetry](https://github.com/open-telemetry/opentelemetry-java-instrumentation),

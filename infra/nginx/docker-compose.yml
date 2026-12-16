@@ -1,5 +1,11 @@
 name: gestao-refeitorio-proxy
 
+x-production-logging: &production-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   proxy:
     image: ghcr.io/coreruleset/modsecurity-crs:nginx-alpine@sha256:f7b4ec036553aa65e65fe792394099f597d6130465e63ff58d84f087617f5412
@@ -20,6 +26,7 @@ services:
       # DNS interno do Docker para resolver os serviços backend e frontend.
       RESOLVERS: "127.0.0.11"
       RESOLVER_CONFIG: "valid=10s ipv6=off"
+    logging: *production-logging
     volumes:
       - ./nginx.waf.conf:/etc/nginx/conf.d/gestao.conf:ro
       - /dev/null:/etc/nginx/templates/conf.d/default.conf.template:ro

@@ -26,6 +26,9 @@ readonly workflow_waiter="${project_dir}/scripts/wait-for-workflow.sh"
 readonly deploy_script="${project_dir}/scripts/deploy-remote.sh"
 readonly pr_validator="${project_dir}/scripts/validate-pr-metadata.sh"
 readonly deploy_proxy_script="${project_dir}/scripts/deploy-proxy.sh"
+readonly log_exporter="${project_dir}/scripts/export-logs-oci.sh"
+readonly log_export_test="${project_dir}/scripts/tests/log-export-test.sh"
+readonly external_logs_doc="${project_dir}/docs/LOGS_EXTERNOS_OCI.md"
 readonly legacy_cleanup_script="${project_dir}/scripts/cleanup-legacy-artifacts.sh"
 readonly readme="${project_dir}/README.md"
 readonly zap_rules="${project_dir}/.zap/rules.tsv"
@@ -145,6 +148,7 @@ assert_file_contains "$security" "scripts/tests/code-quality-report-test.sh"
 assert_file_contains "$security" "scripts/tests/workflow-wait-test.sh"
 assert_file_contains "$security" "scripts/tests/nginx-config-test.sh"
 assert_file_contains "$security" "scripts/tests/nginx-security-test.sh"
+assert_file_contains "$security" "scripts/tests/log-export-test.sh"
 assert_file_contains "$security" "scripts/tests/cleanup-legacy-artifacts-test.sh"
 assert_file_contains "$legacy_cleanup_workflow" "packages: write"
 assert_file_contains "$legacy_cleanup_workflow" "scripts/cleanup-legacy-artifacts.sh"
@@ -155,13 +159,23 @@ assert_file_contains "$legacy_cleanup_script" 'gh api --method DELETE'
 assert_file_contains "$legacy_cleanup_script" 'identify-legacy-package-versions.mjs'
 assert_file_contains "$security" "actions/dependency-review-action"
 assert_file_contains "$security" "semgrep/semgrep:1.158.0"
-assert_file_contains "$security" "Trivy / repository and images"
+assert_file_contains "$security" 'Trivy / ${{ matrix.app }} image (${{ matrix.platform }})'
+assert_file_contains "$security" "Scan repository configuration and secrets"
+assert_file_contains "$security" 'name: Security / Image ${{ matrix.app }} (${{ matrix.arch }})'
+assert_file_contains "$security" "docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1"
+assert_file_contains "$security" "platform: linux/amd64"
+assert_file_contains "$security" "platform: linux/arm64"
+assert_file_contains "$security" 'platforms: ${{ matrix.platform }}'
+assert_file_contains "$security" "Publish multi-architecture images by immutable revision"
+assert_file_contains "$security" 'docker buildx imagetools inspect "$image:sha-$SHORT_SHA"'
+assert_file_contains "$security" "for platform in linux/amd64 linux/arm64"
+assert_file_contains "$cd" 'docker buildx imagetools inspect "$image:$VERSION"'
 assert_file_contains "$security" "name: Security / DAST efêmero obrigatório"
 assert_file_contains "$security" "name: Security / Monitor OWASP ZAP em produção"
 assert_file_contains "$security" "needs: [application, images]"
 assert_file_contains "$security" "DAST_RESULT: \${{ needs['dast-ephemeral'].result }}"
 assert_file_contains "$security" "docker-compose.dast.yml"
-assert_file_contains "$security" "Package approved images for ephemeral DAST"
+assert_file_contains "$security" "Package approved AMD64 images for ephemeral DAST"
 assert_file_contains "$security" "Download images approved by Trivy"
 assert_file_contains "$security" "zstd -d --stdout dast-security-images.tar.zst | docker load"
 assert_file_contains "$security" "DB_MIGRATION_USER=dast"
@@ -181,12 +195,10 @@ assert_file_contains "$zap_ephemeral_rules" $'10020\tFAIL'
 assert_file_contains "$zap_ephemeral_rules" $'10038\tFAIL'
 assert_file_contains "$compose_dast" 'SPRING_PROFILES_ACTIVE: prod'
 
-frontend_build_count="$(grep -Fc "context: ./frontend" "$security")"
-backend_build_count="$(grep -Fc "context: ./backend" "$security")"
-[[ "$frontend_build_count" -eq 1 && "$backend_build_count" -eq 1 ]] ||
-  fail "cada imagem deve ser construída exatamente uma vez no workflow Security"
+assert_file_contains "$security" 'context: ./${{ matrix.app }}'
+assert_file_contains "$security" 'cache-from: type=gha,scope=${{ matrix.app }}-${{ matrix.arch }}'
 refresh_count="$(grep -Fc 'SECURITY_REFRESH=${{ github.run_id }}' "$security")"
-[[ "$refresh_count" -eq 2 ]] || fail "SECURITY_REFRESH deve existir uma vez por imagem"
+[[ "$refresh_count" -eq 1 ]] || fail "SECURITY_REFRESH deve existir uma vez no build matricial"
 if grep -Fq 'no-cache: true' "$security"; then
   fail "builds de segurança não devem invalidar completamente os caches"
 fi
@@ -204,11 +216,25 @@ assert_file_contains "$deploy_script" ".github/workflows/cd.yml@refs/heads/main"
 if grep -Fq 'tag=sha-' "$cd"; then fail "deploy ainda possui fallback para imagem sha-*"; fi
 assert_file_contains "$cd" "scripts/deploy-remote.sh"
 assert_file_contains "$cd" "scripts/deploy-proxy.sh"
+assert_file_contains "$cd" "scripts/export-logs-oci.sh"
+assert_file_contains "$cd" "infra/systemd"
 assert_file_contains "$cd" "infra/nginx"
 assert_file_contains "$cd" 'bash /opt/gestao-refeitorio/deploy-remote.sh'
 assert_file_contains "$cd" 'sudo -n bash /opt/gestao-refeitorio/deploy-proxy.sh'
 assert_file_contains "$deploy_proxy_script" 'up -d --force-recreate proxy'
+assert_file_contains "$deploy_proxy_script" 'wait_for_proxy_ready "$target_dir"'
 assert_file_contains "$deploy_proxy_script" 'Configuração anterior do proxy restaurada.'
+assert_file_contains "$log_exporter" 'OCI_LOG_RETENTION_DAYS:-90'
+assert_file_contains "$log_exporter" 'retention_days >= 90'
+assert_file_contains "$log_exporter" '--auth instance_principal'
+assert_file_contains "$log_exporter" 'nginx-access-error.log'
+assert_file_contains "$log_export_test" 'cursor avançou mesmo com falha no upload'
+assert_file_contains "$external_logs_doc" 'preservar-logs-90-dias'
+assert_file_contains "$external_logs_doc" 'logs/producao/<host>/'
+assert_file_contains "$compose_prod" 'driver: local'
+assert_file_contains "$project_dir/infra/nginx/docker-compose.yml" 'driver: local'
+assert_file_contains "$project_dir/infra/nginx/nginx.waf.conf" 'access_log /dev/stdout combined;'
+assert_file_contains "$project_dir/infra/nginx/nginx.waf.conf" 'error_log /dev/stderr warn;'
 assert_file_contains "$cd" "environment:"
 assert_file_contains "$cd" "name: production"
 assert_file_contains "$cd" "Run production security smoke tests"
