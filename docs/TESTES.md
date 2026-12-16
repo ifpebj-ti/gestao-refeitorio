@@ -25,7 +25,7 @@ mvn verify
 
 O `jacoco:check` roda na fase `verify` e exige, no backend inteiro:
 
-- **pelo menos 70% de cobertura de linhas**;
+- **pelo menos 90% de cobertura de linhas** (#601), definido na propriedade `jacoco.minimo.linhas` do `backend/pom.xml`. Até a #601 o mínimo era 70%, bem abaixo da cobertura medida e da meta de 90% do plano de testes;
 - **pelo menos 95% de cobertura de branches** (#568), definido na propriedade `jacoco.minimo.branches` do `backend/pom.xml`. Só com o mínimo de linhas, um caminho de decisão sem teste (o `else` de um `if`, um lado de um `?:`) passava despercebido atrás da cobertura alta de linhas.
 
 Abaixo de qualquer um dos dois, o build falha, localmente e na CI. Como a CI roda `mvn clean verify` em todo pull request, nenhum PR que derrube a cobertura abaixo da meta passa.
@@ -35,6 +35,7 @@ Para conferir se o gate barra mesmo, rode o check com um mínimo acima do medido
 ```bash
 cd backend
 mvn verify                                                          # gera a medição
+mvn jacoco:check@verificar-cobertura -Djacoco.minimo.linhas=0.999    # tem de falhar
 mvn jacoco:check@verificar-cobertura -Djacoco.minimo.branches=0.999  # tem de falhar
 ```
 
