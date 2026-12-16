@@ -258,13 +258,19 @@ jobs:
             docker-compose.prod.yml \
             docker-compose.observabilidade.yml \
             scripts/backup-postgres.sh \
+            scripts/configure-log-export.sh \
             scripts/configure-postgres-roles.sh \
             scripts/deploy-proxy.sh \
             scripts/deploy-remote.sh \
+            scripts/export-logs-oci.sh \
             "$USER@$HOST:/opt/gestao-refeitorio/"
           scp -r -i ~/.ssh/deploy_key infra/nginx \
             "$USER@$HOST:/opt/gestao-refeitorio/"
           scp -r -i ~/.ssh/deploy_key infra/postgres \
+            "$USER@$HOST:/opt/gestao-refeitorio/"
+          scp -r -i ~/.ssh/deploy_key infra/systemd \
+            "$USER@$HOST:/opt/gestao-refeitorio/"
+          scp -r -i ~/.ssh/deploy_key infra/oci \
             "$USER@$HOST:/opt/gestao-refeitorio/"
 
       - name: Deploy with health check and rollback
@@ -285,6 +291,17 @@ jobs:
           "sudo -n bash /opt/gestao-refeitorio/deploy-proxy.sh
           /opt/gestao-refeitorio/nginx
           /opt/gestao-refeitorio-proxy"
+
+      - name: Update external log exporter when configured
+        env:
+          HOST: ${{ secrets.PRODUCTION_HOST }}
+          USER: ${{ secrets.PRODUCTION_USER }}
+        run: >-
+          ssh -i ~/.ssh/deploy_key "$USER@$HOST"
+          "if sudo -n test -f /etc/gestao-refeitorio/log-export.env;
+          then sudo -n bash /opt/gestao-refeitorio/configure-log-export.sh;
+          else echo 'Exportador externo aguarda a configuração única documentada.';
+          fi"
 
       - name: Run production security smoke tests
         env:
