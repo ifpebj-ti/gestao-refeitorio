@@ -164,7 +164,8 @@ Não existe auto-cadastro: um usuário só entra se o ADMIN já tiver cadastrado
 | Backend | Java 21, Spring Boot 4.1, Spring Security, Spring Data JPA, Flyway |
 | Banco de dados | PostgreSQL 16 (as fotos também ficam no banco, em tabela própria) |
 | Autenticação | Google OAuth2/OIDC ou e-mail e senha (BCrypt) + JWT próprio da aplicação; RBAC com `@PreAuthorize` |
-| Infraestrutura | Docker Compose, Nginx com TLS (Let's Encrypt), VM na OCI |
+| Infraestrutura | Docker Compose, Nginx com TLS (Let's Encrypt), VMs na OCI, Portainer |
+| Observabilidade | OpenTelemetry, Grafana, Loki, Tempo e Mimir (LGTM) |
 | CI/CD e segurança | GitHub Actions, Release Please, Semgrep, Trivy, CodeQL, Dependabot, Cosign |
 
 ### Diagrama de Arquitetura
@@ -315,6 +316,9 @@ Os detalhes estão em [docs/CI_CD.md](docs/CI_CD.md). O histórico de versões e
 - [docs/OBSERVABILIDADE.md](docs/OBSERVABILIDADE.md): logs, traces e métricas com OpenTelemetry e LGTM.
 - [docs/LOGS_EXTERNOS_OCI.md](docs/LOGS_EXTERNOS_OCI.md): envio e retenção protegida dos logs de produção no OCI Object Storage.
 - [SECURITY.md](SECURITY.md): política de segurança.
+- [Infraestrutura de Produção](docs/INFRAESTRUTURA_PRODUCAO.md) — ambiente OCI, Portainer e componentes operacionais.
+- [Observabilidade](docs/OBSERVABILIDADE.md) — OpenTelemetry, Grafana, Loki, Tempo e Mimir.
+- [CI/CD](docs/CI_CD.md) — pipelines de integração, segurança e deploy.
 
 ## Equipe
 
