@@ -4,6 +4,7 @@ set -Eeuo pipefail
 readonly project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 readonly exporter="${project_dir}/scripts/export-logs-oci.sh"
 readonly lifecycle_policy="${project_dir}/infra/oci/log-lifecycle-policy.json"
+readonly systemd_service="${project_dir}/infra/systemd/gestao-log-export.service"
 readonly test_dir="$(mktemp -d)"
 readonly fake_bin="${test_dir}/bin"
 readonly state_dir="${test_dir}/state"
@@ -133,5 +134,13 @@ node -e '
   );
   if (!rule) process.exit(1);
 ' "$lifecycle_policy" || fail "política OCI não preserva o prefixo pelo prazo mínimo"
+
+grep -Fq 'PrivateTmp=true' "$systemd_service" ||
+  fail "serviço deve manter temporários isolados"
+grep -Fq 'StateDirectory=gestao-refeitorio-log-export' "$systemd_service" ||
+  fail "systemd deve preparar o diretório persistente do cursor"
+if grep -Eq '^ReadWritePaths=.*var/tmp' "$systemd_service"; then
+  fail "subdiretório do PrivateTmp não pode ser usado em ReadWritePaths"
+fi
 
 echo "OK: exportação externa mantém intervalo, evidências e retenção mínima"
