@@ -8,8 +8,8 @@ incluindo Testcontainers, Flyway e autorização por perfil. O frontend possui t
 com Vitest, React Testing Library e jsdom para autenticação, componentes, utilitários e fluxos de
 usuários.
 
-Os dois lados da aplicação possuem gate de cobertura de 70%. No frontend, o Vitest exige o mínimo
-para linhas, statements e funções; no backend, o JaCoCo exige 70% de linhas. Os relatórios HTML e
+Os dois lados da aplicação possuem gate de cobertura. No frontend, o Vitest exige 90% de linhas e de
+branches e 85% de statements e funções; no backend, o JaCoCo exige 90% de linhas e 95% de branches. Os relatórios HTML e
 LCOV do frontend e os relatórios JaCoCo/Surefire do backend são publicados como artefatos da
 execução por 14 dias.
 
@@ -88,9 +88,9 @@ As responsabilidades estão separadas em três workflows:
 Os gates preservados são:
 
 1. frontend: instalação reproduzível, ESLint, verificação de tipos, testes Vitest com
-   cobertura mínima de 70%, auditoria de dependências e build de produção;
+   os mínimos de cobertura do `vitest.config.ts`, auditoria de dependências e build de produção;
 2. backend: `mvn clean verify`, incluindo unitários, integração, Flyway, RBAC e gate JaCoCo de
-   70% de cobertura de linhas;
+   90% de linhas e 95% de branches;
 3. segurança: SAST com Semgrep, CodeQL pelo Default Setup, `npm audit` e Dependency Review nas
    pull requests, bloqueando novas dependências de severidade HIGH/CRITICAL;
 4. containers: build real das duas imagens;
@@ -157,12 +157,21 @@ Os scans podem bloquear a primeira execução por vulnerabilidades já existente
 das aplicações. Esse comportamento é intencional: a esteira não altera nem cria exceções para o
 frontend/backend. A correção ou uma dispensa temporária documentada deve ser decidida pelas
 respectivas equipes antes da promoção da imagem. Exceções no `.trivyignore.yaml` devem ser
-temporárias, possuir justificativa, prazo (`expired_at`) e ser removidas assim que a imagem ou a
-dependência corrigida estiver disponível. Na revisão de 2026-11-16, as 16 exceções existentes
+temporárias, possuir justificativa, responsável (`responsible`), prazo (`expired_at`) e ser removidas
+assim que a imagem ou a dependência corrigida estiver disponível. A validação executada em
+`Security / Application` bloqueia exceções incompletas ou expiradas. Na revisão de 2026-11-16, as 16 exceções existentes
 foram removidas após as imagens da última execução bem-sucedida da `main` apresentarem zero
 achados HIGH/CRITICAL corrigíveis sem o arquivo de exceções. A revisão da issue #344, em 17/11/2026,
 confirmou que o arquivo continua com `vulnerabilities: []`: não existe exceção ativa, justificativa
 sem validade ou data de expiração pendente.
+
+Na revisão da issue #596, em 15/12/2026, a exceção expirada da `CVE-2026-109908` foi removida.
+Ela afetava o pacote Alpine `libfontenc` anterior à versão `1.1.10-r0`. O
+[`Security / Images`](https://github.com/ifpebj-ti/gestao-refeitorio/actions/runs/49454671953/job/152236941242)
+registrou o upgrade de `1.1.9-r0` para `1.1.10-r0` durante o build e o Trivy reportou zero
+vulnerabilidades nas imagens de frontend e backend, sem nenhuma exceção ativa, e concluiu com
+sucesso. Como a versão corrigida já está nas imagens, não há risco residual que justifique renovar
+a exceção.
 
 ## Smoke tests de segurança de produção
 
