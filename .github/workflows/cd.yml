@@ -142,6 +142,15 @@ jobs:
               --tag "$image:$RELEASE_TAG" \
               --tag "$image:latest" \
               "$image@$digest"
+
+            inspection="$(docker buildx imagetools inspect "$image:$VERSION")"
+            printf '%s\n' "$inspection"
+            for platform in linux/amd64 linux/arm64; do
+              grep -Eq "Platform:[[:space:]]+${platform}(/[^[:space:]]+)?([[:space:]]|$)" <<<"$inspection" || {
+                echo "Plataforma $platform ausente em $image:$VERSION" >&2
+                exit 1
+              }
+            done
           done
 
       - name: Sign release images and generate SBOMs
