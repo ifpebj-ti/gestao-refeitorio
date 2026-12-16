@@ -1,2 +1,3 @@
-# entidade	uuid	motivo/referência da evidência
+# entidade	uuid	motivo/referência da evidência (sem PII)
+# Aceitas: usuarios, produtos, remetentes, cardapios, itens_cardapio, notas, movimentacoes
 usuarios	00000000-0000-0000-0000-000000000000	Substitua somente após revisão humana
