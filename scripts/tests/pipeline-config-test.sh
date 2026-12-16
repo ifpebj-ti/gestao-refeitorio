@@ -159,13 +159,23 @@ assert_file_contains "$legacy_cleanup_script" 'gh api --method DELETE'
 assert_file_contains "$legacy_cleanup_script" 'identify-legacy-package-versions.mjs'
 assert_file_contains "$security" "actions/dependency-review-action"
 assert_file_contains "$security" "semgrep/semgrep:1.158.0"
-assert_file_contains "$security" "Trivy / repository and images"
+assert_file_contains "$security" 'Trivy / ${{ matrix.app }} image (${{ matrix.platform }})'
+assert_file_contains "$security" "Scan repository configuration and secrets"
+assert_file_contains "$security" 'name: Security / Image ${{ matrix.app }} (${{ matrix.arch }})'
+assert_file_contains "$security" "docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1"
+assert_file_contains "$security" "platform: linux/amd64"
+assert_file_contains "$security" "platform: linux/arm64"
+assert_file_contains "$security" 'platforms: ${{ matrix.platform }}'
+assert_file_contains "$security" "Publish multi-architecture images by immutable revision"
+assert_file_contains "$security" 'docker buildx imagetools inspect "$image:sha-$SHORT_SHA"'
+assert_file_contains "$security" "for platform in linux/amd64 linux/arm64"
+assert_file_contains "$cd" 'docker buildx imagetools inspect "$image:$VERSION"'
 assert_file_contains "$security" "name: Security / DAST efêmero obrigatório"
 assert_file_contains "$security" "name: Security / Monitor OWASP ZAP em produção"
 assert_file_contains "$security" "needs: [application, images]"
 assert_file_contains "$security" "DAST_RESULT: \${{ needs['dast-ephemeral'].result }}"
 assert_file_contains "$security" "docker-compose.dast.yml"
-assert_file_contains "$security" "Package approved images for ephemeral DAST"
+assert_file_contains "$security" "Package approved AMD64 images for ephemeral DAST"
 assert_file_contains "$security" "Download images approved by Trivy"
 assert_file_contains "$security" "zstd -d --stdout dast-security-images.tar.zst | docker load"
 assert_file_contains "$security" "DB_MIGRATION_USER=dast"
@@ -185,12 +195,10 @@ assert_file_contains "$zap_ephemeral_rules" $'10020\tFAIL'
 assert_file_contains "$zap_ephemeral_rules" $'10038\tFAIL'
 assert_file_contains "$compose_dast" 'SPRING_PROFILES_ACTIVE: prod'
 
-frontend_build_count="$(grep -Fc "context: ./frontend" "$security")"
-backend_build_count="$(grep -Fc "context: ./backend" "$security")"
-[[ "$frontend_build_count" -eq 1 && "$backend_build_count" -eq 1 ]] ||
-  fail "cada imagem deve ser construída exatamente uma vez no workflow Security"
+assert_file_contains "$security" 'context: ./${{ matrix.app }}'
+assert_file_contains "$security" 'cache-from: type=gha,scope=${{ matrix.app }}-${{ matrix.arch }}'
 refresh_count="$(grep -Fc 'SECURITY_REFRESH=${{ github.run_id }}' "$security")"
-[[ "$refresh_count" -eq 2 ]] || fail "SECURITY_REFRESH deve existir uma vez por imagem"
+[[ "$refresh_count" -eq 1 ]] || fail "SECURITY_REFRESH deve existir uma vez no build matricial"
 if grep -Fq 'no-cache: true' "$security"; then
   fail "builds de segurança não devem invalidar completamente os caches"
 fi

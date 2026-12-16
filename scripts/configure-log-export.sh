@@ -22,7 +22,7 @@ install -m 0750 "${source_dir}/export-logs-oci.sh" /usr/local/sbin/gestao-export
 install -m 0644 "${source_dir}/systemd/gestao-log-export.service" /etc/systemd/system/
 install -m 0644 "${source_dir}/systemd/gestao-log-export.timer" /etc/systemd/system/
 install -d -m 0750 "$config_dir"
-install -d -m 0700 /var/lib/gestao-refeitorio-log-export /var/tmp/gestao-refeitorio-log-export
+install -d -m 0700 /var/lib/gestao-refeitorio-log-export
 
 if [[ ! -f "$config_file" ]]; then
   install -m 0600 "${source_dir}/systemd/log-export.env.example" "$config_file"
