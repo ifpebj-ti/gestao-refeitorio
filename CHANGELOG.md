@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.27.0...gestao-refeitorio-v0.28.0) (2026-12-16)
+
+
+### Features
+
+* **infra:** preservar logs de produção no OCI ([88e86be](https://github.com/ifpebj-ti/gestao-refeitorio/commit/88e86bed5926ee18f9069af055bddfb482ccb5d1))
+
 ## [0.27.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.26.0...gestao-refeitorio-v0.27.0) (2026-12-15)
 
 
