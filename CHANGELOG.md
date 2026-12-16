@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.29.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.28.0...gestao-refeitorio-v0.29.0) (2026-12-16)
+
+
+### Features
+
+* **devops:** publicar imagens Docker multiarch ([fbcb8d8](https://github.com/ifpebj-ti/gestao-refeitorio/commit/fbcb8d8d60ec642215d496be7246fb61042b22d6))
+* **security:** higienizar dados residuais de testes ([4468d83](https://github.com/ifpebj-ti/gestao-refeitorio/commit/4468d83c16b73a640c2b71a715258f88648aac06))
+* **security:** higienizar dados residuais de testes ([8f6bfd3](https://github.com/ifpebj-ti/gestao-refeitorio/commit/8f6bfd342a0d7be5f6cdd233053cac12e30cfa27))
+
+
+### Bug Fixes
+
+* **infra:** corrigir namespace do exportador de logs ([f029ab4](https://github.com/ifpebj-ti/gestao-refeitorio/commit/f029ab42c3f1bfed9e77b3551b5d0f218d1d9e30))
+* **infra:** corrigir namespace do exportador de logs ([943d645](https://github.com/ifpebj-ti/gestao-refeitorio/commit/943d645dbe7ea1899351d1591947de8d176c48e0))
+* **infra:** definir DNS do proxy explicitamente ([7b49957](https://github.com/ifpebj-ti/gestao-refeitorio/commit/7b499578387657d232bd0290fd8a4c4986953bcb))
+
 ## [0.28.0](https://github.com/ifpebj-ti/gestao-refeitorio/compare/gestao-refeitorio-v0.27.0...gestao-refeitorio-v0.28.0) (2026-12-16)
 
 
