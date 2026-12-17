@@ -15,6 +15,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.UUID;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -32,6 +34,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers
 @Transactional
 class CsrfIntegrationTest {
+
+    // Credencial fictícia: o teste só precisa de um esquema diferente de Bearer.
+    private static final String CABECALHO_BASIC =
+            "Basic " + Base64.getEncoder().encodeToString("usuario:senha".getBytes(StandardCharsets.UTF_8));
 
     @Container
     @ServiceConnection
@@ -108,7 +114,7 @@ class CsrfIntegrationTest {
         String token = tokenNutricionista();
 
         mockMvc.perform(delete(urlProdutoInexistente())
-                        .header("Authorization", "Basic dXN1YXJpbzpzZW5oYQ==")
+                        .header("Authorization", CABECALHO_BASIC)
                         .cookie(new Cookie("token", token)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.mensagem").value("Requisição bloqueada pela proteção CSRF"));
