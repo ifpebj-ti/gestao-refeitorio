@@ -4,10 +4,17 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** De onde o JwtAuthFilter lê o JWT: cabeçalho Bearer primeiro, depois o cookie HttpOnly. */
 class JwtAuthFilterTokenTest {
+
+    // Credencial fictícia: o teste só precisa de um esquema diferente de Bearer.
+    private static final String CABECALHO_BASIC =
+            "Basic " + Base64.getEncoder().encodeToString("usuario:senha".getBytes(StandardCharsets.UTF_8));
 
     private static MockHttpServletRequest requisicao(String authorization, Cookie... cookies) {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/produtos");
@@ -31,7 +38,7 @@ class JwtAuthFilterTokenTest {
     @Test
     void cabecalhoQueNaoEBearerUsaOCookie() {
         assertThat(JwtAuthFilter.tokenDaRequisicao(
-                requisicao("Basic dXN1YXJpbzpzZW5oYQ==", new Cookie("outro", "x"),
+                requisicao(CABECALHO_BASIC, new Cookie("outro", "x"),
                         new Cookie(CookieAutenticacao.NOME, "do-cookie"))))
                 .isEqualTo("do-cookie");
     }
